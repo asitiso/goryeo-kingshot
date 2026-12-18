@@ -209,9 +209,10 @@ export const EventsModal: React.FC<{
   initialTab: 'tiger' | 'waegu' | 'login';
   onClose: () => void;
   onAttackTiger: (dmg: number) => void;
+  onStartTigerDefense: () => void;
   onStartWaeguDefense: () => void;
   onClaimLogin: (day: number) => void;
-}> = ({ state, initialTab, onClose, onAttackTiger, onStartWaeguDefense, onClaimLogin }) => {
+}> = ({ state, initialTab, onClose, onAttackTiger, onStartTigerDefense, onStartWaeguDefense, onClaimLogin }) => {
   const [tab, setTab] = useState<'tiger' | 'waegu' | 'login'>(initialTab);
   const power = computeTotalPower(state);
 
@@ -255,8 +256,8 @@ export const EventsModal: React.FC<{
         <div className="p-4 overflow-y-auto no-scrollbar space-y-3">
           {tab === 'tiger' && (
             <div className="text-center space-y-3">
-              <div className="w-24 h-24 mx-auto rounded-2xl bg-[#361611] border-2 border-[#ff8966] p-2 flex items-center justify-center">
-                <AssetImg assetKey="unit_enemy_boss" className="w-full h-full object-contain" />
+              <div className="w-28 h-28 mx-auto rounded-2xl bg-[#361611] border-2 border-[#ff8966] p-1.5 flex items-center justify-center shadow-[0_0_20px_rgba(255,123,84,0.35)]">
+                <AssetImg assetKey="unit_boss_tiger" className="w-full h-full object-contain" />
               </div>
               <div>
                 <h3 className="font-serif-kr text-base font-black text-[#ffe6a3]">백두산 대호 토벌전</h3>
@@ -274,21 +275,35 @@ export const EventsModal: React.FC<{
                   <div className="font-black text-[#8ae3c8]">{state.events.tigerAttemptsLeft} / 3</div>
                 </div>
               </div>
-              <button
-                disabled={state.events.tigerAttemptsLeft < 1}
-                onClick={() => onAttackTiger(Math.round(power * (0.9 + Math.random() * 0.35)))}
-                className="w-full py-3 rounded-xl goryeo-btn-crimson text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Flame className="w-4 h-4" />
-                <span>전군 일제 사격! (은병 +80, 미곡 +800)</span>
-              </button>
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  disabled={state.events.tigerAttemptsLeft < 1}
+                  onClick={() => {
+                    sound.drum();
+                    onClose();
+                    onStartTigerDefense();
+                  }}
+                  className="w-full py-3 rounded-xl goryeo-btn-crimson text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Swords className="w-4 h-4" />
+                  <span>백두산 대호 실시간 사냥 출격! (30초 보스전)</span>
+                </button>
+                <button
+                  disabled={state.events.tigerAttemptsLeft < 1}
+                  onClick={() => onAttackTiger(Math.round(power * (0.9 + Math.random() * 0.35)))}
+                  className="w-full py-2 rounded-xl bg-[#2a2017] border border-[#e6b85c]/45 text-[11px] font-bold text-[#ffe6a3] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Flame className="w-3.5 h-3.5 text-[#ff7b54]" />
+                  <span>빠른 일제 사격 (은병 +80, 미곡 +800)</span>
+                </button>
+              </div>
             </div>
           )}
 
           {tab === 'waegu' && (
             <div className="text-center space-y-3">
-              <div className="w-20 h-20 mx-auto rounded-2xl bg-[#2a1714] border-2 border-[#e85d4c] flex items-center justify-center">
-                <ShieldAlert className="w-10 h-10 text-[#ff7b6b]" />
+              <div className="w-28 h-28 mx-auto rounded-2xl bg-[#2a1714] border-2 border-[#e85d4c] p-1.5 flex items-center justify-center shadow-[0_0_20px_rgba(232,93,76,0.35)]">
+                <AssetImg assetKey="unit_enemy_waegu" className="w-full h-full object-contain" />
               </div>
               <h3 className="font-serif-kr text-base font-black text-[#ffe6a3]">왜구의 보복 (성채 방어)</h3>
               <p className="text-xs text-[#cbbba0]">

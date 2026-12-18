@@ -867,6 +867,7 @@ export function createInitialGameState(): GameState {
       celadon_box: 1,
     },
     marches: [],
+    marchReports: [],
     alliance: {
       name: '고려 별무반 연맹',
       tag: '高麗',

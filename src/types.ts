@@ -154,6 +154,19 @@ export interface WorldTile {
   owner?: string;
 }
 
+export interface MarchReport {
+  id: string;
+  tileName: string;
+  tileType: WorldTile['type'];
+  kind: 'gather' | 'battle' | 'boss';
+  troopsSent: number;
+  heroes: string[];
+  rewards: Partial<Resources>;
+  enemiesDefeated?: number;
+  completedAt: number;
+  read: boolean;
+}
+
 export interface ActiveMarch {
   id: string;
   tileId: string;
@@ -212,6 +225,7 @@ export interface GameState {
   arenaPoints: number;
   bag: Record<string, number>;
   marches: ActiveMarch[];
+  marchReports: MarchReport[];
   alliance: AllianceState;
   events: {
     tigerBossDamage: number;

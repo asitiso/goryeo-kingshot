@@ -21,12 +21,22 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/backgrounds/defense-road.png',
     label: '성문 웨이브 방어전',
   },
+  bg_world_map: {
+    webp: '/assets/backgrounds/world-map-bg.webp',
+    png: '/assets/backgrounds/world-map-bg.png',
+    label: '고려 5도 양계 월드맵',
+  },
 
   // Buildings (transparent _alpha sprites)
   building_town_center: {
     webp: '/assets/buildings/town-center_alpha.webp',
     png: '/assets/buildings/town-center_alpha.png',
     label: '황성 관아',
+  },
+  building_royal_palace: {
+    webp: '/assets/buildings/royal-palace_alpha.webp',
+    png: '/assets/buildings/royal-palace_alpha.png',
+    label: '개경 만월대 왕성',
   },
   building_watchtower: {
     webp: '/assets/buildings/watchtower_alpha.webp',
@@ -69,9 +79,9 @@ export const ASSETS: Record<string, AssetEntry> = {
     label: '채석장',
   },
   building_mine: {
-    webp: '/assets/buildings/quarry_alpha.webp',
-    png: '/assets/buildings/quarry_alpha.png',
-    label: '철광산',
+    webp: '/assets/buildings/iron-mine_alpha.webp',
+    png: '/assets/buildings/iron-mine_alpha.png',
+    label: '고려 철광산·대장간',
   },
   building_academy: {
     webp: '/assets/buildings/academy_alpha.webp',
@@ -89,7 +99,7 @@ export const ASSETS: Record<string, AssetEntry> = {
     label: '객관',
   },
 
-  // Heroes
+  // Heroes (All 9 dedicated authentic Goryeo portraits)
   hero_gang_gamchan: {
     webp: '/assets/heroes/gang-gamchan.webp',
     png: '/assets/heroes/gang-gamchan.png',
@@ -121,18 +131,18 @@ export const ASSETS: Record<string, AssetEntry> = {
     label: '서희',
   },
   hero_bae_jungson: {
-    webp: '/assets/units/infantry-sinbogun_alpha.webp',
-    png: '/assets/units/infantry-sinbogun_alpha.png',
+    webp: '/assets/heroes/bae-jungson.webp',
+    png: '/assets/heroes/bae-jungson.png',
     label: '배중손',
   },
   hero_kim_yunhu: {
-    webp: '/assets/units/monk-hangmagun_alpha.webp',
-    png: '/assets/units/monk-hangmagun_alpha.png',
+    webp: '/assets/heroes/kim-yunhu.webp',
+    png: '/assets/heroes/kim-yunhu.png',
     label: '김윤후',
   },
   hero_bak_seo: {
-    webp: '/assets/units/cavalry-singigun_alpha.webp',
-    png: '/assets/units/cavalry-singigun_alpha.png',
+    webp: '/assets/heroes/bak-seo.webp',
+    png: '/assets/heroes/bak-seo.png',
     label: '박서',
   },
 
@@ -166,6 +176,16 @@ export const ASSETS: Record<string, AssetEntry> = {
     webp: '/assets/units/enemy-boss_alpha.webp',
     png: '/assets/units/enemy-boss_alpha.png',
     label: '거란 대장',
+  },
+  unit_boss_tiger: {
+    webp: '/assets/units/boss-tiger_alpha.webp',
+    png: '/assets/units/boss-tiger_alpha.png',
+    label: '백두산 대호',
+  },
+  unit_enemy_waegu: {
+    webp: '/assets/units/enemy-waegu_alpha.webp',
+    png: '/assets/units/enemy-waegu_alpha.png',
+    label: '왜구 약탈자',
   },
 
   // Resource Icons
@@ -242,11 +262,18 @@ export function preloadBattleAssets() {
     'unit_monk',
     'unit_enemy_khitan',
     'unit_enemy_boss',
+    'unit_boss_tiger',
+    'unit_enemy_waegu',
     'hero_gang_gamchan',
     'hero_cheok_jungyeong',
     'hero_choe_museon',
     'hero_yun_gwan',
     'hero_yang_gyu',
     'hero_seo_hee',
+    'hero_bae_jungson',
+    'hero_kim_yunhu',
+    'hero_bak_seo',
+    'icon_rice',
+    'icon_eunbyeong',
   ].forEach((k) => getCanvasImage(k));
 }

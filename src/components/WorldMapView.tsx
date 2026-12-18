@@ -1,20 +1,48 @@
-import React, { useRef, useState } from 'react';
-import { Castle, Compass, Flag, ShieldAlert, Swords, X } from 'lucide-react';
-import { WORLD_TILES, formatNum, formatSec } from '../data/gameData';
-import type { GameState, WorldTile } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { Compass, Flag, ScrollText, ShieldAlert, Swords, Trophy, X } from 'lucide-react';
+import { HEROES, WORLD_TILES, formatNum, formatSec } from '../data/gameData';
+import type { GameState, MarchReport, WorldTile } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
 interface WorldMapViewProps {
   state: GameState;
   onDispatchMarch: (tile: WorldTile) => void;
+  onMarkReportsRead: () => void;
 }
 
-export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMarch }) => {
+export const WorldMapView: React.FC<WorldMapViewProps> = ({
+  state,
+  onDispatchMarch,
+  onMarkReportsRead,
+}) => {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [selectedTile, setSelectedTile] = useState<WorldTile | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [activeReport, setActiveReport] = useState<MarchReport | null>(null);
+  const [showReportsDrawer, setShowReportsDrawer] = useState(false);
+  const lastSeenReportIdRef = useRef<string | null>(state.marchReports?.[0]?.id || null);
   const dragRef = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
-  const now = Date.now();
+
+  // Smooth 100ms tick for real-time animated marching unit sprites
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 100);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Auto-pop Battle/Gather Report modal when a new march finishes
+  useEffect(() => {
+    const latest = state.marchReports?.[0];
+    if (latest && latest.id !== lastSeenReportIdRef.current) {
+      lastSeenReportIdRef.current = latest.id;
+      if (!latest.read) {
+        sound.victory();
+        setActiveReport(latest);
+      }
+    }
+  }, [state.marchReports]);
+
+  const unreadCount = (state.marchReports || []).filter((r) => !r.read).length;
 
   const onDown = (e: React.PointerEvent) => {
     dragRef.current = { sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y, moved: false };
@@ -34,7 +62,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
   };
 
   const getTileAsset = (t: WorldTile): string => {
-    if (t.type === 'capital') return 'building_town_center';
+    if (t.type === 'capital') return 'building_royal_palace';
     if (t.type === 'fortress') return 'building_watchtower';
     if (t.type === 'rice') return 'icon_rice';
     if (t.type === 'wood') return 'icon_wood';
@@ -53,17 +81,36 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
       onPointerCancel={onUp}
     >
       {/* Top World Map Region Pill */}
-      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full goryeo-glass text-[11px] font-black text-[#ffe6a3] flex items-center gap-1.5 shadow-lg">
+      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full goryeo-glass text-[11px] font-black text-[#ffe6a3] flex items-center gap-1.5 shadow-lg whitespace-nowrap">
         <Compass className="w-3.5 h-3.5 text-[#6bb9a4]" />
         <span>고려 5도 양계 · 4X 월드맵</span>
       </div>
+
+      {/* Top-Right Battle & Gather Reports Button */}
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          sound.tap();
+          setShowReportsDrawer(true);
+          onMarkReportsRead();
+        }}
+        className="absolute right-2 top-2 z-20 px-2.5 py-1.5 rounded-xl goryeo-glass border-[#e6b85c]/60 text-[10px] font-black text-[#ffe6a3] flex items-center gap-1 shadow-lg cursor-pointer active:scale-95"
+      >
+        <ScrollText className="w-3.5 h-3.5 text-[#f0c96e]" />
+        <span>보고서</span>
+        {unreadCount > 0 && (
+          <span className="px-1.5 py-0.2 rounded-full bg-[#ef4444] text-white text-[9px]">
+            {unreadCount}
+          </span>
+        )}
+      </button>
 
       {/* Active March Tracker */}
       {state.marches.length > 0 && (
         <div className="absolute left-2 top-11 z-20 space-y-1.5 max-w-[205px]">
           {state.marches.map((m) => {
             const targetTs = m.status === 'marching' ? m.arriveAt : m.returnAt;
-            const rem = Math.max(0, Math.ceil((targetTs - now) / 1000));
+            const rem = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
             return (
               <div
                 key={m.id}
@@ -87,20 +134,25 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
       <div
         className="absolute inset-0 transition-transform duration-75"
         style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(1.18)`,
-          backgroundImage:
-            'radial-gradient(circle at 50% 48%, rgba(65, 92, 62, 0.9) 0%, rgba(34, 48, 36, 0.98) 65%, rgba(19, 26, 22, 1) 100%)',
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(1.2)`,
         }}
       >
-        {/* Subtle parchment grid lines */}
-        <svg className="absolute inset-0 w-full h-full opacity-20 pointer-events-none">
+        {/* Stylized Goryeo 5도 양계 World Map Terrain */}
+        <AssetImg
+          assetKey="bg_world_map"
+          alt="고려 5도 양계 전략 월드맵"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+        />
+        <div className="absolute inset-0 bg-black/15 pointer-events-none" />
+
+        {/* Subtle tactical grid + Dotted March Lines */}
+        <svg className="absolute inset-0 w-full h-full pointer-events-none">
           <defs>
             <pattern id="goryeoGrid" width="44" height="44" patternUnits="userSpaceOnUse">
-              <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#d6a954" strokeWidth="0.6" />
+              <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#ffe6a3" strokeWidth="0.5" opacity="0.16" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#goryeoGrid)" />
-          {/* Active March Lines from Capital (50%, 48%) */}
           {state.marches.map((m) => {
             const tile = WORLD_TILES.find((t) => t.id === m.tileId);
             if (!tile) return null;
@@ -112,7 +164,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
                 x2={`${tile.x}%`}
                 y2={`${tile.y}%`}
                 stroke={m.status === 'marching' ? '#ffcf54' : '#7fe0c5'}
-                strokeWidth="2.5"
+                strokeWidth="3"
                 strokeDasharray="6 4"
               />
             );
@@ -133,27 +185,87 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
                 setSelectedTile(tile);
               }}
               className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer active:scale-95"
-              style={{ left: `${tile.x}%`, top: `${tile.y}%` }}
+              style={{ left: `${tile.x}%`, top: `${tile.y}%`, zIndex: isCapital ? 15 : 10 }}
             >
-              <div
-                className={`rounded-full p-1.5 border-2 shadow-xl flex items-center justify-center ${
-                  isCapital
-                    ? 'w-16 h-16 bg-[#2c2013]/90 border-[#ffe18c]'
-                    : tile.type === 'boss'
-                    ? 'w-14 h-14 bg-[#4a1612]/90 border-[#ff756b] animate-pulse-ring'
-                    : isHostile
-                    ? 'w-12 h-12 bg-[#331614]/85 border-[#e85d4c]'
-                    : tile.type === 'fortress'
-                    ? 'w-13 h-13 bg-[#1b2e28]/90 border-[#7fe0c5]'
-                    : 'w-11 h-11 bg-[#221d15]/85 border-[#d6a954]/70'
-                }`}
+              {isCapital ? (
+                <div className="relative w-24 h-24 flex items-center justify-center">
+                  <div className="absolute inset-3 rounded-full bg-[#ffe18c]/20 blur-md animate-pulse pointer-events-none" />
+                  <AssetImg
+                    assetKey="building_royal_palace"
+                    alt="개경 만월대 왕성"
+                    className="w-full h-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)]"
+                  />
+                </div>
+              ) : (
+                <div
+                  className={`rounded-full p-1.5 border-2 shadow-xl flex items-center justify-center ${
+                    tile.type === 'boss'
+                      ? 'w-14 h-14 bg-[#4a1612]/90 border-[#ff756b] animate-pulse-ring'
+                      : isHostile
+                      ? 'w-12 h-12 bg-[#331614]/85 border-[#e85d4c]'
+                      : tile.type === 'fortress'
+                      ? 'w-13 h-13 bg-[#1b2e28]/90 border-[#7fe0c5]'
+                      : 'w-11 h-11 bg-[#221d15]/85 border-[#d6a954]/75'
+                  }`}
+                >
+                  <AssetImg assetKey={getTileAsset(tile)} className="w-full h-full object-contain" />
+                </div>
+              )}
+              <span
+                className={`${
+                  isCapital ? '-mt-2 px-2 py-0.5 border-[#ffe18c] text-[#ffe6a3]' : 'mt-0.5 px-1.5 py-0.5 border-[#d6a954]/45 text-[#fff3d4]'
+                } rounded bg-black/80 border text-[9px] font-black whitespace-nowrap shadow`}
               >
-                <AssetImg assetKey={getTileAsset(tile)} className="w-full h-full object-contain" />
-              </div>
-              <span className="mt-0.5 px-1.5 py-0.5 rounded bg-black/80 border border-[#d6a954]/40 text-[9px] font-black text-[#fff3d4] whitespace-nowrap">
-                {tile.name.split(' ')[0]} {tile.type !== 'capital' ? `Lv.${tile.level}` : ''}
+                {isCapital ? '👑 개경 만월대 왕성' : `${tile.name.split(' ')[0]} Lv.${tile.level}`}
               </span>
             </button>
+          );
+        })}
+
+        {/* Animated Real-Time Marching Unit Sprites */}
+        {state.marches.map((m) => {
+          const tile = WORLD_TILES.find((t) => t.id === m.tileId);
+          if (!tile) return null;
+          const isGoing = m.status === 'marching';
+          const segStart = isGoing ? m.startAt : m.arriveAt;
+          const segEnd = isGoing ? m.arriveAt : m.returnAt;
+          const prog = Math.max(0, Math.min(1, (nowMs - segStart) / Math.max(1, segEnd - segStart)));
+          const sx = isGoing ? 50 : tile.x;
+          const sy = isGoing ? 48 : tile.y;
+          const ex = isGoing ? tile.x : 50;
+          const ey = isGoing ? tile.y : 48;
+          const curX = sx + (ex - sx) * prog;
+          const curY = sy + (ey - sy) * prog;
+          const facingLeft = ex < sx;
+          const isGather =
+            m.tileType === 'rice' ||
+            m.tileType === 'wood' ||
+            m.tileType === 'stone' ||
+            m.tileType === 'iron';
+          const unitKey = isGather ? 'unit_infantry' : 'unit_cavalry';
+
+          return (
+            <div
+              key={`sprite_${m.id}`}
+              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20 flex flex-col items-center"
+              style={{ left: `${curX}%`, top: `${curY}%` }}
+            >
+              <div
+                className="w-11 h-11 animate-villager-bob drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
+                style={{ transform: facingLeft ? 'scaleX(-1)' : 'scaleX(1)' }}
+              >
+                <AssetImg assetKey={unitKey} className="w-full h-full object-contain" />
+              </div>
+              <span
+                className={`-mt-1 px-1.5 py-0.5 rounded-full text-[8px] font-black border shadow whitespace-nowrap ${
+                  isGoing
+                    ? 'bg-[#3b260c]/95 border-[#ffcf54] text-[#ffe6a3]'
+                    : 'bg-[#12332a]/95 border-[#7fe0c5] text-[#c7fff0]'
+                }`}
+              >
+                {isGoing ? '⚔️ 행군' : '🚩 귀환'} {m.troopsSent}
+              </span>
+            </div>
           );
         })}
       </div>
@@ -170,7 +282,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
                 <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3]">{selectedTile.name}</h3>
                 <p className="text-[11px] text-[#cbbba0]">
                   {selectedTile.type === 'capital'
-                    ? '아군 개경 본성 · 안전 구역'
+                    ? '고려 황도 개경 만월대 왕성 · 아군 본영'
                     : selectedTile.amount
                     ? `예상 채집량: ${formatNum(selectedTile.amount)}`
                     : `적 부대 전투력: ${formatNum(selectedTile.power || 3000)}`}
@@ -215,6 +327,161 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({ state, onDispatchMar
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Auto-Pop Battle & Gather Report Modal */}
+      {activeReport && (
+        <div
+          className="absolute inset-0 z-40 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => {
+            setActiveReport(null);
+            onMarkReportsRead();
+          }}
+        >
+          <div
+            className="w-full max-w-[330px] goryeo-panel rounded-2xl p-4 animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <Trophy className="w-4 h-4 text-[#f0c96e]" />
+                <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3]">
+                  {activeReport.kind === 'gather'
+                    ? '자원 채집 보고서'
+                    : activeReport.kind === 'boss'
+                    ? '연맹 보스 토벌 보고서'
+                    : '야전 토벌 승리 보고서'}
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setActiveReport(null);
+                  onMarkReportsRead();
+                }}
+                className="w-7 h-7 rounded-lg bg-black/50 flex items-center justify-center text-[#d9ccb2] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-black/45 border border-[#d6a954]/30 p-3 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#cbbba0]">목표 지점</span>
+                <span className="font-black text-[#fff3d4]">{activeReport.tileName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#cbbba0]">파견 병력</span>
+                <span className="font-bold text-[#8ae3c8]">{activeReport.troopsSent}명 (귀환 중)</span>
+              </div>
+              {activeReport.enemiesDefeated && (
+                <div className="flex justify-between">
+                  <span className="text-[#cbbba0]">격퇴 적군</span>
+                  <span className="font-black text-[#ff978c]">{activeReport.enemiesDefeated}명</span>
+                </div>
+              )}
+
+              {activeReport.heroes.length > 0 && (
+                <div className="pt-1 border-t border-[#d6a954]/20">
+                  <div className="text-[10px] text-[#cbbba0] mb-1">출정 지휘 영웅</div>
+                  <div className="flex gap-1.5">
+                    {activeReport.heroes.map((hid) => {
+                      const h = HEROES[hid];
+                      if (!h) return null;
+                      return (
+                        <div key={hid} className="flex items-center gap-1 bg-black/50 rounded-lg px-1.5 py-0.5 border border-[#d6a954]/30">
+                          <AssetImg assetKey={h.assetKey} className="w-5 h-5 rounded object-cover" />
+                          <span className="text-[10px] font-bold text-[#ffe6a3]">{h.name}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-1.5 border-t border-[#d6a954]/20">
+                <div className="text-[10px] text-[#cbbba0] mb-1.5">획득 전리품</div>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(activeReport.rewards).map(([k, v]) => (
+                    <div
+                      key={k}
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#231a12] border border-[#e6b85c]/45 text-[11px] font-black text-[#ffe6a3]"
+                    >
+                      <AssetImg assetKey={`icon_${k}`} className="w-4 h-4" />
+                      <span>+{formatNum(v || 0)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                setActiveReport(null);
+                onMarkReportsRead();
+              }}
+              className="w-full mt-3 py-2.5 rounded-xl goryeo-btn-gold text-xs cursor-pointer"
+            >
+              보고서 확인
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Reports History Drawer */}
+      {showReportsDrawer && (
+        <div
+          className="absolute inset-0 z-40 bg-black/75 flex items-end justify-center"
+          onClick={() => setShowReportsDrawer(false)}
+        >
+          <div
+            className="w-full max-h-[70%] goryeo-panel rounded-t-3xl p-4 flex flex-col animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3] flex items-center gap-1.5">
+                <ScrollText className="w-4 h-4 text-[#f0c96e]" />
+                최근 전투·채집 보고서
+              </h3>
+              <button
+                onClick={() => setShowReportsDrawer(false)}
+                className="w-7 h-7 rounded-lg bg-black/50 flex items-center justify-center text-[#d9ccb2] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto no-scrollbar space-y-2">
+              {(!state.marchReports || state.marchReports.length === 0) ? (
+                <div className="text-center text-xs text-[#cbbba0] py-8">
+                  아직 완료된 행군 보고서가 없습니다. 월드맵 거점에 부대를 파견해 보세요!
+                </div>
+              ) : (
+                state.marchReports.map((rep) => (
+                  <button
+                    key={rep.id}
+                    onClick={() => {
+                      setShowReportsDrawer(false);
+                      setActiveReport(rep);
+                    }}
+                    className="w-full text-left rounded-xl bg-black/45 border border-[#d6a954]/35 p-2.5 flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-[#ffe6a3] truncate">
+                        {rep.kind === 'gather' ? '🌾 채집 완료' : '⚔️ 토벌 대승'} · {rep.tileName}
+                      </div>
+                      <div className="text-[10px] text-[#cbbba0]">
+                        파견 {rep.troopsSent}명 ·{' '}
+                        {Object.entries(rep.rewards)
+                          .map(([k, v]) => `${k === 'rice' ? '미곡' : k === 'wood' ? '목재' : k === 'stone' ? '석재' : k === 'iron' ? '철광' : '은병'} +${v}`)
+                          .join(', ')}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-[#8ae3c8] shrink-0">상세</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

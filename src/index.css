@@ -116,9 +116,9 @@ body,
   100% { background-position: 200% 0; }
 }
 .animate-shimmer {
-  background: linear-gradient(90deg, transparent, rgba(255, 230, 160, 0.25), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 230, 160, 0.28), transparent);
   background-size: 200% 100%;
-  animation: shimmer 2.4s infinite;
+  animation: shimmer 2.2s infinite;
 }
 
 @keyframes fadeUp {
@@ -127,4 +127,58 @@ body,
 }
 .animate-fade-up {
   animation: fadeUp 0.22s ease-out forwards;
+}
+
+@keyframes harvestFloat {
+  0% { opacity: 1; transform: translate(-50%, 0px) scale(0.85); }
+  25% { opacity: 1; transform: translate(-50%, -18px) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -56px) scale(0.95); }
+}
+.animate-harvest-float {
+  animation: harvestFloat 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes flyToHud {
+  0% { opacity: 1; transform: translate(0, 0) scale(1.1); }
+  30% { opacity: 1; transform: translate(var(--mid-x, 0px), var(--mid-y, -28px)) scale(1.25); }
+  100% { opacity: 0; transform: translate(var(--end-x, 0px), var(--end-y, -220px)) scale(0.55); }
+}
+.animate-fly-hud {
+  animation: flyToHud 0.85s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes villagerBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
+}
+.animate-villager-bob {
+  animation: villagerBob 0.45s ease-in-out infinite;
+}
+
+@keyframes bossSlam {
+  0% { opacity: 0; transform: scale(1.35) translateY(-10px); }
+  18% { opacity: 1; transform: scale(1) translateY(0); }
+  82% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.94) translateY(-8px); }
+}
+.animate-boss-slam {
+  animation: bossSlam 2.4s ease-out forwards;
+}
+
+@keyframes cardRevealPop {
+  0% { opacity: 0; transform: scale(0.5) rotateY(75deg); filter: brightness(2.2); }
+  65% { opacity: 1; transform: scale(1.08) rotateY(-6deg); filter: brightness(1.25); }
+  100% { opacity: 1; transform: scale(1) rotateY(0deg); filter: brightness(1); }
+}
+.animate-card-reveal {
+  animation: cardRevealPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes celadonBurst {
+  0% { opacity: 0.95; transform: scale(0.4); }
+  60% { opacity: 0.7; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+.animate-celadon-burst {
+  animation: celadonBurst 0.85s ease-out forwards;
 }

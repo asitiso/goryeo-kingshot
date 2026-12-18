@@ -66,6 +66,8 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
 
   const [techBranch, setTechBranch] = useState<'economy' | 'growth' | 'military'>('economy');
   const [gachaResults, setGachaResults] = useState<{ heroId: string; isNew: boolean; shards: number }[] | null>(null);
+  const [revealKey, setRevealKey] = useState(0);
+  const [revealTier, setRevealTier] = useState<'SSR' | 'SR' | 'R'>('R');
 
   const assignedTotal = Object.values(state.buildings).reduce((a, b) => a + b.workers, 0);
   const freeVillagers = Math.max(0, state.totalVillagers - assignedTotal);
@@ -468,25 +470,70 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
               </div>
 
               {gachaResults && (
-                <div className="rounded-xl bg-black/60 border border-[#f0c96e]/70 p-3 animate-fade-up">
-                  <div className="text-xs font-black text-[#ffe6a3] text-center mb-2">
-                    ✨ 모집 결과 ({gachaResults.length}명)
+                <div
+                  key={revealKey}
+                  className={`relative overflow-hidden rounded-xl p-3 border-2 ${
+                    revealTier === 'SSR'
+                      ? 'bg-gradient-to-b from-[#3d290a]/95 to-[#171006]/95 border-[#ffe18c] shadow-[0_0_24px_rgba(240,201,110,0.45)]'
+                      : revealTier === 'SR'
+                      ? 'bg-gradient-to-b from-[#13332b]/95 to-[#0b1b17]/95 border-[#7fe0c5] shadow-[0_0_20px_rgba(107,185,164,0.35)]'
+                      : 'bg-black/65 border-[#d6a954]/60'
+                  }`}
+                >
+                  {/* Celadon / Gold Reveal Burst Ring */}
+                  <div
+                    className={`pointer-events-none absolute inset-0 rounded-full mx-auto my-auto w-48 h-48 animate-celadon-burst ${
+                      revealTier === 'SSR'
+                        ? 'bg-[radial-gradient(circle,rgba(255,225,140,0.8)_0%,rgba(230,184,92,0)_70%)]'
+                        : 'bg-[radial-gradient(circle,rgba(127,224,197,0.75)_0%,rgba(92,164,144,0)_70%)]'
+                    }`}
+                  />
+                  <div className="relative z-10 text-xs font-black text-center mb-2 flex items-center justify-center gap-1.5">
+                    <span className={revealTier === 'SSR' ? 'text-[#ffe6a3]' : 'text-[#9be8d2]'}>
+                      {revealTier === 'SSR'
+                        ? '👑 황금 대길! 고려 전설 명장 출현!'
+                        : revealTier === 'SR'
+                        ? '🏺 비색 청자 광채! 정예 장수 등용!'
+                        : '✨ 객관 모집 결과'}
+                    </span>
+                    <span className="text-[10px] text-[#cbbba0]">({gachaResults.length}명)</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div
+                    className={`relative z-10 grid gap-1.5 ${
+                      gachaResults.length === 1 ? 'grid-cols-1 max-w-[110px] mx-auto' : 'grid-cols-5'
+                    }`}
+                  >
                     {gachaResults.map((r, idx) => {
                       const h = HEROES[r.heroId];
                       return (
                         <div
                           key={idx}
-                          className={`rounded-lg p-1 text-center border ${
+                          style={{ animationDelay: `${idx * 70}ms` }}
+                          className={`relative overflow-hidden rounded-lg p-1 text-center border animate-card-reveal ${
                             h.rarity === 'SSR'
-                              ? 'border-[#ffd873] bg-[#4a3210]/80'
+                              ? 'border-[#ffd873] bg-[#4a3210]/90 shadow-[0_0_12px_rgba(255,216,115,0.5)]'
                               : h.rarity === 'SR'
-                              ? 'border-[#6bb9a4] bg-[#193b32]/80'
-                              : 'border-[#8a7a66] bg-[#241e18]/80'
+                              ? 'border-[#6bb9a4] bg-[#193b32]/90 shadow-[0_0_10px_rgba(107,185,164,0.4)]'
+                              : 'border-[#8a7a66] bg-[#241e18]/85'
                           }`}
                         >
-                          <AssetImg assetKey={h.assetKey} className="w-full aspect-square object-cover rounded" />
+                          {h.rarity !== 'R' && (
+                            <div className="pointer-events-none absolute inset-0 animate-shimmer" />
+                          )}
+                          <div className="relative">
+                            <AssetImg assetKey={h.assetKey} className="w-full aspect-square object-cover rounded" />
+                            <span
+                              className={`absolute top-0.5 left-0.5 px-1 rounded text-[7px] font-black ${
+                                h.rarity === 'SSR'
+                                  ? 'bg-[#ffe18c] text-[#1a1004]'
+                                  : h.rarity === 'SR'
+                                  ? 'bg-[#6bb9a4] text-[#091c16]'
+                                  : 'bg-[#5c5246] text-white'
+                              }`}
+                            >
+                              {h.rarity}
+                            </span>
+                          </div>
                           <div className="text-[9px] font-black text-white truncate mt-0.5">{h.name}</div>
                           <div className="text-[8px] font-bold text-[#ffe6a3]">
                             {r.isNew ? 'NEW!' : `+${r.shards}조각`}

@@ -4,7 +4,7 @@ import { TopHud } from './components/TopHud';
 import { BottomNav } from './components/BottomNav';
 import { TownView } from './components/TownView';
 import { BuildingModal } from './components/BuildingModal';
-import { WaveDefenseCanvas } from './components/WaveDefenseCanvas';
+import { WaveDefenseCanvas, type DefenseMode } from './components/WaveDefenseCanvas';
 import { ConquestView } from './components/ConquestView';
 import { HeroesView } from './components/HeroesView';
 import { WorldMapView } from './components/WorldMapView';
@@ -22,7 +22,7 @@ export default function App() {
   const [started, setStarted] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>('town');
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingId | null>(null);
-  const [defenseOpen, setDefenseOpen] = useState(false);
+  const [defenseMode, setDefenseMode] = useState<DefenseMode | null>(null);
   const [eventsTab, setEventsTab] = useState<'tiger' | 'waegu' | 'login' | null>(null);
 
   const hasSave =
@@ -53,7 +53,7 @@ export default function App() {
                   state={game.state}
                   onSelectBuilding={setSelectedBuilding}
                   onCollectBuilding={game.collectBuilding}
-                  onStartDefense={() => setDefenseOpen(true)}
+                  onStartDefense={() => setDefenseMode('standard')}
                   onClaimQuest={game.claimQuest}
                   onOpenEvents={(t) => setEventsTab(t || 'tiger')}
                   onOpenEdicts={() => setSelectedBuilding('gwana')}
@@ -66,6 +66,7 @@ export default function App() {
                 <WorldMapView
                   state={game.state}
                   onDispatchMarch={game.dispatchMarch}
+                  onMarkReportsRead={game.markMarchReportsRead}
                 />
               )}
 
@@ -127,16 +128,19 @@ export default function App() {
                 onStartResearch={game.startResearch}
                 onIssueEdict={game.issueEdict}
                 onRecruit={game.recruitHeroes}
-                onStartDefense={() => setDefenseOpen(true)}
+                onStartDefense={() => setDefenseMode('standard')}
               />
             )}
 
-            {/* Real-Time 60fps Town Wall Wave Defense Canvas */}
-            {defenseOpen && (
+            {/* Real-Time 60fps Town Wall Wave Defense / Tiger Hunt / Waegu Defense Canvas */}
+            {defenseMode && (
               <WaveDefenseCanvas
                 state={game.state}
-                onClose={() => setDefenseOpen(false)}
+                mode={defenseMode}
+                onClose={() => setDefenseMode(null)}
                 onVictory={game.recordWaveVictory}
+                onTigerFinish={game.attackTigerBoss}
+                onWaeguVictory={game.recordWaeguVictory}
               />
             )}
 
@@ -147,7 +151,8 @@ export default function App() {
                 initialTab={eventsTab}
                 onClose={() => setEventsTab(null)}
                 onAttackTiger={game.attackTigerBoss}
-                onStartWaeguDefense={() => setDefenseOpen(true)}
+                onStartTigerDefense={() => setDefenseMode('tiger')}
+                onStartWaeguDefense={() => setDefenseMode('waegu')}
                 onClaimLogin={game.claimLoginDay}
               />
             )}

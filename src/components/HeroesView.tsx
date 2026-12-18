@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowUp, Shield, Sparkles, Star, Swords } from 'lucide-react';
+import { ArrowUp, Hammer, Shield, Sparkles, Star, Swords } from 'lucide-react';
 import { HEROES, HERO_LIST, formatNum, getHeroStats } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
@@ -19,15 +19,17 @@ export const HeroesView: React.FC<HeroesViewProps> = ({ state, onUpgradeHero, on
   const selectedState = state.heroes[selectedDef.id];
   const stats = getHeroStats(selectedDef.id, state);
   const starNeed = selectedState.stars * 10;
+  const gearIronCost = selectedState.gearLevel * 220;
 
   return (
     <div className="w-full h-full flex flex-col bg-[#14100c] overflow-hidden">
       {/* Header */}
       <div className="px-3 pt-2.5 pb-2 border-b border-[#d6a954]/30 flex items-center justify-between">
         <div>
-          <h2 className="font-serif-kr text-sm font-black text-[#ffe6a3]">고려 영웅 도감</h2>
+          <h2 className="font-serif-kr text-sm font-black text-[#ffe6a3]">고려 영웅 도감 (9명)</h2>
           <p className="text-[10px] text-[#cbbba0]">
-            병법 서책: <strong className="text-[#8ae3c8]">{state.bag.xp_book || 0}권</strong> · 모집령:{' '}
+            병법 서책: <strong className="text-[#8ae3c8]">{state.bag.xp_book || 0}권</strong> · 철광:{' '}
+            <strong className="text-[#9ec5e6]">{formatNum(state.resources.iron)}</strong> · 모집령:{' '}
             <strong className="text-[#f0c96e]">{state.bag.recruit_token || 0}장</strong>
           </p>
         </div>
@@ -111,67 +113,102 @@ export const HeroesView: React.FC<HeroesViewProps> = ({ state, onUpgradeHero, on
         <p className="text-[10px] text-[#cbbba0] mt-2 leading-relaxed">{selectedDef.eraNote}</p>
 
         {/* Skill Tabs: 정벌 스킬 vs 원정 스킬 */}
-        <div className="mt-2.5 rounded-xl bg-black/45 border border-[#d6a954]/25 p-2">
+        <div className="mt-2 rounded-xl bg-black/45 border border-[#d6a954]/25 p-2">
           <div className="flex gap-1.5 mb-1.5">
             <button
-              onClick={() => setSkillTab('conquest')}
-              className={`flex-1 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
-                skillTab === 'conquest' ? 'bg-[#e6b85c]/25 text-[#ffe6a3] border border-[#e6b85c]/50' : 'text-[#9b8d77]'
+              onClick={() => {
+                sound.tap();
+                setSkillTab('conquest');
+              }}
+              className={`flex-1 py-1 rounded-lg text-[10px] font-black cursor-pointer transition-colors ${
+                skillTab === 'conquest'
+                  ? 'bg-[#e6b85c]/25 text-[#ffe6a3] border border-[#e6b85c]/60'
+                  : 'text-[#9b8d77] border border-transparent'
               }`}
             >
-              정벌 스킬 (전투)
+              ⚔️ 정벌 스킬 (방어전·원정)
             </button>
             <button
-              onClick={() => setSkillTab('expedition')}
-              className={`flex-1 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
-                skillTab === 'expedition' ? 'bg-[#5ca490]/25 text-[#9be8d2] border border-[#5ca490]/50' : 'text-[#9b8d77]'
+              onClick={() => {
+                sound.tap();
+                setSkillTab('expedition');
+              }}
+              className={`flex-1 py-1 rounded-lg text-[10px] font-black cursor-pointer transition-colors ${
+                skillTab === 'expedition'
+                  ? 'bg-[#5ca490]/25 text-[#9be8d2] border border-[#5ca490]/60'
+                  : 'text-[#9b8d77] border border-transparent'
               }`}
             >
-              원정 스킬 (내정·부대)
+              🛡️ 원정 스킬 (내정·부대)
             </button>
           </div>
           {skillTab === 'conquest' ? (
             <div className="text-[11px]">
-              <div className="font-black text-[#ffe6a3] flex items-center gap-1">
-                <Swords className="w-3 h-3 text-[#e85d4c]" />
-                {selectedDef.conquestSkill.name}
+              <div className="font-black text-[#ffe6a3] flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1">
+                  <Swords className="w-3 h-3 text-[#e85d4c]" />
+                  {selectedDef.conquestSkill.name}
+                </span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#9e271e]/60 text-[#ffd9d4]">
+                  배율 {Math.round(selectedDef.conquestSkill.multiplier * 100)}%
+                </span>
               </div>
               <p className="text-[10px] text-[#d6c7ac] mt-0.5">{selectedDef.conquestSkill.desc}</p>
             </div>
           ) : (
             <div className="text-[11px]">
-              <div className="font-black text-[#9be8d2] flex items-center gap-1">
-                <Shield className="w-3 h-3 text-[#6bb9a4]" />
-                {selectedDef.expeditionSkill.name} ({selectedDef.expeditionSkill.bonusText})
+              <div className="font-black text-[#9be8d2] flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1">
+                  <Shield className="w-3 h-3 text-[#6bb9a4]" />
+                  {selectedDef.expeditionSkill.name}
+                </span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#1d4a3d] text-[#9be8d2]">
+                  {selectedDef.expeditionSkill.bonusText}
+                </span>
               </div>
               <p className="text-[10px] text-[#d6c7ac] mt-0.5">{selectedDef.expeditionSkill.desc}</p>
             </div>
           )}
         </div>
 
-        {/* Upgrade Action Buttons */}
+        {/* Dedicated Hero Gear Forge Strip + Upgrade Action Buttons */}
         {selectedState.unlocked ? (
-          <div className="grid grid-cols-3 gap-1.5 mt-2.5">
-            <button
-              onClick={() => onUpgradeHero(selectedDef.id, 'level')}
-              className="py-2 rounded-xl goryeo-btn-celadon text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-              레벨업 (2서책)
-            </button>
-            <button
-              onClick={() => onUpgradeHero(selectedDef.id, 'star')}
-              className="py-2 rounded-xl goryeo-btn-gold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <Star className="w-3.5 h-3.5" />
-              승성 ({starNeed}조각)
-            </button>
-            <button
-              onClick={() => onUpgradeHero(selectedDef.id, 'gear')}
-              className="py-2 rounded-xl bg-[#2a2017] border border-[#e6b85c]/50 text-[#ffe6a3] font-black text-[11px] cursor-pointer"
-            >
-              장비 +{selectedState.gearLevel}
-            </button>
+          <div className="mt-2 space-y-1.5">
+            <div className="rounded-xl bg-[#1e1710] border border-[#d6a954]/35 px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-black text-[#ffe6a3] flex items-center gap-1">
+                  <Hammer className="w-3 h-3 text-[#f0c96e]" />
+                  영웅 장비 강화 · 고려 찰갑·명검 +{selectedState.gearLevel}
+                </div>
+                <div className="text-[9px] text-[#cbbba0]">
+                  강화 시 공·방 +8% · 필요 철광 {formatNum(gearIronCost)}
+                </div>
+              </div>
+              <button
+                onClick={() => onUpgradeHero(selectedDef.id, 'gear')}
+                disabled={selectedState.gearLevel >= 10}
+                className="px-2.5 py-1.5 rounded-lg goryeo-btn-gold text-[10px] shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {selectedState.gearLevel >= 10 ? '최고 단계' : '장비 단조'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => onUpgradeHero(selectedDef.id, 'level')}
+                className="py-2 rounded-xl goryeo-btn-celadon text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+                레벨업 (2서책)
+              </button>
+              <button
+                onClick={() => onUpgradeHero(selectedDef.id, 'star')}
+                className="py-2 rounded-xl goryeo-btn-gold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5" />
+                승성 ({starNeed}조각)
+              </button>
+            </div>
           </div>
         ) : (
           <button

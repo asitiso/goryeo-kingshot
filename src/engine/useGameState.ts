@@ -9,7 +9,7 @@ import {
   createInitialGameState,
   getBuildingUpgradeCost,
 } from '../data/gameData';
-import type { BuildingId, GameState, Resources, TroopClass, WorldTile } from '../types';
+import type { BuildingId, GameState, MarchReport, Resources, TroopClass, WorldTile } from '../types';
 import { sound } from './sound';
 
 const STORAGE_KEY = 'goryeo_kingshot_save_v1';
@@ -31,6 +31,7 @@ function loadSavedState(): GameState {
       alliance: { ...initial.alliance, ...(parsed.alliance || {}) },
       events: { ...initial.events, ...(parsed.events || {}) },
       stats: { ...initial.stats, ...(parsed.stats || {}) },
+      marchReports: Array.isArray(parsed.marchReports) ? parsed.marchReports : [],
     };
   } catch {
     return createInitialGameState();
@@ -85,6 +86,7 @@ export function useGameState() {
         let nextTech = prev.tech;
         let nextResearch = prev.activeResearch;
         let nextMarches = prev.marches;
+        let nextReports = prev.marchReports || [];
         const nextStats = { ...prev.stats };
 
         // Buff multipliers
@@ -155,19 +157,48 @@ export function useGameState() {
         // 4. World map marches
         if (prev.marches.length > 0) {
           const updatedMarches: typeof prev.marches = [];
+          const addedReports: MarchReport[] = [];
           for (const m of prev.marches) {
             if (m.status === 'marching' && now >= m.arriveAt) {
-              // Arrived at target! Grant resources or battle reward
-              if (m.tileType === 'rice') nextResources.rice += 1200;
-              else if (m.tileType === 'wood') nextResources.wood += 1200;
-              else if (m.tileType === 'stone') nextResources.stone += 900;
-              else if (m.tileType === 'iron') nextResources.iron += 850;
-              else {
+              const rewards: Partial<Resources> = {};
+              let kind: MarchReport['kind'] = 'gather';
+              let defeated: number | undefined;
+              if (m.tileType === 'rice') {
+                nextResources.rice += 1200;
+                rewards.rice = 1200;
+              } else if (m.tileType === 'wood') {
+                nextResources.wood += 1200;
+                rewards.wood = 1200;
+              } else if (m.tileType === 'stone') {
+                nextResources.stone += 900;
+                rewards.stone = 900;
+              } else if (m.tileType === 'iron') {
+                nextResources.iron += 850;
+                rewards.iron = 850;
+              } else {
+                kind = m.tileType === 'boss' ? 'boss' : 'battle';
+                const eun = m.tileType === 'boss' ? 180 : 65;
                 nextResources.rice += 900;
                 nextResources.iron += 500;
-                nextResources.eunbyeong += m.tileType === 'boss' ? 180 : 65;
-                nextStats.enemiesDefeated += 10;
+                nextResources.eunbyeong += eun;
+                rewards.rice = 900;
+                rewards.iron = 500;
+                rewards.eunbyeong = eun;
+                defeated = m.tileType === 'boss' ? 25 : 10;
+                nextStats.enemiesDefeated += defeated;
               }
+              addedReports.push({
+                id: 'rep_' + m.id,
+                tileName: m.tileName,
+                tileType: m.tileType,
+                kind,
+                troopsSent: m.troopsSent,
+                heroes: m.heroes,
+                rewards,
+                enemiesDefeated: defeated,
+                completedAt: now,
+                read: false,
+              });
               updatedMarches.push({ ...m, status: 'returning', rewardClaimed: true });
               changed = true;
             } else if (m.status === 'returning' && now >= m.returnAt) {
@@ -175,6 +206,9 @@ export function useGameState() {
             } else {
               updatedMarches.push(m);
             }
+          }
+          if (addedReports.length > 0) {
+            nextReports = [...addedReports, ...nextReports].slice(0, 12);
           }
           if (updatedMarches.length !== prev.marches.length || changed) {
             nextMarches = updatedMarches;
@@ -190,6 +224,7 @@ export function useGameState() {
           tech: nextTech,
           activeResearch: nextResearch,
           marches: nextMarches,
+          marchReports: nextReports,
           stats: nextStats,
           totalVillagers: 12 + nextBuildings.houses.level * 4,
         };
@@ -682,12 +717,12 @@ export function useGameState() {
     });
   }, [showToast]);
 
-  const recordWaveVictory = useCallback((waveNum: number, kills: number) => {
+  const recordWaveVictory = useCallback((waveNum: number, kills: number, bonusRice = 0, bonusEun = 0) => {
     setState((prev) => {
-      const rice = 450 + waveNum * 180;
+      const rice = 450 + waveNum * 180 + bonusRice;
       const wood = 350 + waveNum * 140;
       const iron = 200 + waveNum * 90;
-      const eun = 50 + waveNum * 15;
+      const eun = 50 + waveNum * 15 + bonusEun;
       return {
         ...prev,
         defenseWave: Math.max(prev.defenseWave, waveNum + 1),
@@ -886,6 +921,40 @@ export function useGameState() {
     });
   }, [showToast]);
 
+  const recordWaeguVictory = useCallback((kills: number, bonusRice = 0, bonusEun = 0) => {
+    setState((prev) => {
+      const rice = 750 + bonusRice;
+      const iron = 420;
+      const eun = 110 + bonusEun;
+      sound.victory();
+      showToast(`왜구 약탈선 격퇴! 은병 +${eun}, 미곡 +${rice}, 철광 +${iron}`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice + rice,
+          iron: prev.resources.iron + iron,
+          eunbyeong: prev.resources.eunbyeong + eun,
+        },
+        events: {
+          ...prev.events,
+          waeguWaveCleared: prev.events.waeguWaveCleared + 1,
+        },
+        stats: {
+          ...prev.stats,
+          enemiesDefeated: prev.stats.enemiesDefeated + kills,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const markMarchReportsRead = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      marchReports: (prev.marchReports || []).map((r) => ({ ...r, read: true })),
+    }));
+  }, []);
+
   const claimLoginDay = useCallback((day: number) => {
     setState((prev) => {
       if (day !== prev.events.loginDayClaimed + 1) return prev;
@@ -935,6 +1004,8 @@ export function useGameState() {
     dispatchMarch,
     allianceAction,
     attackTigerBoss,
+    recordWaeguVictory,
+    markMarchReportsRead,
     claimLoginDay,
     toggleSound,
     resetGame,
