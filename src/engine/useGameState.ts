@@ -6490,13 +6490,17 @@ export function useGameState() {
           showToast('강화 부품이 부족하거나 모든 장비가 최대치입니다.');
           return prev;
         }
-        sound.victory();
-        showToast(`${HEROES[heroId]?.name || '명장'} 장비 4부위 일괄 강화 (+${upgradedCount}회) 완료!`);
-        return {
+        const nextState: GameState = {
           ...prev,
           bag: { ...prev.bag, gear_parts: parts },
           heroes: { ...prev.heroes, [heroId]: { ...hs, gearSlots: slots } },
         };
+        const powerDelta = Math.max(0, getHeroStats(heroId, nextState).power - getHeroStats(heroId, prev).power);
+        sound.victory();
+        showToast(
+          `${HEROES[heroId]?.name || '명장'} 4부위 일괄 강화 (+${upgradedCount}부위) · 전투력 +${formatNum(powerDelta)}!`
+        );
+        return nextState;
       });
       return upgradedCount;
     },

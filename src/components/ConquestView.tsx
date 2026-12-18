@@ -52,6 +52,7 @@ interface ConquestViewProps {
   onBuyArenaShopItem: (itemId: string) => void;
   onSetMysticRatio?: (ratioId: MysticRatioId) => void;
   onChallengeMysticTrial?: (stageId: MysticTrialStageId, ratioId: MysticRatioId) => void;
+  onNavigateToHeroes?: () => void;
 }
 
 /**
@@ -863,6 +864,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   onBuyArenaShopItem,
   onSetMysticRatio,
   onChallengeMysticTrial,
+  onNavigateToHeroes,
 }) => {
   const [subTab, setSubTab] = useState<'stages' | 'arena' | 'mystic'>('stages');
   const mysticState = state.mysticTrial || createInitialMysticTrialState();
@@ -2218,16 +2220,19 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   )}
                 </>
               ) : (
-                /* v27 CELEBRATORY VICTORY / DEFEAT OVERLAY: 3-STAR POP + MVP HERO + LOOT + 1-TAP NEXT STAGE */
+                /* v32 CELEBRATORY VICTORY / DEFEAT MVP RESULT CARD: 관문 돌파! / 전열 정비 필요 + TOP-3 DAMAGE + 1-TAP CTA */
                 (() => {
                   const isVictory = battleSnap?.finished === 'victory';
                   const aliveCount = battleSnap ? battleSnap.allies.filter((u) => u.hpPct > 0).length : 0;
                   const starCount = !isVictory ? 0 : aliveCount >= 4 ? 3 : aliveCount >= 2 ? 2 : 1;
-                  const mvpUnit =
-                    battleSnap && battleSnap.allies.length > 0
-                      ? [...battleSnap.allies].sort((a, b) => b.totalDmg - a.totalDmg)[0]
-                      : null;
+                  const sortedAllies = battleSnap
+                    ? [...battleSnap.allies].sort((a, b) => b.totalDmg - a.totalDmg)
+                    : [];
+                  const totalTeamDmg = Math.max(1, sortedAllies.reduce((sum, u) => sum + u.totalDmg, 0));
+                  const top3Allies = sortedAllies.slice(0, 3);
+                  const mvpUnit = sortedAllies[0] || null;
                   const mvpHero = mvpUnit ? HEROES[mvpUnit.heroId] : null;
+                  const mvpSharePct = mvpUnit ? Math.round((mvpUnit.totalDmg / totalTeamDmg) * 100) : 0;
                   const curStageDef =
                     activeBattle.mode === 'stage' && activeBattle.stageNum
                       ? CONQUEST_STAGES.find((s) => s.id === activeBattle.stageNum) || null
@@ -2239,13 +2244,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
 
                   return (
                     <div className="space-y-2.5 animate-ks-modal-pop" data-testid="conquest-result-overlay">
-                      {/* Animated 3-Star & Victory/Defeat Ribbon Banner */}
+                      {/* Dramatic Golden '관문 돌파!' / Crimson '전열 정비 필요' Ribbon */}
                       <div
                         className={
-                          'rounded-2xl p-3 text-center border-2 shadow-md relative overflow-hidden ' +
+                          'rounded-2xl p-3 text-center border-2 shadow-lg relative overflow-hidden ' +
                           (isVictory
-                            ? 'bg-gradient-to-b from-[#2f9446] via-[#227335] to-[#175225] border-[#ffe066] text-[#fff9e2]'
-                            : 'bg-gradient-to-b from-[#b83629] via-[#8f2419] to-[#63160f] border-[#f4a595] text-[#fff5f2]')
+                            ? 'bg-gradient-to-b from-[#a86a10] via-[#7a4808] to-[#4f2c04] border-[#ffe478] text-[#fff9e2]'
+                            : 'bg-gradient-to-b from-[#a82c20] via-[#7d1c13] to-[#4f0f09] border-[#ffaba0] text-[#fff5f2]')
                         }
                       >
                         <div className="flex items-center justify-center gap-2 mb-1">
@@ -2271,7 +2276,12 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                           ) : (
                             <Flame className="w-5 h-5 text-[#ffab91]" />
                           )}
-                          <span>{isVictory ? '승전! 5v5 정벌 대승' : '패전 · 진형 재정비'}</span>
+                          <span>{isVictory ? '관문 돌파!' : '전열 정비 필요'}</span>
+                        </div>
+                        <div className="text-[10px] font-bold text-[#ffe9b3] mt-0.5">
+                          {isVictory
+                            ? activeBattle.title + ' · 승전 달성'
+                            : activeBattle.title + ' · 영웅 승급 후 다시 도전하세요'}
                         </div>
                         {arenaOutcome && (
                           <div className="text-[10.5px] font-black mt-1 text-[#fff2c2]">
@@ -2279,14 +2289,14 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                           </div>
                         )}
                         {isVictory && curStageDef && (
-                          <div className="mt-1.5 flex items-center justify-center flex-wrap gap-1.5 text-[10px] font-black">
-                            <span className="px-2 py-0.5 rounded-full bg-black/25 border border-[#ffe478]/50 text-[#fff5cc]">
+                          <div className="flex items-center justify-center flex-wrap gap-1.5 mt-2 text-[10px] font-black">
+                            <span className="px-2 py-0.5 rounded-full bg-black/30 border border-[#ffe478]/60 text-[#fff5cc]">
                               미곡 +{formatNum(curStageDef.rewardRice)}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-black/25 border border-[#ffe478]/50 text-[#fff5cc]">
+                            <span className="px-2 py-0.5 rounded-full bg-black/30 border border-[#ffe478]/60 text-[#fff5cc]">
                               경험치 +{formatNum(curStageDef.rewardXp)}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-black/25 border border-[#ffe478]/50 text-[#fff5cc]">
+                            <span className="px-2 py-0.5 rounded-full bg-black/30 border border-[#ffe478]/60 text-[#fff5cc]">
                               은병 +{formatNum(curStageDef.rewardEun)}
                             </span>
                           </div>
@@ -2299,41 +2309,62 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                           data-testid="conquest-mvp-card"
                           className="rounded-2xl p-2.5 bg-gradient-to-r from-[#fff8e1] via-[#fbf0cf] to-[#f4e0ae] border-2 border-[#e0a630] shadow-sm flex items-center gap-2.5"
                         >
-                          <div className="relative w-12 h-12 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] overflow-hidden shrink-0 shadow">
+                          <div className="relative w-13 h-13 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] overflow-hidden shrink-0 shadow">
                             <AssetImg assetKey={mvpHero.assetKey} alt={mvpHero.name} className="w-full h-full object-cover" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="px-1.5 py-0.5 rounded-md bg-[#c47a08] text-[#fff8dc] text-[9px] font-black">
+                              <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#d98a0c] to-[#a65f04] text-[#fff8dc] text-[9px] font-black shadow-sm">
                                 최우수 명장
                               </span>
-                              <span className="text-xs font-black text-[#2d1b0e] truncate">
+                              <span className="text-[13px] font-black text-[#2d1b0e] truncate">
                                 {mvpHero.name}
                               </span>
                             </div>
                             <div className="text-[10px] font-bold text-[#6e461d] mt-0.5">
-                              배치 [{SLOT_META[mvpUnit.slot].label}] · 누적 피해량{' '}
+                              최고 피해량{' '}
                               <strong className="text-[#a3380d] tabular-nums">{formatNum(mvpUnit.totalDmg)}</strong>
+                              <span className="ml-1.5 text-[#8a5814] font-black">({mvpSharePct}%)</span>
                             </div>
                           </div>
                           <Trophy className="w-5 h-5 text-[#d98719] shrink-0" />
                         </div>
                       )}
 
-                      {/* Compact Hero Damage Breakdown */}
-                      {battleSnap && (
-                        <div className="rounded-xl p-2 bg-[#fff9eb] border border-[#cfa868] space-y-1">
-                          <div className="text-[10px] font-black text-[#4a2b0f]">영웅별 정벌 피해량</div>
-                          {battleSnap.allies.map((u) => {
-                            const maxD = Math.max(1, ...battleSnap.allies.map((x) => x.totalDmg));
-                            const pct = Math.max(12, Math.round((u.totalDmg / maxD) * 100));
+                      {/* Top-3 Hero Damage Comparison Bars */}
+                      {top3Allies.length > 0 && (
+                        <div
+                          data-testid="conquest-top3-damage"
+                          className="rounded-xl p-2.5 bg-[#fff9eb] border border-[#cfa868] space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-black text-[#4a2b0f]">
+                            <span>상위 3명 피해량 비교</span>
+                            <span className="text-[#8f4c06] tabular-nums">총 피해 {formatNum(totalTeamDmg)}</span>
+                          </div>
+                          {top3Allies.map((u, idx) => {
+                            const maxD = Math.max(1, top3Allies[0].totalDmg);
+                            const pct = Math.max(14, Math.round((u.totalDmg / maxD) * 100));
+                            const rankBadge =
+                              idx === 0
+                                ? 'bg-[#d98a0c] text-[#fff8dc]'
+                                : idx === 1
+                                ? 'bg-[#7d6852] text-[#fff7e6]'
+                                : 'bg-[#8c5228] text-[#fff0d9]';
                             return (
                               <div key={u.slot} className="flex items-center gap-2 text-[9.5px] font-black">
-                                <span className="w-16 text-[#3b200a] truncate">
-                                  [{SLOT_META[u.slot].shortLabel}] {u.name}
+                                <span className={'px-1.5 py-0.5 rounded text-[8.5px] font-black shrink-0 ' + rankBadge}>
+                                  {idx + 1}위
                                 </span>
-                                <div className="flex-1 h-2 rounded-full bg-[#e8d5ae] overflow-hidden">
-                                  <div className="h-full bg-gradient-to-r from-[#e89c1e] to-[#ffd452]" style={{ width: pct + '%' }} />
+                                <span className="w-14 text-[#3b200a] truncate">{u.name}</span>
+                                <div className="flex-1 h-2.5 rounded-full bg-[#e8d5ae] overflow-hidden border border-[#d6ba84]">
+                                  <div
+                                    className={
+                                      idx === 0
+                                        ? 'h-full bg-gradient-to-r from-[#d97706] to-[#ffd452]'
+                                        : 'h-full bg-gradient-to-r from-[#b8732a] to-[#e6b35c]'
+                                    }
+                                    style={{ width: pct + '%' }}
+                                  />
                                 </div>
                                 <span className="w-12 text-right text-[#8f4c06] tabular-nums">{formatNum(u.totalDmg)}</span>
                               </div>
@@ -2342,47 +2373,77 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                         </div>
                       )}
 
-                      {/* 44px+ One-Thumb Action Row: 다음 관문 바로 도전 + 확인 */}
-                      <div className="flex gap-2">
-                        {isVictory && followUpStage && (
+                      {/* 44px+ One-Thumb Action Row */}
+                      {isVictory ? (
+                        <div className="flex gap-2">
+                          {followUpStage && (
+                            <button
+                              type="button"
+                              data-testid="conquest-next-stage-btn"
+                              onClick={() => {
+                                sound.drum();
+                                setActiveBattle({
+                                  mode: 'stage',
+                                  stageNum: followUpStage.id,
+                                  title: '제 ' + followUpStage.id + ' 관문 · ' + followUpStage.name,
+                                  enemyName: followUpStage.enemyName,
+                                  enemyPower: followUpStage.power,
+                                  onWin: () =>
+                                    onStageWin(
+                                      followUpStage.id,
+                                      followUpStage.rewardRice,
+                                      followUpStage.rewardXp,
+                                      followUpStage.rewardEun
+                                    ),
+                                });
+                              }}
+                              className="flex-1 min-h-[46px] py-2.5 px-3 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-lg"
+                            >
+                              <Swords className="w-4 h-4 text-[#4a2304]" />
+                              <span>다음 관문 즉시 도전 (제 {followUpStage.id} 관문)</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            data-testid="conquest-next-stage-btn"
+                            onClick={() => setActiveBattle(null)}
+                            className={
+                              (followUpStage ? 'px-4 ' : 'flex-1 ') +
+                              'min-h-[46px] py-2.5 rounded-xl ks-btn-green text-xs font-black cursor-pointer active:scale-95'
+                            }
+                          >
+                            확인
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex gap-2">
+                          {onNavigateToHeroes && (
+                            <button
+                              type="button"
+                              data-testid="conquest-goto-heroes-btn"
+                              onClick={() => {
+                                sound.tap();
+                                setActiveBattle(null);
+                                onNavigateToHeroes();
+                              }}
+                              className="flex-1 min-h-[46px] py-2.5 px-3 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-lg"
+                            >
+                              <Sparkles className="w-4 h-4 text-[#4a2304]" />
+                              <span>영웅 강화하러 가기</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-testid="conquest-retry-stage-btn"
                             onClick={() => {
                               sound.drum();
-                              setActiveBattle({
-                                mode: 'stage',
-                                stageNum: followUpStage.id,
-                                title: '제 ' + followUpStage.id + ' 관문 · ' + followUpStage.name,
-                                enemyName: followUpStage.enemyName,
-                                enemyPower: followUpStage.power,
-                                onWin: () =>
-                                  onStageWin(
-                                    followUpStage.id,
-                                    followUpStage.rewardRice,
-                                    followUpStage.rewardXp,
-                                    followUpStage.rewardEun
-                                  ),
-                              });
+                              setActiveBattle({ ...activeBattle });
                             }}
-                            className="flex-1 min-h-[46px] py-2.5 px-3 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-lg"
+                            className="px-4 min-h-[46px] py-2.5 rounded-xl ks-btn-green text-xs font-black cursor-pointer active:scale-95"
                           >
-                            <Swords className="w-4 h-4 text-[#4a2304]" />
-                            <span>다음 관문 바로 도전 (제 {followUpStage.id} 관문)</span>
+                            재도전
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setActiveBattle(null)}
-                          className={
-                            (isVictory && followUpStage ? 'px-4 ' : 'flex-1 ') +
-                            'min-h-[46px] py-2.5 rounded-xl ks-btn-green text-xs font-black cursor-pointer active:scale-95'
-                          }
-                        >
-                          확인
-                        </button>
-                      </div>
-                    </div>
+                        </div>
+                      )}                    </div>
                   );
                 })()
               )}

@@ -97,8 +97,9 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
 
   const QUICK_RATIO_PRESETS = [
     { id: 'balanced', name: '균형', ratioText: '5:2:3', inf: 50, cav: 20, arc: 30 },
-    { id: 'siege', name: '공성', ratioText: '4:2:4', inf: 40, cav: 20, arc: 40 },
-    { id: 'defense', name: '수성', ratioText: '6:2:2', inf: 60, cav: 20, arc: 20 },
+    { id: 'wall', name: '방벽', ratioText: '6:2:2', inf: 60, cav: 20, arc: 20 },
+    { id: 'charge', name: '돌격', ratioText: '3:4:3', inf: 30, cav: 40, arc: 30 },
+    { id: 'firepower', name: '화력', ratioText: '3:2:5', inf: 30, cav: 20, arc: 50 },
   ] as const;
 
   const applyQuickRatio = (preset: (typeof QUICK_RATIO_PRESETS)[number]) => {
@@ -108,6 +109,41 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
   };
 
   const totalSent = troopMix.infantry + troopMix.cavalry + troopMix.archer;
+  const safeTotal = Math.max(1, totalSent);
+  const infPct = Math.round((troopMix.infantry / safeTotal) * 100);
+  const cavPct = Math.round((troopMix.cavalry / safeTotal) * 100);
+  const arcPct = Math.max(0, 100 - infPct - cavPct);
+
+  const counterAdvice = useMemo(() => {
+    if (tile.type === 'rice' || tile.type === 'wood' || tile.type === 'stone' || tile.type === 'iron') {
+      return {
+        label: '채집 적재 +10%',
+        detail: '자원 채집 최적화',
+        tone: 'good' as const,
+      };
+    }
+    if (tile.type === 'khitan') {
+      // 거란 기마대 -> 보병 방벽 우위
+      if (infPct >= 50) return { label: '상성 유리 +15%', detail: '보병 방벽이 거란 기병 제압', tone: 'good' as const };
+      if (infPct >= 38) return { label: '상성 균형 +5%', detail: '보병 비중을 높이면 더 유리', tone: 'mid' as const };
+      return { label: '상성 주의 -5%', detail: '기병 상대로 보병 50%+ 권장', tone: 'warn' as const };
+    }
+    if (tile.type === 'bandit') {
+      // 도적단(보병 위주) -> 궁병 화력 우위
+      if (arcPct >= 40) return { label: '상성 유리 +15%', detail: '궁병 집중 사격으로 도적단 제압', tone: 'good' as const };
+      if (arcPct >= 28) return { label: '상성 균형 +8%', detail: '안정적인 균형 토벌 편성', tone: 'mid' as const };
+      return { label: '상성 주의 -5%', detail: '도적단 상대로 궁병 30%+ 권장', tone: 'warn' as const };
+    }
+    if (tile.type === 'mongol' || tile.type === 'boss') {
+      // 몽골/보스 -> 기병 돌격 또는 화력 집중
+      if (cavPct >= 35 || arcPct >= 45) return { label: '상성 유리 +15%', detail: '강적 돌파 화력 최적화', tone: 'good' as const };
+      if (infPct >= 45) return { label: '상성 균형 +8%', detail: '견고한 방어 유지 편성', tone: 'mid' as const };
+      return { label: '상성 균형 +5%', detail: '돌격·화력 프리셋 추천', tone: 'mid' as const };
+    }
+    // 성채/왕성 등
+    if (infPct >= 45 && arcPct >= 25) return { label: '상성 유리 +12%', detail: '공성 정석 균형 편성', tone: 'good' as const };
+    return { label: '상성 균형 +6%', detail: '다목적 출정 편성', tone: 'mid' as const };
+  }, [tile.type, infPct, cavPct, arcPct]);
   const captainId = selectedHeroes[0] || 'gang_gamchan';
   const captainDef = HEROES[captainId];
   const captainJoiner = getHeroDualSkills(captainId).expedition[0];
@@ -326,8 +362,48 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
               </span>
             </div>
 
-            {/* v28 44px 1-Tap Troop Ratio Preset Pills */}
-            <div className="grid grid-cols-3 gap-1.5" data-testid="march-quick-ratio-bar">
+            {/* v32 Live 3-Color Troop Composition Bar + Counter Advantage Badge */}
+            <div className="space-y-1.5" data-testid="march-ratio-bar">
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-2 text-[9.5px] font-black tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-[#146e3a]">
+                    <span className="w-2 h-2 rounded-full bg-[#2eb866]" />
+                    보병 {infPct}% ({troopMix.infantry})
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#995c06]">
+                    <span className="w-2 h-2 rounded-full bg-[#e6a119]" />
+                    기병 {cavPct}% ({troopMix.cavalry})
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#146b60]">
+                    <span className="w-2 h-2 rounded-full bg-[#26a69a]" />
+                    궁병 {arcPct}% ({troopMix.archer})
+                  </span>
+                </div>
+              </div>
+              <div className="w-full h-3.5 rounded-full bg-[#3b210e] p-0.5 border border-[#a87b3c] shadow-inner flex overflow-hidden gap-0.5">
+                {infPct > 0 && (
+                  <div
+                    className="h-full rounded-l-full bg-gradient-to-b from-[#4be086] to-[#1d8f4c] transition-all duration-200"
+                    style={{ width: infPct + '%' }}
+                  />
+                )}
+                {cavPct > 0 && (
+                  <div
+                    className="h-full bg-gradient-to-b from-[#ffe066] to-[#cc8008] transition-all duration-200"
+                    style={{ width: cavPct + '%' }}
+                  />
+                )}
+                {arcPct > 0 && (
+                  <div
+                    className="h-full rounded-r-full bg-gradient-to-b from-[#5ae0cf] to-[#167d70] transition-all duration-200"
+                    style={{ width: arcPct + '%' }}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* v32 44px+ 1-Tap 4-Preset Troop Ratio Buttons */}
+            <div className="grid grid-cols-4 gap-1" data-testid="march-quick-ratio-bar">
               {QUICK_RATIO_PRESETS.map((p) => {
                 const active = activePresetId === p.id;
                 return (
@@ -337,35 +413,50 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
                     data-testid={`ratio-preset-${p.id}`}
                     onClick={() => applyQuickRatio(p)}
                     className={[
-                      'min-h-[44px] py-2 px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-all',
-                      active ? 'ks-btn-gold text-[#2b1504] shadow-sm' : 'ks-card-inset text-[#4a2b13] border border-[#b98d4b]',
+                      'min-h-[46px] py-1.5 px-1 rounded-xl flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-all',
+                      active
+                        ? 'ks-btn-gold text-[#2b1504] shadow-md ring-2 ring-[#fff2b2]'
+                        : 'ks-card-inset text-[#4a2b13] border border-[#b98d4b]',
                     ].join(' ')}
                   >
-                    <span className="text-[11px] font-black leading-tight">{p.name} {p.ratioText}</span>
-                    <span className="text-[8.5px] font-bold opacity-85 tabular-nums mt-0.5">
-                      보{p.inf}% · 기{p.cav}% · 궁{p.arc}%
+                    <span className="text-[11px] font-black leading-tight">{p.name}</span>
+                    <span className="text-[9.5px] font-black opacity-90 tabular-nums mt-0.5">
+                      {p.ratioText}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            {/* v28 Inline Visual Counter Triangle Guide Bar */}
+            {/* v32 Inline Counter Triangle + Live Target Advantage Badge */}
             <div
               data-testid="march-counter-triangle"
-              className="px-2.5 py-1.5 rounded-xl bg-[#efe0bf] border border-[#cfa86a] flex items-center justify-between gap-1 text-[9.5px] font-black text-[#4a280d]"
+              className="px-2.5 py-1.5 rounded-xl bg-[#efe0bf] border border-[#cfa86a] flex items-center justify-between gap-1.5 text-[9.5px] font-black text-[#4a280d]"
             >
-              <div className="flex items-center gap-1 flex-wrap">
-                <span className="px-1.5 py-0.5 rounded-md bg-[#b52a20]/15 text-[#9c1f16] border border-[#b52a20]/35">보병</span>
-                <span className="text-[#8a5312]">▶</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#d98a0c]/15 text-[#8a4d04] border border-[#d98a0c]/40">기병</span>
-                <span className="text-[#8a5312]">▶</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#1d7366]/15 text-[#14574d] border border-[#1d7366]/35">궁병</span>
-                <span className="text-[#8a5312]">▶</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#b52a20]/15 text-[#9c1f16] border border-[#b52a20]/35">보병</span>
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#1f9e55]/15 text-[#146e3a] border border-[#1f9e55]/35">보병</span>
+                  <span className="text-[#8a5312]">▶</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#d98a0c]/15 text-[#8a4d04] border border-[#d98a0c]/40">기병</span>
+                  <span className="text-[#8a5312]">▶</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#1d7366]/15 text-[#14574d] border border-[#1d7366]/35">궁병</span>
+                  <span className="text-[#8a5312]">▶</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#1f9e55]/15 text-[#146e3a] border border-[#1f9e55]/35">보병</span>
+                </div>
+                <span className="text-[8.5px] font-bold text-[#6e461d] truncate">{counterAdvice.detail}</span>
               </div>
-              <span className="px-1.5 py-0.5 rounded-full bg-[#3e2412] text-[#ffe478] text-[9px] shrink-0">
-                상성 +10%
+              <span
+                data-testid="march-counter-badge"
+                className={[
+                  'px-2 py-1 rounded-full text-[9.5px] font-black shrink-0 border shadow-sm',
+                  counterAdvice.tone === 'good'
+                    ? 'bg-gradient-to-b from-[#2ca352] to-[#1b6e35] text-[#fffbe6] border-[#9ff5b8]'
+                    : counterAdvice.tone === 'mid'
+                    ? 'bg-[#4a2c14] text-[#ffe478] border-[#d6a34f]'
+                    : 'bg-gradient-to-b from-[#c73c2e] to-[#8f2218] text-[#fff4f0] border-[#ffaba3]',
+                ].join(' ')}
+              >
+                {counterAdvice.label}
               </span>
             </div>
 
@@ -373,7 +464,7 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
             <div className="space-y-1.5 pt-1">
               {(
                 [
-                  { key: 'infantry' as const, label: '신보군 (보병)', max: maxInf, color: 'accent-[#b52a20]' },
+                  { key: 'infantry' as const, label: '신보군 (보병)', max: maxInf, color: 'accent-[#1f9e55]' },
                   { key: 'cavalry' as const, label: '신기군 (기병)', max: maxCav, color: 'accent-[#d98a0c]' },
                   { key: 'archer' as const, label: '궁병대 (궁병)', max: maxArc, color: 'accent-[#1d7366]' },
                 ] as const

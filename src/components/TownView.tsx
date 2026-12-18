@@ -1042,9 +1042,9 @@ export const TownView: React.FC<TownViewProps> = ({
                   id: sim.nextId++,
                   x: target.x + (Math.random() - 0.5) * 14,
                   y: target.y - 24,
-                  text: isCrit ? '치명 -' + dmg : '-' + dmg,
-                  color: isCrit ? '#ffe066' : '#fff9e6',
-                  size: isCrit ? 17 : 14,
+                  text: isCrit ? '치명타! -' + dmg : '-' + dmg,
+                  color: isCrit ? '#ffe866' : '#fff9e6',
+                  size: isCrit ? 18 : 14,
                   age: 0,
                   isCrit,
                 });
@@ -1152,8 +1152,9 @@ export const TownView: React.FC<TownViewProps> = ({
         } else if (e.atkCd <= 0) {
           e.atkCd = 1.1; e.attackAnim = 0.22;
           sim.gateHp = Math.max(0, sim.gateHp - e.atk);
-          if (e.atk >= 18 || e.kind === 'boss' || e.kind === 'tiger') { triggerBossEdgeAlert(false); }
-          sim.shake = Math.max(sim.shake, 3);
+          const isHeavyHit = e.atk >= 18 || e.kind === 'boss' || e.kind === 'tiger';
+          if (isHeavyHit) { triggerBossEdgeAlert(false); }
+          sim.shake = Math.max(sim.shake, isHeavyHit ? 8.5 : 4.2);
         }
       }
 
@@ -3122,27 +3123,52 @@ export const TownView: React.FC<TownViewProps> = ({
           (Wide-open 85%+ valley & combat visibility)
          ============================================================ */}
 
-      {/* 1. Top-Center: Ultra-Slim Translucent Wave & Defense HP Pill (26px tall) */}
-      <div className="pointer-events-none absolute top-1.5 left-[64px] right-[134px] z-30 flex justify-center">
-        <div
-          className="h-[24px] px-2 rounded-full bg-[#2a170a]/80 backdrop-blur-[2px] border border-[#ffd95e]/80 shadow-md flex items-center gap-1 whitespace-nowrap"
-          title={wallLabel}
-        >
-          <Swords className="w-2.5 h-2.5 text-[#ff8b5e] shrink-0" />
-          <span className="text-[9px] font-black text-[#ffe478] game-outline-sm">
-            제{hudSnap.wave}침공
-          </span>
-          <span className="text-[8.5px] font-black text-[#7bf28a] tabular-nums game-outline-sm">
-            · 적 {hudSnap.waveKills}/{KILLS_PER_WAVE}
-          </span>
-          <div className="w-9 h-1.5 rounded-full bg-[#1a0d04] border border-[#8f6439]/90 overflow-hidden shrink-0">
+      {/* 1. Top-Center: Ultra-Slim Translucent Wave & Defense HP Pill (v32 <40% Barricade Danger Pulse) */}
+      {(() => {
+        const gatePct = Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100);
+        const isGateDanger = gatePct < 40;
+        return (
+          <div className="pointer-events-none absolute top-1.5 left-[64px] right-[134px] z-30 flex justify-center">
             <div
-              className="h-full bg-gradient-to-r from-[#38b853] to-[#7bf28a] transition-all"
-              style={{ width: Math.max(4, Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100)) + '%' }}
-            />
+              data-testid="town-defense-hp-pill"
+              className={[
+                'h-[25px] px-2 rounded-full backdrop-blur-[2px] shadow-md flex items-center gap-1 whitespace-nowrap transition-colors',
+                isGateDanger
+                  ? 'bg-[#5c120b]/92 border-2 border-[#ff6b57] animate-ks-barricade-danger'
+                  : 'bg-[#2a170a]/80 border border-[#ffd95e]/80',
+              ].join(' ')}
+              title={wallLabel}
+            >
+              <Swords className={isGateDanger ? 'w-2.5 h-2.5 text-[#ff8773] shrink-0' : 'w-2.5 h-2.5 text-[#ff8b5e] shrink-0'} />
+              <span className="text-[9px] font-black text-[#ffe478] game-outline-sm">
+                제{hudSnap.wave}침공
+              </span>
+              {isGateDanger ? (
+                <span
+                  data-testid="town-barricade-danger-badge"
+                  className="px-1 py-0.5 rounded bg-[#d9261c] text-[#fff6e6] text-[8px] font-black leading-none"
+                >
+                  방벽 위험!
+                </span>
+              ) : (
+                <span className="text-[8.5px] font-black text-[#7bf28a] tabular-nums game-outline-sm">
+                  · 적 {hudSnap.waveKills}/{KILLS_PER_WAVE}
+                </span>
+              )}
+              <div className="w-9 h-1.5 rounded-full bg-[#1a0d04] border border-[#8f6439]/90 overflow-hidden shrink-0">
+                <div
+                  className={
+                    isGateDanger
+                      ? 'h-full bg-gradient-to-r from-[#b51c14] via-[#e83b2c] to-[#ff8566] transition-all'
+                      : 'h-full bg-gradient-to-r from-[#38b853] to-[#7bf28a] transition-all'
+                  }
+                  style={{ width: Math.max(4, gatePct) + '%' }}
+                />
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* 2. Top-Left (right under Governor Avatar): Real Kingshot Collapsible Left Slide-Out Shortcut Drawer */}
       <div
@@ -4020,6 +4046,83 @@ export const TownView: React.FC<TownViewProps> = ({
               </span>
             </button>
           )}
+
+          {/* v32 Single Compact Actionable Idle Domestic 1-Tap Pill */}
+          {(() => {
+            const gwana = state.buildings.gwana;
+            const gwanaUpgrading = Boolean(gwana?.upgradeEndAt && gwana.upgradeEndAt > now);
+            const gwanaCost = getBuildingUpgradeCost('gwana', gwana.level);
+            const canUpgradeGwana =
+              !gwanaUpgrading &&
+              activeUpgrades.length < 2 &&
+              state.resources.rice >= gwanaCost.rice &&
+              state.resources.wood >= gwanaCost.wood &&
+              state.resources.stone >= gwanaCost.stone &&
+              state.resources.iron >= gwanaCost.iron;
+
+            const barracksList: { id: BuildingId; tc: 'infantry' | 'archer' | 'cavalry' }[] = [
+              { id: 'barracks', tc: 'infantry' },
+              { id: 'archery', tc: 'archer' },
+              { id: 'stables', tc: 'cavalry' },
+            ];
+            const idleBarracks = barracksList.find((b) => {
+              const bs = state.buildings[b.id];
+              const isTraining = Boolean(state.troops[b.tc]?.trainingEndAt && (state.troops[b.tc]?.trainingEndAt || 0) > now);
+              return bs && bs.level > 0 && !(bs.upgradeEndAt && bs.upgradeEndAt > now) && !isTraining;
+            });
+
+            let pill: { label: string; targetId: BuildingId; action: () => void; tone: 'gold' | 'wood' | 'teal' } | null = null;
+            if (canUpgradeGwana) {
+              pill = {
+                label: '관아 승급 가능',
+                targetId: 'gwana',
+                tone: 'gold',
+                action: () => onSelectBuilding('gwana'),
+              };
+            } else if (idleBarracks) {
+              pill = {
+                label: '병사 훈련 대기',
+                targetId: idleBarracks.id,
+                tone: 'wood',
+                action: () => onOpenTraining(idleBarracks.tc),
+              };
+            } else if (totalWounded > 0 && (state.buildings.hyeminguk?.level || 0) > 0) {
+              pill = {
+                label: '부상병 치료 가능',
+                targetId: 'hyeminguk',
+                tone: 'teal',
+                action: () => onOpenHospital(),
+              };
+            }
+
+            if (!pill) return null;
+            const currentPill = pill;
+            return (
+              <button
+                type="button"
+                data-testid="town-idle-domestic-pill"
+                onClick={() => {
+                  playWoodClick();
+                  const pos = TOWN_POSITIONS[currentPill.targetId];
+                  if (pos) jumpCamera(pos.x, pos.y, 1.05);
+                  currentPill.action();
+                }}
+                className={[
+                  'min-h-[44px] px-3 py-1.5 rounded-full border-2 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform',
+                  currentPill.tone === 'gold'
+                    ? 'bg-gradient-to-b from-[#7a4a16] via-[#5c330c] to-[#3d1f05] border-[#ffe078] shadow-[0_3px_0_#241103,0_6px_14px_rgba(0,0,0,0.45)] text-[#ffe994]'
+                    : currentPill.tone === 'teal'
+                    ? 'bg-gradient-to-b from-[#2b9c8d] via-[#1c7368] to-[#114a43] border-[#b8fff4] shadow-[0_3px_0_#082925,0_6px_14px_rgba(0,0,0,0.45)] text-[#eafffc]'
+                    : 'bg-gradient-to-b from-[#69401d] via-[#4a2b11] to-[#301a08] border-[#f2c66d] shadow-[0_3px_0_#1c0d03,0_6px_14px_rgba(0,0,0,0.45)] text-[#fff0c4]',
+                ].join(' ')}
+              >
+                <Compass className="w-4 h-4 text-[#ffe478] shrink-0" />
+                <span className="text-[11px] font-black game-outline-sm whitespace-nowrap">
+                  {currentPill.label}
+                </span>
+              </button>
+            );
+          })()}
         </div>
 
         {questCollapsed ? (

@@ -1275,3 +1275,53 @@ button,
 .animate-ks-gwana-banner {
   animation: ksGwanaBannerPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* v32 World Home Citadel Aura, Barricade Danger Pulse & Hero Gear Forge Flash */
+@keyframes ksHomeAuraPulse {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.95;
+  }
+}
+.animate-ks-home-aura {
+  animation: ksHomeAuraPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes ksBarricadeDanger {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(235, 58, 42, 0.72), 0 4px 12px rgba(0, 0, 0, 0.45);
+    border-color: #ff6b57;
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(235, 58, 42, 0), 0 0 18px rgba(255, 78, 56, 0.85);
+    border-color: #ffd0c7;
+  }
+}
+.animate-ks-barricade-danger {
+  animation: ksBarricadeDanger 1.05s ease-in-out infinite;
+}
+
+@keyframes ksForgeFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 224, 102, 0.95), inset 0 0 18px rgba(255, 240, 160, 0.95);
+    transform: scale(1.07);
+    filter: brightness(1.38);
+  }
+  45% {
+    box-shadow: 0 0 20px 6px rgba(255, 198, 54, 0.7), inset 0 0 12px rgba(255, 230, 128, 0.65);
+    transform: scale(1.03);
+    filter: brightness(1.16);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 198, 54, 0), inset 0 0 0 rgba(255, 230, 128, 0);
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+.animate-ks-forge-flash {
+  animation: ksForgeFlash 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

@@ -117,6 +117,8 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   const [starRingPulse, setStarRingPulse] = useState(0);
   const [powerPop, setPowerPop] = useState<{ id: number; delta: number } | null>(null);
   const popTimerRef = useRef<number | null>(null);
+  const [forgeFlash, setForgeFlash] = useState<{ id: number; slots: HeroGearSlot[]; powerDelta: number } | null>(null);
+  const forgeTimerRef = useRef<number | null>(null);
 
   const selectedDef = HEROES[selectedId] || HERO_LIST[0];
   const selectedState = state.heroes[selectedDef.id];
@@ -932,39 +934,103 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   </span>
                 </div>
 
-                {onBatchUpgradeGear && (
-                  <button
-                    type="button"
-                    data-testid="hero-gear-batch-btn"
-                    disabled={!selectedState.unlocked}
-                    onClick={() => {
-                      playAnvilClang();
-                      const gained = onBatchUpgradeGear(selectedDef.id);
-                      if (gained > 0) triggerPowerPop(gained * 140);
-                    }}
-                    className="w-full min-h-[44px] py-2 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-md"
-                  >
-                    <Zap className="w-4 h-4 text-[#ffe87a] fill-[#ffe87a]" />
-                    <span>장비 4부위 일괄 강화 (부품 {state.bag.gear_parts || 0}개 보유)</span>
-                  </button>
-                )}
+                {onBatchUpgradeGear && (() => {
+                  let simParts = state.bag.gear_parts || 0;
+                  const affordableSlots: HeroGearSlot[] = [];
+                  const simSlots = { ...gearSlots };
+                  for (const sl of GEAR_SLOTS) {
+                    const cur = { ...simSlots[sl] };
+                    if (cur.enhLevel >= 100) continue;
+                    const cost = 2 + Math.floor(cur.enhLevel / 10);
+                    if (simParts >= cost) {
+                      simParts -= cost;
+                      cur.enhLevel += 1;
+                      simSlots[sl] = cur;
+                      affordableSlots.push(sl);
+                    }
+                  }
+                  const canBatch = selectedState.unlocked && affordableSlots.length > 0;
+                  return (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        data-testid="hero-gear-batch-btn"
+                        disabled={!selectedState.unlocked}
+                        onClick={() => {
+                          playAnvilClang();
+                          const nextPreviewState: GameState = {
+                            ...state,
+                            heroes: {
+                              ...state.heroes,
+                              [selectedDef.id]: { ...selectedState, gearSlots: simSlots },
+                            },
+                          };
+                          const realDelta = Math.max(
+                            0,
+                            getHeroStats(selectedDef.id, nextPreviewState).power - stats.power
+                          );
+                          onBatchUpgradeGear(selectedDef.id);
+                          if (affordableSlots.length > 0) {
+                            const displayDelta = realDelta > 0 ? realDelta : affordableSlots.length * 140;
+                            triggerPowerPop(displayDelta);
+                            setForgeFlash({ id: Date.now(), slots: affordableSlots, powerDelta: displayDelta });
+                            if (forgeTimerRef.current) window.clearTimeout(forgeTimerRef.current);
+                            forgeTimerRef.current = window.setTimeout(() => setForgeFlash(null), 3200);
+                          }
+                        }}
+                        className={[
+                          'w-full min-h-[46px] py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-md transition-all',
+                          canBatch ? 'ks-btn-gold text-[#2b1504]' : 'ks-btn-green text-[#fffbe8] opacity-85',
+                        ].join(' ')}
+                      >
+                        <Hammer className="w-4 h-4 shrink-0" />
+                        <span>
+                          4부위 일괄 강화
+                          {affordableSlots.length > 0
+                            ? ` (${affordableSlots.length}부위 가능 · 부품 ${state.bag.gear_parts || 0}개)`
+                            : ` (부품 ${state.bag.gear_parts || 0}개)`}
+                        </span>
+                      </button>
 
-                {/* 4 Gear Slots Grid */}
+                      {forgeFlash && (
+                        <div
+                          key={'forge-delta-' + forgeFlash.id}
+                          data-testid="hero-gear-power-delta"
+                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#59330b] via-[#7a470e] to-[#59330b] border-2 border-[#ffe270] shadow-md flex items-center justify-between text-[11px] font-black text-[#fff5cc] animate-ks-modal-pop"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-[#ffe45e]" />
+                            <span>대장간 {forgeFlash.slots.length}부위 일괄 단조 완료!</span>
+                          </span>
+                          <span className="text-[#ffe45e] tabular-nums game-outline-sm">
+                            전투력 +{formatNum(forgeFlash.powerDelta)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* 4 Gear Slots Grid (v32 Golden Forge Starburst Flash) */}
                 <div className="grid grid-cols-4 gap-1.5">
                   {GEAR_SLOTS.map((slot) => {
                     const meta = HERO_GEAR_SLOT_META[slot];
                     const st = gearSlots[slot];
                     const isSel = selectedGearSlot === slot;
+                    const isFlashing = Boolean(forgeFlash && forgeFlash.slots.includes(slot));
                     return (
                       <button
-                        key={slot}
+                        key={slot + (isFlashing ? '-' + forgeFlash!.id : '')}
+                        data-testid={'hero-gear-slot-' + slot}
                         onClick={() => {
                           sound.tap();
                           setSelectedGearSlot(slot);
                         }}
                         className={[
-                          'rounded-xl p-1.5 flex flex-col items-center border-2 cursor-pointer transition-all',
-                          isSel
+                          'relative rounded-xl p-1.5 flex flex-col items-center border-2 cursor-pointer transition-all overflow-hidden',
+                          isFlashing
+                            ? 'bg-[#fff5cc] border-[#ffd43b] animate-ks-forge-flash'
+                            : isSel
                             ? 'bg-[#fff7e0] border-[#f5b427] shadow-md scale-[1.03]'
                             : 'ks-card border-[#c8a873]',
                         ].join(' ')}

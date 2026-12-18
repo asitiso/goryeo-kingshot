@@ -673,6 +673,16 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               style={{ left: 1000, top: 1000 }}
             >
               <div className="relative w-28 h-28 flex items-center justify-center">
+                {/* v32 Warm-Gold & Celadon Pulsing Home Territory Aura */}
+                <div
+                  data-testid="world-home-aura"
+                  className="pointer-events-none absolute -inset-5 rounded-full border-2 border-[#ffe27a]/80 animate-ks-home-aura"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(255,226,122,0.22) 0%, rgba(76,212,194,0.16) 58%, rgba(76,212,194,0) 76%)',
+                    boxShadow: '0 0 24px rgba(255,214,94,0.45), inset 0 0 14px rgba(108,235,218,0.35)',
+                  }}
+                />
                 {shieldActive && (
                   <div
                     data-testid="world-peace-shield-dome"
@@ -1363,7 +1373,13 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         <button
           type="button"
           data-testid="world-return-castle-btn"
-          onClick={() => { sound.tap(); panToSmooth(1000, 1000, 0.58); }}
+          onClick={() => {
+                  sound.tap();
+                  panToSmooth(1000, 1000, 0.58);
+                  setBookmarkPulse({ id: Date.now(), x: 1000, y: 1000, name: '내 개경 성채' });
+                  if (bmPulseTimerRef.current) window.clearTimeout(bmPulseTimerRef.current);
+                  bmPulseTimerRef.current = window.setTimeout(() => setBookmarkPulse(null), 2200);
+                }}
           className="min-h-[44px] px-3.5 py-2 rounded-full ks-btn-celadon border-2 border-[#b5fff0] shadow-[0_3px_0_#134d44,0_6px_14px_rgba(0,0,0,0.45)] text-[11px] font-black flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
           title="내 성채 중심으로 즉시 이동"
         >

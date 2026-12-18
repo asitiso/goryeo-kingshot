@@ -244,6 +244,7 @@ export default function App() {
                   onBuyArenaShopItem={game.buyArenaShopItem}
                   onSetMysticRatio={game.setMysticRatio}
                   onChallengeMysticTrial={game.challengeMysticTrial}
+                  onNavigateToHeroes={() => setActiveTab('heroes')}
                 />
               )}
 
