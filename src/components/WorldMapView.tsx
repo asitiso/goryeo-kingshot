@@ -525,6 +525,14 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const regionName = getRegionName(cam.x, cam.y);
   const leadHero = HEROES[state.squad[0]] || HEROES.gang_gamchan;
 
+  // v36 Off-screen Home Citadel (1000, 1000) directional indicator
+  const homeDx = 1000 - cam.x;
+  const homeDy = 1000 - cam.y;
+  const homeDistPx = Math.hypot(homeDx, homeDy);
+  const homeDistUnits = Math.max(1, Math.round(homeDistPx * 0.25));
+  const homeAngleDeg = (Math.atan2(homeDy, homeDx) * 180) / Math.PI + 90;
+  const showHomeDirectionPill = homeDistPx > 260;
+
   return (
     <div
       ref={viewportRef}
@@ -1157,6 +1165,29 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           </button>
         );
       })()}
+
+      {/* v36 Off-Screen Home Citadel Directional Guide Pill */}
+      {showHomeDirectionPill && (
+        <button
+          type="button"
+          data-testid="world-home-direction-pill"
+          onClick={() => {
+            sound.tap();
+            panToSmooth(1000, 1000, 0.72);
+          }}
+          className="absolute bottom-[132px] left-1/2 -translate-x-1/2 z-[32] min-h-[44px] px-3.5 py-2 rounded-full bg-gradient-to-b from-[#693b16]/95 to-[#3d200a]/95 border-2 border-[#ffd95e] shadow-[0_6px_18px_rgba(0,0,0,0.55),0_0_14px_rgba(255,217,94,0.35)] flex items-center gap-2 cursor-pointer active:scale-95 transition-transform"
+        >
+          <span className="w-6 h-6 rounded-full bg-[#ffd95e] flex items-center justify-center shrink-0 shadow-inner">
+            <Navigation
+              className="w-3.5 h-3.5 text-[#381904] fill-[#381904]"
+              style={{ transform: `rotate(${Math.round(homeAngleDeg)}deg)` }}
+            />
+          </span>
+          <span className="text-[11px] font-black text-[#fff3d1] whitespace-nowrap">
+            개경 성채 · 거리 <span className="text-[#ffe478] tabular-nums">{homeDistUnits}</span>
+          </span>
+        </button>
+      )}
 
       {/* Top-Right: Reports & Castle Battle Shortcut (uniform width lane, zero overlap) */}
       <div className="absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5">

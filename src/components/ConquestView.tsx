@@ -1593,225 +1593,382 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
 
         {/* STAGES / ARENA / MYSTIC TRIAL TABS */}
         {subTab === 'mystic' ? (
-          <div data-testid="mystic-trial-panel" className="space-y-2.5">
-            {/* Active Pet Stats & Remaining Attempts Banner */}
-            <div className="rounded-2xl bg-gradient-to-r from-[#244c3c] to-[#1a3a2f] border-2 border-[#75d1b3] p-2.5 text-[#ecfdf5] shadow-md">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles className="w-4 h-4 text-[#fde68a] shrink-0" />
-                  <span className="text-[12px] font-black text-[#fef08a] truncate">
-                    신비의 시련 · 생명의 숲 전술 원정
-                  </span>
-                </div>
-                <span
-                  data-testid="mystic-attempts-left"
-                  className="px-2 py-0.5 rounded-lg bg-[#0f2921] border border-[#6ee7b7] text-[9.5px] font-black text-[#a7f3d0] shrink-0"
+          (() => {
+            const clearedCount = MYSTIC_TRIAL_STAGES.filter((st) => (mysticState.clearedStages[st.id] || 0) > 0).length;
+            const nextTrialStage =
+              MYSTIC_TRIAL_STAGES.find((st) => !(mysticState.clearedStages[st.id] || 0)) ||
+              MYSTIC_TRIAL_STAGES[MYSTIC_TRIAL_STAGES.length - 1];
+            const highestClearedStage = [...MYSTIC_TRIAL_STAGES]
+              .reverse()
+              .find((st) => (mysticState.clearedStages[st.id] || 0) > 0);
+            const allyTrialPower = Math.max(
+              1,
+              Math.round(
+                squadPower *
+                  (1 + (petBonuses.atkPct + petBonuses.lethalityPct + petBonuses.defPct + petBonuses.hpPct) / 220)
+              )
+            );
+            const getStagePower = (st: (typeof MYSTIC_TRIAL_STAGES)[number]) => {
+              const totalEnemy = st.enemyTroops.infantry + st.enemyTroops.cavalry + st.enemyTroops.archer;
+              return Math.max(1000, Math.round(totalEnemy * 42 * st.enemyStatMult));
+            };
+            const featuredEnemyPower = getStagePower(nextTrialStage);
+            const featuredRatio = allyTrialPower / Math.max(1, featuredEnemyPower);
+            const featuredAllyPct = Math.max(
+              18,
+              Math.min(82, Math.round((allyTrialPower / Math.max(1, allyTrialPower + featuredEnemyPower)) * 100))
+            );
+            const featuredVerdict =
+              featuredRatio >= 1.25
+                ? { label: '압도적 우세', cls: 'bg-[#1f7a38] text-[#ecfff0] border-[#7ce395]' }
+                : featuredRatio >= 1.0
+                ? { label: '승산 높음', cls: 'bg-[#2c7a5b] text-[#e8fff7] border-[#7de3be]' }
+                : featuredRatio >= 0.85
+                ? { label: '호각 승부', cls: 'bg-[#b3680a] text-[#fff6dc] border-[#ffd95e]' }
+                : { label: '전력 보강 권장', cls: 'bg-[#a8261b] text-[#ffece8] border-[#ff9a8f]' };
+
+            return (
+              <div data-testid="mystic-trial-panel" className="space-y-2.5">
+                {/* v36 Carved-Oak Mystic Trial Progress Strip */}
+                <div
+                  data-testid="mystic-progress-strip"
+                  className="ks-panel rounded-2xl p-2.5 border-2 border-[#c89643] bg-gradient-to-b from-[#fffaf0] to-[#f4e3c0] space-y-2"
                 >
-                  도전 {mysticState.attemptsLeft}/5회
-                </span>
-              </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#2b6b4f] to-[#194532] border border-[#8ce6be] flex items-center justify-center shrink-0">
+                        <Sparkles className="w-4 h-4 text-[#ffe885]" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-black text-[#3a1d06] truncate">
+                          신비의 시련 · 생명의 숲
+                        </div>
+                        <div className="text-[9px] font-bold text-[#6e4823] truncate">
+                          영수 버프: 공+{petBonuses.atkPct}% · 살상+{petBonuses.lethalityPct}% · 방+{petBonuses.defPct}% · 체+{petBonuses.hpPct}%
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      data-testid="mystic-attempts-left"
+                      className="px-2 py-1 rounded-xl bg-[#4a2b13] border border-[#ffd95e] text-[10px] font-black text-[#ffe478] shrink-0 tabular-nums"
+                    >
+                      도전 {mysticState.attemptsLeft}/5회
+                    </span>
+                  </div>
 
-              <div className="rounded-xl bg-[#112c24]/85 border border-[#499e85] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[9.5px] font-bold">
-                <div className="min-w-0">
-                  <span className="text-[#86efac] font-black">활성 영수 반영: </span>
-                  <span className="text-[#ecfdf5]">
-                    공 +{petBonuses.atkPct}% · 살상 +{petBonuses.lethalityPct}% · 방 +{petBonuses.defPct}% · 체 +{petBonuses.hpPct}%
-                  </span>
-                </div>
-                {activePetSkill && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#92400e] border border-[#ffd95e] text-[8.5px] font-black text-[#fff3c4] shrink-0">
-                    {activePetSkill.def.skillName}
-                  </span>
-                )}
-              </div>
-            </div>
+                  {/* 5-Floor Connected Progress Nodes */}
+                  <div className="rounded-xl bg-[#ebd8b2] border border-[#c8a363] px-2 py-2">
+                    <div className="flex items-center justify-between text-[9.5px] font-black text-[#4d2a0d] mb-1.5">
+                      <span>시련 층별 돌파 현황</span>
+                      <span className="text-[#1f7a38] tabular-nums">
+                        {clearedCount}/{MYSTIC_TRIAL_STAGES.length} 관문 돌파
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {MYSTIC_TRIAL_STAGES.map((st) => {
+                        const isCleared = (mysticState.clearedStages[st.id] || 0) > 0;
+                        const isCurrent = st.id === nextTrialStage.id;
+                        return (
+                          <div
+                            key={st.id}
+                            className={[
+                              'rounded-lg py-1 px-1 text-center border transition-all',
+                              isCleared
+                                ? 'bg-[#dff5e3] border-[#4ca85a] text-[#175e2b]'
+                                : isCurrent
+                                ? 'bg-[#fff3c4] border-[#d98719] text-[#5c2c04] shadow-sm'
+                                : 'bg-[#f7ebd2] border-[#c8ab79] text-[#8a6a45]',
+                            ].join(' ')}
+                          >
+                            <div className="text-[9.5px] font-black leading-none">{st.order}층</div>
+                            <div className="text-[8px] font-bold mt-0.5 truncate">
+                              {isCleared ? '돌파' : isCurrent ? '목표' : '대기'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-            {/* Interactive Troop Ratio Presets (4 Presets) */}
-            <div className="rounded-2xl ks-card border-2 border-[#c89643] p-2.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-[#4a2608] flex items-center gap-1">
-                  <Shield className="w-3.5 h-3.5 text-[#c87d14]" />
-                  병종 비율 프리셋 (신보군 / 신기군 / 궁병대)
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {MYSTIC_TRIAL_RATIOS.map((r) => {
-                  const selected = localMysticRatio === r.id;
-                  return (
+                  {/* v36 Ally vs Trial Power Comparison Gauge */}
+                  <div
+                    data-testid="mystic-power-compare"
+                    className="rounded-xl bg-[#fff8e8] border border-[#d6b376] p-2 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-black">
+                      <span className="text-[#3a1d06] truncate">
+                        목표: 제{nextTrialStage.order}관문 · {nextTrialStage.name}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full border text-[9px] font-black shrink-0 ${featuredVerdict.cls}`}>
+                        {featuredVerdict.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[9.5px] font-black tabular-nums">
+                      <span className="text-[#1f7a38]">아군 전력 {formatNum(allyTrialPower)}</span>
+                      <span className="text-[#a8261b]">시련 전력 {formatNum(featuredEnemyPower)}</span>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-[#d64538] border border-[#8a5b2c] overflow-hidden flex">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#28a745] to-[#56d672] transition-all duration-300"
+                        style={{ width: `${featuredAllyPct}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#ddf5e3] border border-[#6cb878] text-[8.5px] font-black text-[#175e2b]">
+                        사료 +{nextTrialStage.rewards.petFood}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#ddf5e3] border border-[#6cb878] text-[8.5px] font-black text-[#175e2b]">
+                        인장 +{nextTrialStage.rewards.petSeal}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#fef0c7] border border-[#d99b26] text-[8.5px] font-black text-[#7c4306]">
+                        진금 +{nextTrialStage.rewards.truegold}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#d5f5ec] border border-[#3d9c82] text-[8.5px] font-black text-[#115e4a]">
+                        정수 +{nextTrialStage.rewards.lifeEssence}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 44px+ Featured 시련 도전 & 일괄 소탕 Buttons */}
+                  <div className="grid grid-cols-2 gap-2">
                     <button
-                      key={r.id}
                       type="button"
-                      data-testid={'mystic-ratio-' + r.id}
+                      data-testid="trial-challenge-btn"
+                      disabled={mysticState.attemptsLeft <= 0}
                       onClick={() => {
                         sound.tap();
-                        setLocalMysticRatio(r.id);
-                        onSetMysticRatio?.(r.id);
+                        onChallengeMysticTrial?.(nextTrialStage.id, localMysticRatio);
                       }}
-                      className={
-                        'rounded-xl px-2.5 py-1.5 border-2 text-left transition-all cursor-pointer ' +
-                        (selected
-                          ? 'bg-[#fff7df] border-[#d98719] shadow-[0_2px_0_#9a5508]'
-                          : 'bg-[#f2e2be] border-[#c8a66e] hover:border-[#b5873e]')
-                      }
+                      className={[
+                        'min-h-[46px] px-3 py-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1.5 transition-all',
+                        mysticState.attemptsLeft > 0
+                          ? 'ks-btn-gold cursor-pointer active:scale-[0.98]'
+                          : 'bg-[#c5b08a] text-[#6e5638] border border-[#9e845c] cursor-not-allowed',
+                      ].join(' ')}
                     >
-                      <div className="text-[10.5px] font-black text-[#3a1d06]">{r.label}</div>
-                      <div className="text-[8.5px] font-bold text-[#6e4823] leading-tight mt-0.5 truncate">
-                        {r.desc}
-                      </div>
+                      <Swords className="w-4 h-4 shrink-0" />
+                      <span>시련 도전 ({nextTrialStage.order}층)</span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
+                    <button
+                      type="button"
+                      data-testid="trial-sweep-btn"
+                      disabled={mysticState.attemptsLeft <= 0 || !highestClearedStage}
+                      onClick={() => {
+                        if (!highestClearedStage) return;
+                        sound.tap();
+                        onChallengeMysticTrial?.(highestClearedStage.id, localMysticRatio);
+                      }}
+                      className={[
+                        'min-h-[46px] px-3 py-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1.5 transition-all',
+                        mysticState.attemptsLeft > 0 && highestClearedStage
+                          ? 'ks-btn-green cursor-pointer active:scale-[0.98]'
+                          : 'bg-[#d6c4a3] text-[#7a6142] border border-[#b09468] cursor-not-allowed',
+                      ].join(' ')}
+                    >
+                      <Zap className="w-4 h-4 shrink-0" />
+                      <span>{highestClearedStage ? `일괄 소탕 (${highestClearedStage.order}층)` : '돌파 후 소탕'}</span>
+                    </button>
+                  </div>
+                </div>
 
-            {/* Last Battle Multi-Round Simulation Result Breakdown */}
-            {mysticState.lastBattle && (
-              <div
-                data-testid="mystic-battle-report"
-                className={
-                  'rounded-2xl border-2 p-2.5 space-y-1.5 ' +
-                  (mysticState.lastBattle.victory
-                    ? 'bg-[#eaf7ec] border-[#3d9956]'
-                    : 'bg-[#fcecea] border-[#c94a3c]')
-                }
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
+                {/* Interactive Troop Ratio Presets (44px+ Touch Ergonomics) */}
+                <div className="rounded-2xl ks-card border-2 border-[#c89643] p-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black text-[#4a2608] flex items-center gap-1">
+                      <Shield className="w-3.5 h-3.5 text-[#c87d14]" />
+                      병종 비율 프리셋 (신보군 / 신기군 / 궁병대)
+                    </span>
+                    {activePetSkill && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#92400e] border border-[#ffd95e] text-[8.5px] font-black text-[#fff3c4]">
+                        {activePetSkill.def.skillName}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {MYSTIC_TRIAL_RATIOS.map((r) => {
+                      const selected = localMysticRatio === r.id;
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          data-testid={'mystic-ratio-' + r.id}
+                          onClick={() => {
+                            sound.tap();
+                            setLocalMysticRatio(r.id);
+                            onSetMysticRatio?.(r.id);
+                          }}
+                          className={
+                            'min-h-[44px] rounded-xl px-2.5 py-1.5 border-2 text-left transition-all cursor-pointer active:scale-[0.98] ' +
+                            (selected
+                              ? 'bg-[#fff7df] border-[#d98719] shadow-[0_2px_0_#9a5508]'
+                              : 'bg-[#f2e2be] border-[#c8a66e] hover:border-[#b5873e]')
+                          }
+                        >
+                          <div className="text-[10.5px] font-black text-[#3a1d06]">{r.label}</div>
+                          <div className="text-[8.5px] font-bold text-[#6e4823] leading-tight mt-0.5 truncate">
+                            {r.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Last Battle Multi-Round Simulation Result Breakdown */}
+                {mysticState.lastBattle && (
+                  <div
+                    data-testid="mystic-battle-report"
                     className={
-                      'text-[11.5px] font-black flex items-center gap-1 ' +
-                      (mysticState.lastBattle.victory ? 'text-[#1b5e2b]' : 'text-[#8f1d14]')
+                      'rounded-2xl border-2 p-2.5 space-y-1.5 ' +
+                      (mysticState.lastBattle.victory
+                        ? 'bg-[#eaf7ec] border-[#3d9956]'
+                        : 'bg-[#fcecea] border-[#c94a3c]')
                     }
                   >
-                    {mysticState.lastBattle.victory ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#238636]" />
-                    ) : (
-                      <Skull className="w-4 h-4 text-[#c93a2b]" />
-                    )}
-                    {mysticState.lastBattle.stageName} —{' '}
-                    {mysticState.lastBattle.victory ? '시련 돌파 성공!' : '시련 실패'}
-                  </span>
-                  <span className="text-[9.5px] font-black text-[#5c3d1e]">
-                    {mysticState.lastBattle.totalRounds}라운드 · 잔여 적군 {mysticState.lastBattle.enemyRemaining}명
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-1 text-center text-[9.5px] font-black">
-                  <div className="rounded-lg bg-white/75 border border-[#d6b376] py-1">
-                    <div className="text-[8px] text-[#755029]">아군 생존</div>
-                    <div className="text-[#1d6b34]">
-                      {mysticState.lastBattle.allySurviving}/{mysticState.lastBattle.allyStart}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-white/75 border border-[#d6b376] py-1">
-                    <div className="text-[8px] text-[#755029]">적군 격파</div>
-                    <div className="text-[#9e2a1c]">
-                      {mysticState.lastBattle.enemyKilled}/{mysticState.lastBattle.enemyStart}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-white/75 border border-[#d6b376] py-1">
-                    <div className="text-[8px] text-[#755029]">상성 · 후열돌파</div>
-                    <div className="text-[#8f4c06]">
-                      {mysticState.lastBattle.counterTriggers}회 · {mysticState.lastBattle.cavalryFlanks}회
-                    </div>
-                  </div>
-                </div>
-
-                {mysticState.lastBattle.rewards && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-black text-[#1d5e2c] pt-0.5">
-                    <span className="px-1.5 py-0.5 rounded bg-[#d2f1d8] border border-[#6cb878]">
-                      영수 사료 +{mysticState.lastBattle.rewards.petFood}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#d2f1d8] border border-[#6cb878]">
-                      영수 인장 +{mysticState.lastBattle.rewards.petSeal}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#fef0c7] border border-[#d99b26] text-[#7c4306]">
-                      진금 +{mysticState.lastBattle.rewards.truegold}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#d5f5ec] border border-[#3d9c82] text-[#115e4a]">
-                      생명의 정수 +{mysticState.lastBattle.rewards.lifeEssence}
-                    </span>
-                  </div>
-                )}
-
-                {mysticState.lastBattle.roundLogs.length > 0 && (
-                  <div className="rounded-lg bg-[#fff9eb] border border-[#d8bd8a] px-2 py-1 space-y-0.5 max-h-20 overflow-y-auto no-scrollbar">
-                    {mysticState.lastBattle.roundLogs.slice(0, 4).map((log, i) => (
-                      <div key={i} className="text-[8.5px] font-bold text-[#5c3d1e] leading-snug">
-                        {log}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 5 Tactical PvE Mystic Trial Stages */}
-            <div className="space-y-2">
-              {MYSTIC_TRIAL_STAGES.map((st) => {
-                const clears = mysticState.clearedStages[st.id] || 0;
-                const totalEnemy = st.enemyTroops.infantry + st.enemyTroops.cavalry + st.enemyTroops.archer;
-                return (
-                  <div
-                    key={st.id}
-                    data-testid={'mystic-stage-' + st.id}
-                    className="rounded-2xl ks-card border-2 border-[#b98d4b] p-2.5 space-y-1.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded-md bg-[#3c220f] text-[9px] font-black text-[#ffe478]">
-                            제{st.order}관문
-                          </span>
-                          <span className="text-[12.5px] font-black text-[#3a1d06] truncate">
-                            {st.name}
-                          </span>
-                          <span className="text-[9.5px] font-bold text-[#7d5529]">({st.hanja})</span>
-                          {clears > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#d2f1d8] border border-[#6cb878] text-[8.5px] font-black text-[#1d5e2c]">
-                              {clears}회 돌파
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[9.5px] font-bold text-[#6e4823] mt-0.5">
-                          {st.subtitle} · 적 총병력 {totalEnemy}명 (신보 {st.enemyTroops.infantry} / 신기{' '}
-                          {st.enemyTroops.cavalry} / 궁병 {st.enemyTroops.archer})
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        data-testid={'mystic-challenge-' + st.id}
-                        disabled={mysticState.attemptsLeft <= 0}
-                        onClick={() => {
-                          sound.tap();
-                          onChallengeMysticTrial?.(st.id, localMysticRatio);
-                        }}
+                    <div className="flex items-center justify-between gap-2">
+                      <span
                         className={
-                          'px-3 py-1.5 rounded-xl text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer ' +
-                          (mysticState.attemptsLeft > 0
-                            ? 'ks-btn-gold'
-                            : 'bg-[#c5b08a] text-[#6e5638] border border-[#9e845c] cursor-not-allowed')
+                          'text-[11.5px] font-black flex items-center gap-1 ' +
+                          (mysticState.lastBattle.victory ? 'text-[#1b5e2b]' : 'text-[#8f1d14]')
                         }
                       >
-                        <Swords className="w-3.5 h-3.5" />
-                        시련 도전
-                      </button>
+                        {mysticState.lastBattle.victory ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#238636]" />
+                        ) : (
+                          <Skull className="w-4 h-4 text-[#c93a2b]" />
+                        )}
+                        {mysticState.lastBattle.stageName} —{' '}
+                        {mysticState.lastBattle.victory ? '시련 돌파 성공!' : '시련 실패'}
+                      </span>
+                      <span className="text-[9.5px] font-black text-[#5c3d1e]">
+                        {mysticState.lastBattle.totalRounds}라운드 · 잔여 적군 {mysticState.lastBattle.enemyRemaining}명
+                      </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-1 text-[9px] font-bold">
-                      <span className="px-2 py-0.5 rounded-md bg-[#f5e3be] border border-[#d6b376] text-[#7c4306]">
-                        약점: {st.weaknessHint}
-                      </span>
-                      <span className="text-[#1d6b58] font-black">
-                        보상: 사료 {st.rewards.petFood} · 인장 {st.rewards.petSeal} · 진금 {st.rewards.truegold} · 정수{' '}
-                        {st.rewards.lifeEssence}
-                      </span>
+                    <div className="grid grid-cols-3 gap-1 text-center text-[9.5px] font-black">
+                      <div className="rounded-lg bg-white/75 border border-[#d6b376] py-1">
+                        <div className="text-[8px] text-[#755029]">아군 생존</div>
+                        <div className="text-[#1d6b34]">
+                          {mysticState.lastBattle.allySurviving}/{mysticState.lastBattle.allyStart}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-white/75 border border-[#d6b376] py-1">
+                        <div className="text-[8px] text-[#755029]">적군 격파</div>
+                        <div className="text-[#9e2a1c]">
+                          {mysticState.lastBattle.enemyKilled}/{mysticState.lastBattle.enemyStart}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-white/75 border border-[#d6b376] py-1">
+                        <div className="text-[8px] text-[#755029]">상성 · 후열돌파</div>
+                        <div className="text-[#8f4c06]">
+                          {mysticState.lastBattle.counterTriggers}회 · {mysticState.lastBattle.cavalryFlanks}회
+                        </div>
+                      </div>
                     </div>
+
+                    {mysticState.lastBattle.rewards && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-black text-[#1d5e2c] pt-0.5">
+                        <span className="px-1.5 py-0.5 rounded bg-[#d2f1d8] border border-[#6cb878]">
+                          영수 사료 +{mysticState.lastBattle.rewards.petFood}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#d2f1d8] border border-[#6cb878]">
+                          영수 인장 +{mysticState.lastBattle.rewards.petSeal}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#fef0c7] border border-[#d99b26] text-[#7c4306]">
+                          진금 +{mysticState.lastBattle.rewards.truegold}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#d5f5ec] border border-[#3d9c82] text-[#115e4a]">
+                          생명의 정수 +{mysticState.lastBattle.rewards.lifeEssence}
+                        </span>
+                      </div>
+                    )}
+
+                    {mysticState.lastBattle.roundLogs.length > 0 && (
+                      <div className="rounded-lg bg-[#fff9eb] border border-[#d8bd8a] px-2 py-1 space-y-0.5 max-h-20 overflow-y-auto no-scrollbar">
+                        {mysticState.lastBattle.roundLogs.slice(0, 4).map((log, i) => (
+                          <div key={i} className="text-[8.5px] font-bold text-[#5c3d1e] leading-snug">
+                            {log}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                )}
+
+                {/* 5 Tactical PvE Mystic Trial Stages */}
+                <div className="space-y-2">
+                  {MYSTIC_TRIAL_STAGES.map((st) => {
+                    const clears = mysticState.clearedStages[st.id] || 0;
+                    const totalEnemy = st.enemyTroops.infantry + st.enemyTroops.cavalry + st.enemyTroops.archer;
+                    const stPower = getStagePower(st);
+                    return (
+                      <div
+                        key={st.id}
+                        data-testid={'mystic-stage-' + st.id}
+                        className="rounded-2xl ks-card border-2 border-[#b98d4b] p-2.5 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#3c220f] text-[9px] font-black text-[#ffe478]">
+                                제{st.order}관문
+                              </span>
+                              <span className="text-[12.5px] font-black text-[#3a1d06] truncate">
+                                {st.name}
+                              </span>
+                              <span className="text-[9.5px] font-bold text-[#7d5529]">({st.hanja})</span>
+                              {clears > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#d2f1d8] border border-[#6cb878] text-[8.5px] font-black text-[#1d5e2c]">
+                                  {clears}회 돌파
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[9.5px] font-bold text-[#6e4823] mt-0.5">
+                              {st.subtitle} · 적 전력 <strong className="text-[#9e2a1c] tabular-nums">{formatNum(stPower)}</strong> ({totalEnemy}명)
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            data-testid={'mystic-challenge-' + st.id}
+                            disabled={mysticState.attemptsLeft <= 0}
+                            onClick={() => {
+                              sound.tap();
+                              onChallengeMysticTrial?.(st.id, localMysticRatio);
+                            }}
+                            className={
+                              'min-h-[44px] px-3 py-1.5 rounded-xl text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-[0.98] ' +
+                              (mysticState.attemptsLeft > 0
+                                ? 'ks-btn-gold'
+                                : 'bg-[#c5b08a] text-[#6e5638] border border-[#9e845c] cursor-not-allowed')
+                            }
+                          >
+                            <Swords className="w-3.5 h-3.5" />
+                            <span>시련 도전</span>
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1 text-[8.5px] font-black">
+                          <span className="px-2 py-0.5 rounded-md bg-[#f5e3be] border border-[#d6b376] text-[#7c4306]">
+                            약점: {st.weaknessHint}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#ddf5e3] border border-[#6cb878] text-[#175e2b]">
+                            사료 +{st.rewards.petFood}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#fef0c7] border border-[#d99b26] text-[#7c4306]">
+                            진금 +{st.rewards.truegold}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#d5f5ec] border border-[#3d9c82] text-[#115e4a]">
+                            정수 +{st.rewards.lifeEssence}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()
         ) : subTab === 'stages' ? (
           <div className="space-y-2">
             {/* v30 Horizontal Chapter Progress Roadmap Strip + 44px+ 현재 관문 바로가기 */}

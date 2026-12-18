@@ -1393,3 +1393,53 @@ button,
 .animate-ks-free-glow {
   animation: ksFreeFinishGlow 1.5s ease-in-out infinite;
 }
+
+/* v36 Summon Reveal Burst, Rarity Glow Frames & Royal Seal Stamp */
+@keyframes ksSummonBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.32);
+  }
+  38% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.68);
+  }
+}
+.animate-ks-summon-burst {
+  animation: ksSummonBurst 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ksSealStamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.85) rotate(-14deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+.animate-ks-seal-stamp {
+  animation: ksSealStamp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ks-rarity-ssr-glow {
+  border-color: #f5b82e;
+  box-shadow: 0 0 0 1px rgba(255, 240, 179, 0.85), 0 0 16px rgba(245, 184, 46, 0.72), inset 0 1px 8px rgba(255, 244, 196, 0.7);
+}
+.ks-rarity-sr-glow {
+  border-color: #9333ea;
+  box-shadow: 0 0 0 1px rgba(233, 213, 255, 0.8), 0 0 13px rgba(147, 51, 234, 0.5), inset 0 1px 6px rgba(243, 232, 255, 0.65);
+}
+.ks-rarity-r-glow {
+  border-color: #1f8a7a;
+  box-shadow: 0 0 0 1px rgba(176, 242, 230, 0.75), 0 0 10px rgba(31, 138, 122, 0.38), inset 0 1px 5px rgba(224, 251, 246, 0.6);
+}

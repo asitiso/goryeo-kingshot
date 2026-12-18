@@ -3944,12 +3944,17 @@ export const TownView: React.FC<TownViewProps> = ({
                   <div className="text-[13.5px] font-black text-[#ffe88a] game-outline-sm leading-tight truncate">
                     제{waveVictory.wave}침공 격퇴 완료!
                   </div>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="px-1.5 py-0.5 rounded bg-[#2a1506]/80 border border-[#d6a954]/70 text-[9.5px] font-black text-[#fff3d1] inline-flex items-center gap-0.5">
-                      <AssetImg assetKey="icon_rice" alt="미곡" className="w-3 h-3" />+{waveVictory.rice}
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#1f6b36]/90 border border-[#7ce395] text-[8.5px] font-black text-[#ecfff0]">
+                      전리품 획득
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#2a1506]/80 border border-[#d6a954]/70 text-[9.5px] font-black text-[#ffe478] inline-flex items-center gap-0.5">
-                      <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3 h-3" />+{waveVictory.eun}
+                    <span className="px-2 py-0.5 rounded-full bg-[#2a1506]/90 border border-[#ffd95e]/85 text-[9.5px] font-black text-[#fff3d1] inline-flex items-center gap-1 shadow-sm">
+                      <AssetImg assetKey="icon_rice" alt="미곡" className="w-3 h-3" />
+                      <span>미곡 +{waveVictory.rice}</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#2a1506]/90 border border-[#ffd95e]/85 text-[9.5px] font-black text-[#ffe478] inline-flex items-center gap-1 shadow-sm">
+                      <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3 h-3" />
+                      <span>은병 +{waveVictory.eun}</span>
                     </span>
                   </div>
                 </div>
