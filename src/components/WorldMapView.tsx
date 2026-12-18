@@ -84,8 +84,8 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       onPointerCancel={onUp}
     >
       {/* Top World Map Region Pill */}
-      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full goryeo-glass text-[11px] font-black text-[#ffe6a3] flex items-center gap-1.5 shadow-lg whitespace-nowrap">
-        <Compass className="w-3.5 h-3.5 text-[#6bb9a4]" />
+      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full goryeo-glass text-[11px] font-black text-[#7d3f04] flex items-center gap-1.5 shadow-lg whitespace-nowrap">
+        <Compass className="w-3.5 h-3.5 text-[#1b6e5e]" />
         <span>고려 5도 양계 · 4X 월드맵</span>
       </div>
 
@@ -97,9 +97,9 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           setShowReportsDrawer(true);
           onMarkReportsRead();
         }}
-        className="absolute right-2 top-2 z-20 px-2.5 py-1.5 rounded-xl goryeo-glass border-[#e6b85c]/60 text-[10px] font-black text-[#ffe6a3] flex items-center gap-1 shadow-lg cursor-pointer active:scale-95"
+        className="absolute right-2 top-2 z-20 px-2.5 py-1.5 rounded-xl goryeo-glass border-[#e6b85c]/60 text-[10px] font-black text-[#7d3f04] flex items-center gap-1 shadow-lg cursor-pointer active:scale-95"
       >
-        <ScrollText className="w-3.5 h-3.5 text-[#f0c96e]" />
+        <ScrollText className="w-3.5 h-3.5 text-[#944d06]" />
         <span>보고서</span>
         {unreadCount > 0 && (
           <span className="px-1.5 py-0.2 rounded-full bg-[#ef4444] text-white text-[9px]">
@@ -115,7 +115,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           sound.tap();
           onOpenCastleBattle();
         }}
-        className="absolute left-2 top-11 z-20 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#5a1f18]/95 to-[#2b1d10]/95 border border-[#f0c96e]/75 text-[10px] font-black text-[#ffe6a3] flex items-center gap-1.5 shadow-lg cursor-pointer active:scale-95"
+        className="absolute left-2 top-11 z-20 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#5a1f18]/95 to-[#2b1d10]/95 border border-[#f0c96e]/75 text-[10px] font-black text-[#ffe478] game-outline-sm flex items-center gap-1.5 shadow-lg cursor-pointer active:scale-95"
       >
         <Crown className="w-3.5 h-3.5 text-[#ffd966]" />
         <span>왕성 쟁탈전 · KvK ({state.castleBattle.captureProgress}%)</span>
@@ -133,10 +133,10 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 className="goryeo-glass rounded-xl px-2.5 py-1.5 text-[10px] flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="font-black text-[#8ae3c8] truncate">
+                  <div className="font-black text-[#1b6e5e] truncate">
                     {m.status === 'marching' ? '⚔️ 출병 중' : '🚩 귀환 중'} · {m.tileName}
                   </div>
-                  <div className="text-[#cbbba0] tabular-nums">
+                  <div className="text-[#63452a] tabular-nums">
                     병력 {m.troopsSent}명 · {formatSec(rem)}
                   </div>
                 </div>
@@ -229,8 +229,8 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               )}
               <span
                 className={`${
-                  isCapital ? '-mt-2 px-2 py-0.5 border-[#ffe18c] text-[#ffe6a3]' : 'mt-0.5 px-1.5 py-0.5 border-[#d6a954]/45 text-[#fff3d4]'
-                } rounded bg-black/80 border text-[9px] font-black whitespace-nowrap shadow`}
+                  isCapital ? '-mt-2 px-2 py-0.5 border-[#ffe18c] text-[#fff5dc] game-outline-sm' : 'mt-0.5 px-1.5 py-0.5 border-[#d6a954]/45 text-[#fff5dc] game-outline-sm'
+                } rounded bg-[#261408]/75 border text-[9px] font-black whitespace-nowrap shadow`}
               >
                 {isCapital ? '👑 개경 만월대 왕성' : tile.type === 'boss' ? `연맹 보스 Lv.${tile.level}` : `${tile.name.split(' ')[0]} Lv.${tile.level}`}
               </span>
@@ -275,7 +275,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               <span
                 className={`-mt-1 px-1.5 py-0.5 rounded-full text-[8px] font-black border shadow whitespace-nowrap ${
                   isGoing
-                    ? 'bg-[#3b260c]/95 border-[#ffcf54] text-[#ffe6a3]'
+                    ? 'bg-[#3b260c]/95 border-[#ffcf54] text-[#7d3f04]'
                     : 'bg-[#12332a]/95 border-[#7fe0c5] text-[#c7fff0]'
                 }`}
               >
@@ -288,15 +288,15 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
 
       {/* Tile Inspection Drawer */}
       {selectedTile && (
-        <div className="absolute bottom-3 inset-x-3 z-30 goryeo-panel rounded-2xl p-3.5 animate-fade-up">
+        <div className="absolute bottom-3 inset-x-3 z-30 ks-panel rounded-2xl p-3.5 animate-fade-up">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-12 h-12 rounded-xl bg-black/50 border border-[#e6b85c]/50 p-1 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-xl bg-[#e7d4ad] border border-[#e6b85c]/50 p-1 flex items-center justify-center shrink-0">
                 <AssetImg assetKey={getTileAsset(selectedTile)} className="w-full h-full object-contain" />
               </div>
               <div>
-                <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3]">{selectedTile.name}</h3>
-                <p className="text-[11px] text-[#cbbba0]">
+                <h3 className="font-serif-kr text-sm font-black text-[#7d3f04]">{selectedTile.name}</h3>
+                <p className="text-[11px] text-[#63452a]">
                   {selectedTile.type === 'capital'
                     ? `만월대 왕성 · 점령도 ${state.castleBattle.captureProgress}% · 현재: ${state.castleBattle.throneAlliance}`
                     : selectedTile.amount
@@ -307,7 +307,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             </div>
             <button
               onClick={() => setSelectedTile(null)}
-              className="w-7 h-7 rounded-lg bg-black/50 flex items-center justify-center text-[#d9ccb2] cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-[#e7d4ad] flex items-center justify-center text-[#d9ccb2] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -321,7 +321,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   setSelectedTile(null);
                   onOpenCastleBattle();
                 }}
-                className="flex-1 py-2.5 rounded-xl goryeo-btn-crimson text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl ks-btn-red text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Crown className="w-4 h-4 text-[#ffd966]" />
                 <span>왕성 쟁탈전 · 양계 대전쟁 (KvK) 입장</span>
@@ -335,7 +335,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   setSelectedTile(null);
                 }}
                 className={`flex-1 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedTile.amount ? 'goryeo-btn-celadon' : 'goryeo-btn-crimson'
+                  selectedTile.amount ? 'ks-btn-celadon' : 'ks-btn-red'
                 }`}
               >
                 {selectedTile.amount ? (
@@ -363,20 +363,20 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       {/* Auto-Pop Battle & Gather Report Modal */}
       {activeReport && (
         <div
-          className="absolute inset-0 z-40 bg-black/75 flex items-center justify-center p-4"
+          className="absolute inset-0 z-40 bg-[#261408]/70 flex items-center justify-center p-4"
           onClick={() => {
             setActiveReport(null);
             onMarkReportsRead();
           }}
         >
           <div
-            className="w-full max-w-[330px] goryeo-panel rounded-2xl p-4 animate-fade-up"
+            className="w-full max-w-[330px] ks-panel rounded-2xl p-4 animate-fade-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-[#f0c96e]" />
-                <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3]">
+                <Trophy className="w-4 h-4 text-[#944d06]" />
+                <h3 className="font-serif-kr text-sm font-black text-[#7d3f04]">
                   {activeReport.kind === 'gather'
                     ? '자원 채집 보고서'
                     : activeReport.kind === 'boss'
@@ -389,39 +389,39 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   setActiveReport(null);
                   onMarkReportsRead();
                 }}
-                className="w-7 h-7 rounded-lg bg-black/50 flex items-center justify-center text-[#d9ccb2] cursor-pointer"
+                className="w-7 h-7 rounded-lg bg-[#e7d4ad] flex items-center justify-center text-[#d9ccb2] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-xl bg-black/45 border border-[#d6a954]/30 p-3 space-y-2 text-xs">
+            <div className="rounded-xl bg-[#e7d4ad] border border-[#c8a873] p-3 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-[#cbbba0]">목표 지점</span>
-                <span className="font-black text-[#fff3d4]">{activeReport.tileName}</span>
+                <span className="text-[#63452a]">목표 지점</span>
+                <span className="font-black text-[#2d1b0e]">{activeReport.tileName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#cbbba0]">파견 병력</span>
-                <span className="font-bold text-[#8ae3c8]">{activeReport.troopsSent}명 (귀환 중)</span>
+                <span className="text-[#63452a]">파견 병력</span>
+                <span className="font-bold text-[#1b6e5e]">{activeReport.troopsSent}명 (귀환 중)</span>
               </div>
               {activeReport.enemiesDefeated && (
                 <div className="flex justify-between">
-                  <span className="text-[#cbbba0]">격퇴 적군</span>
+                  <span className="text-[#63452a]">격퇴 적군</span>
                   <span className="font-black text-[#ff978c]">{activeReport.enemiesDefeated}명</span>
                 </div>
               )}
 
               {activeReport.heroes.length > 0 && (
-                <div className="pt-1 border-t border-[#d6a954]/20">
-                  <div className="text-[10px] text-[#cbbba0] mb-1">출정 지휘 영웅</div>
+                <div className="pt-1 border-t border-[#c8a873]">
+                  <div className="text-[10px] text-[#63452a] mb-1">출정 지휘 영웅</div>
                   <div className="flex gap-1.5">
                     {activeReport.heroes.map((hid) => {
                       const h = HEROES[hid];
                       if (!h) return null;
                       return (
-                        <div key={hid} className="flex items-center gap-1 bg-black/50 rounded-lg px-1.5 py-0.5 border border-[#d6a954]/30">
+                        <div key={hid} className="flex items-center gap-1 bg-[#e7d4ad] rounded-lg px-1.5 py-0.5 border border-[#c8a873]">
                           <AssetImg assetKey={h.assetKey} className="w-5 h-5 rounded object-cover" />
-                          <span className="text-[10px] font-bold text-[#ffe6a3]">{h.name}</span>
+                          <span className="text-[10px] font-bold text-[#7d3f04]">{h.name}</span>
                         </div>
                       );
                     })}
@@ -429,13 +429,13 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 </div>
               )}
 
-              <div className="pt-1.5 border-t border-[#d6a954]/20">
-                <div className="text-[10px] text-[#cbbba0] mb-1.5">획득 전리품</div>
+              <div className="pt-1.5 border-t border-[#c8a873]">
+                <div className="text-[10px] text-[#63452a] mb-1.5">획득 전리품</div>
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(activeReport.rewards).map(([k, v]) => (
                     <div
                       key={k}
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#231a12] border border-[#e6b85c]/45 text-[11px] font-black text-[#ffe6a3]"
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg ks-card border border-[#e6b85c]/45 text-[11px] font-black text-[#7d3f04]"
                     >
                       <AssetImg assetKey={`icon_${k}`} className="w-4 h-4" />
                       <span>+{formatNum(v || 0)}</span>
@@ -450,7 +450,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 setActiveReport(null);
                 onMarkReportsRead();
               }}
-              className="w-full mt-3 py-2.5 rounded-xl goryeo-btn-gold text-xs cursor-pointer"
+              className="w-full mt-3 py-2.5 rounded-xl ks-btn-gold text-xs cursor-pointer"
             >
               보고서 확인
             </button>
@@ -461,28 +461,28 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       {/* Reports History Drawer */}
       {showReportsDrawer && (
         <div
-          className="absolute inset-0 z-40 bg-black/75 flex items-end justify-center"
+          className="absolute inset-0 z-40 bg-[#261408]/70 flex items-end justify-center"
           onClick={() => setShowReportsDrawer(false)}
         >
           <div
-            className="w-full max-h-[70%] goryeo-panel rounded-t-3xl p-4 flex flex-col animate-fade-up"
+            className="w-full max-h-[70%] ks-panel rounded-t-3xl p-4 flex flex-col animate-fade-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3] flex items-center gap-1.5">
-                <ScrollText className="w-4 h-4 text-[#f0c96e]" />
+              <h3 className="font-serif-kr text-sm font-black text-[#7d3f04] flex items-center gap-1.5">
+                <ScrollText className="w-4 h-4 text-[#944d06]" />
                 최근 전투·채집 보고서
               </h3>
               <button
                 onClick={() => setShowReportsDrawer(false)}
-                className="w-7 h-7 rounded-lg bg-black/50 flex items-center justify-center text-[#d9ccb2] cursor-pointer"
+                className="w-7 h-7 rounded-lg bg-[#e7d4ad] flex items-center justify-center text-[#d9ccb2] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="overflow-y-auto no-scrollbar space-y-2">
               {(!state.marchReports || state.marchReports.length === 0) ? (
-                <div className="text-center text-xs text-[#cbbba0] py-8">
+                <div className="text-center text-xs text-[#63452a] py-8">
                   아직 완료된 행군 보고서가 없습니다. 월드맵 거점에 부대를 파견해 보세요!
                 </div>
               ) : (
@@ -493,20 +493,20 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                       setShowReportsDrawer(false);
                       setActiveReport(rep);
                     }}
-                    className="w-full text-left rounded-xl bg-black/45 border border-[#d6a954]/35 p-2.5 flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left rounded-xl bg-[#e7d4ad] border border-[#d6a954]/35 p-2.5 flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-black text-[#ffe6a3] truncate">
+                      <div className="text-xs font-black text-[#7d3f04] truncate">
                         {rep.kind === 'gather' ? '🌾 채집 완료' : '⚔️ 토벌 대승'} · {rep.tileName}
                       </div>
-                      <div className="text-[10px] text-[#cbbba0]">
+                      <div className="text-[10px] text-[#63452a]">
                         파견 {rep.troopsSent}명 ·{' '}
                         {Object.entries(rep.rewards)
                           .map(([k, v]) => `${k === 'rice' ? '미곡' : k === 'wood' ? '목재' : k === 'stone' ? '석재' : k === 'iron' ? '철광' : '은병'} +${v}`)
                           .join(', ')}
                       </div>
                     </div>
-                    <span className="text-[10px] font-bold text-[#8ae3c8] shrink-0">상세</span>
+                    <span className="text-[10px] font-bold text-[#1b6e5e] shrink-0">상세</span>
                   </button>
                 ))
               )}

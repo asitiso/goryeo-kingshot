@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Shield, Sparkles } from 'lucide-react';
+import { Play, Shield, Sparkles, Swords } from 'lucide-react';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
@@ -10,73 +10,79 @@ interface TitleScreenProps {
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart, hasSave }) => {
   const handleStart = () => {
-    sound.drum();
+    sound.victory();
     onStart();
   };
 
   return (
-    <div className="relative w-full h-full overflow-hidden flex flex-col justify-between bg-[#0c0907]">
-      {/* Full-bleed Goryeo Key Art */}
+    <div className="relative w-full h-full flex flex-col justify-between overflow-hidden bg-[#2b1a0d]">
+      {/* Fullscreen Sunlit Kingdom Rush Goryeo Key Art */}
       <AssetImg
         assetKey="title_key_art"
         alt="고려 킹샷 타이틀"
         className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
       />
 
-      {/* Atmospheric vignette gradients */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/15 to-black/95 pointer-events-none" />
+      {/* Warm sunlit vignette — bright in the middle, warm amber/wood shadow at top & bottom */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#2b1506]/65 via-transparent to-[#241205]/92" />
 
-      {/* Top Emblem & Era Badge */}
+      {/* Top Emblem & Cartoon Logo */}
       <div
-        className="relative z-10 flex flex-col items-center text-center px-5"
+        className="relative z-10 px-5 pt-8 flex flex-col items-center text-center"
         style={{ paddingTop: 'calc(var(--sat) + 28px)' }}
       >
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 border border-[#e6b85c]/50 text-[#f3d48c] text-[11px] font-bold tracking-wider mb-3">
-          <Sparkles className="w-3.5 h-3.5 text-[#5ca490]" />
-          <span>高麗 918–1392 · 역사 고증 9:16 모바일 전략</span>
+        <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full ks-wood-bar mb-3">
+          <Sparkles className="w-3.5 h-3.5 text-[#ffd95e]" />
+          <span className="text-[11px] font-black tracking-wider text-[#fff4d4] game-outline-sm">
+            고려시대 고증 · 킹샷 스타일 모바일 전략
+          </span>
         </div>
 
-        <h1 className="font-serif-kr text-4xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-[#fff5d6] via-[#f2c86b] to-[#b57820] drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)]">
+        <h1 className="font-serif-kr text-[44px] leading-none font-black tracking-tight text-[#ffe27a] game-outline drop-shadow-[0_6px_0_#4a2308]">
           고려 킹샷
         </h1>
-        <p className="font-serif-kr text-sm text-[#e8dcc2] tracking-[0.25em] mt-1 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+        <div className="mt-2 px-4 py-1 rounded-full ks-ribbon text-[11px] font-black tracking-[0.18em]">
           개경 수성전 · GORYEO KINGSHOT
-        </p>
+        </div>
       </div>
 
       {/* Bottom CTA Area */}
       <div
-        className="relative z-10 px-6 flex flex-col items-center gap-3"
-        style={{ paddingBottom: 'calc(var(--sab) + 34px)' }}
+        className="relative z-10 px-5 flex flex-col items-center gap-3"
+        style={{ paddingBottom: 'calc(var(--sab) + 32px)' }}
       >
-        <div className="w-full goryeo-glass rounded-xl p-3 flex items-center justify-around text-center text-[11px] text-[#e5d8bd]">
-          <div className="flex flex-col items-center">
-            <span className="text-[#f0c96e] font-bold text-xs">성채 경영</span>
-            <span className="text-[10px] opacity-80">개경 13종 건물</span>
+        <div className="w-full ks-panel rounded-2xl p-2.5 flex items-center justify-around text-center">
+          <div className="flex flex-col items-center px-1">
+            <span className="text-[#8a4508] font-black text-xs">성채 경영</span>
+            <span className="text-[10px] font-bold text-[#5c3a21]">개경 13종 건물</span>
           </div>
-          <div className="w-px h-6 bg-[#e6b85c]/30" />
-          <div className="flex flex-col items-center">
-            <span className="text-[#6bb9a4] font-bold text-xs">실시간 수성</span>
-            <span className="text-[10px] opacity-80">성문 웨이브 방어</span>
+          <div className="w-0.5 h-7 bg-[#c8a873]" />
+          <div className="flex flex-col items-center px-1">
+            <span className="text-[#b8251a] font-black text-xs flex items-center gap-0.5">
+              <Swords className="w-3 h-3" /> 실시간 수성
+            </span>
+            <span className="text-[10px] font-bold text-[#5c3a21]">마을 통합 웨이브전</span>
           </div>
-          <div className="w-px h-6 bg-[#e6b85c]/30" />
-          <div className="flex flex-col items-center">
-            <span className="text-[#e87c6e] font-bold text-xs">고려 명장</span>
-            <span className="text-[10px] opacity-80">강감찬·척준경·최무선</span>
+          <div className="w-0.5 h-7 bg-[#c8a873]" />
+          <div className="flex flex-col items-center px-1">
+            <span className="text-[#1f7568] font-black text-xs">고려 명장</span>
+            <span className="text-[10px] font-bold text-[#5c3a21]">강감찬·척준경·최무선</span>
           </div>
         </div>
 
         <button
           onClick={handleStart}
-          className="w-full py-4 rounded-2xl goryeo-btn-gold text-base tracking-wide flex items-center justify-center gap-2.5 animate-pulse-ring cursor-pointer"
+          className="w-full py-4 rounded-2xl ks-btn-green text-lg tracking-wide flex items-center justify-center gap-2.5 animate-pulse-ring cursor-pointer"
         >
-          <Play className="w-5 h-5 fill-current" />
-          <span>{hasSave ? '개경 성채 이어하기' : '개경 수성전 시작하기'}</span>
+          <Play className="w-6 h-6 fill-current" />
+          <span className="game-outline-sm">
+            {hasSave ? '개경 성채 이어하기' : '개경 수성전 시작하기'}
+          </span>
         </button>
 
-        <div className="flex items-center gap-1.5 text-[11px] text-[#cbbba0]/85">
-          <Shield className="w-3.5 h-3.5 text-[#5ca490]" />
-          <span>별무반과 함께 거란·여진의 침입을 막아내십시오</span>
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2e1809]/75 border border-[#a87842]/60 text-[11px] font-bold text-[#fae8c0]">
+          <Shield className="w-3.5 h-3.5 text-[#54c4b4]" />
+          <span>영웅들과 성문 밖으로 출격해 거란·여진을 격퇴하십시오</span>
         </div>
       </div>
     </div>

@@ -1,99 +1,70 @@
 import React from 'react';
 import { Backpack, Castle, Globe2, Shield, Store, Swords, Users } from 'lucide-react';
-import type { GameState, MainTab } from '../types';
+import type { MainTab } from '../types';
 import { sound } from '../engine/sound';
 
 interface BottomNavProps {
   activeTab: MainTab;
-  onSelectTab: (tab: MainTab) => void;
-  state: GameState;
+  onChange: (tab: MainTab) => void;
+  badges?: Partial<Record<MainTab, number>>;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab, state }) => {
-  const isWorld = activeTab === 'world';
+const NAV_ITEMS: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'world', label: '월드', icon: Globe2 },
+  { id: 'conquest', label: '정벌', icon: Swords },
+  { id: 'heroes', label: '영웅', icon: Users },
+  { id: 'bag', label: '가방', icon: Backpack },
+  { id: 'alliance', label: '맹약', icon: Shield },
+  { id: 'shop', label: '상점', icon: Store },
+];
 
-  const hasRecruitTokens = (state.bag.recruit_token || 0) >= 1;
-  const hasBagChests =
-    (state.bag.chest_rice || 0) +
-      (state.bag.chest_wood || 0) +
-      (state.bag.chest_stone || 0) +
-      (state.bag.chest_iron || 0) +
-      (state.bag.celadon_box || 0) >
-    0;
-  const hasAllianceDot = state.alliance.helpsAvailable > 0 || state.alliance.giftsAvailable > 0;
-
-  const navItems: {
-    id: MainTab;
-    label: string;
-    icon: React.ReactNode;
-    badge?: boolean;
-    primary?: boolean;
-  }[] = [
-    {
-      id: isWorld ? 'town' : 'world',
-      label: isWorld ? '영지' : '월드',
-      icon: isWorld ? <Castle className="w-5 h-5" /> : <Globe2 className="w-5 h-5" />,
-      primary: true,
-    },
-    {
-      id: 'conquest',
-      label: '정벌',
-      icon: <Swords className="w-5 h-5" />,
-    },
-    {
-      id: 'heroes',
-      label: '영웅',
-      icon: <Shield className="w-5 h-5" />,
-      badge: hasRecruitTokens,
-    },
-    {
-      id: 'bag',
-      label: '가방',
-      icon: <Backpack className="w-5 h-5" />,
-      badge: hasBagChests,
-    },
-    {
-      id: 'shop',
-      label: '상점',
-      icon: <Store className="w-5 h-5" />,
-    },
-    {
-      id: 'alliance',
-      label: '맹약',
-      icon: <Users className="w-5 h-5" />,
-      badge: hasAllianceDot,
-    },
-  ];
-
+export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, badges }) => {
   return (
     <nav
-      className="relative z-30 w-full bg-gradient-to-t from-[#0d0907] via-[#19130d] to-[#231a12] border-t-2 border-[#d6a954]/50 px-1.5 pt-1.5"
+      className="relative z-30 w-full ks-wood-bar rounded-none border-x-0 border-b-0 px-1.5 pt-1.5"
       style={{ paddingBottom: 'calc(var(--sab) + 6px)' }}
     >
       <div className="grid grid-cols-6 gap-1">
-        {navItems.map((item) => {
-          const isActive =
-            item.primary ? activeTab === 'town' || activeTab === 'world' : activeTab === item.id;
+        {NAV_ITEMS.map((item) => {
+          const isWorldSlot = item.id === 'world';
+          const showReturnTown = isWorldSlot && activeTab !== 'town';
+          const Icon = showReturnTown ? Castle : item.icon;
+          const label = showReturnTown ? '영지' : item.label;
+          const targetTab: MainTab = showReturnTown ? 'town' : item.id;
+          const isActive = !showReturnTown && activeTab === item.id;
+          const badge = badges?.[item.id] || 0;
 
           return (
             <button
               key={item.id}
               onClick={() => {
                 sound.tap();
-                onSelectTab(item.id);
+                onChange(targetTab);
               }}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-                item.primary
-                  ? 'goryeo-btn-celadon shadow-lg'
-                  : isActive
-                  ? 'bg-gradient-to-b from-[#e6b85c]/30 to-[#a16c1b]/30 border border-[#e6b85c]/80 text-[#ffe6a3]'
-                  : 'bg-[#1a130e]/70 border border-transparent text-[#bda98c] hover:text-[#f5ecd7]'
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl cursor-pointer transition-transform active:translate-y-[1px] ${
+                isActive
+                  ? 'ks-btn-gold'
+                  : showReturnTown
+                  ? 'ks-btn-celadon'
+                  : 'bg-[#3e2412]/80 border-2 border-[#754b27] text-[#f5e2bf] shadow-[inset_0_1px_0_rgba(255,220,165,0.2)]'
               }`}
             >
-              {item.icon}
-              <span className="text-[10px] font-extrabold mt-0.5 leading-none">{item.label}</span>
-              {item.badge && (
-                <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[#ef4444] ring-2 ring-[#19130d]" />
+              <Icon
+                className={`w-4 h-4 mb-0.5 shrink-0 ${
+                  isActive ? 'text-[#361c04]' : showReturnTown ? 'text-white' : 'text-[#ffd978]'
+                }`}
+              />
+              <span
+                className={`text-[10px] font-black leading-none whitespace-nowrap ${
+                  isActive ? 'text-[#361c04]' : 'text-[#fff5dc] game-outline-sm'
+                }`}
+              >
+                {label}
+              </span>
+              {badge > 0 && (
+                <span className="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#e04338] border-2 border-[#fff3d6] text-[9px] font-black text-white flex items-center justify-center shadow">
+                  {badge > 9 ? '9+' : badge}
+                </span>
               )}
             </button>
           );

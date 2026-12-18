@@ -1,8 +1,9 @@
 import React from 'react';
-import { Crown, Heart, RotateCcw, Smile, Swords, Volume2, VolumeX } from 'lucide-react';
-import { computeTotalPower, formatNum } from '../data/gameData';
+import { Crown, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
+import { formatNum, computeTotalPower } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
+import { sound } from '../engine/sound';
 
 interface TopHudProps {
   state: GameState;
@@ -11,106 +12,130 @@ interface TopHudProps {
   onReset: () => void;
 }
 
-export const TopHud: React.FC<TopHudProps> = ({ state, onToggleSound, onOpenEdicts, onReset }) => {
-  const power = computeTotalPower(state);
-
-  const resItems: { key: keyof GameState['resources']; assetKey: string; color: string }[] = [
-    { key: 'rice', assetKey: 'icon_rice', color: 'text-[#f6d98a]' },
-    { key: 'wood', assetKey: 'icon_wood', color: 'text-[#d9a875]' },
-    { key: 'stone', assetKey: 'icon_stone', color: 'text-[#c9d2db]' },
-    { key: 'iron', assetKey: 'icon_iron', color: 'text-[#9ec5e6]' },
-    { key: 'eunbyeong', assetKey: 'icon_eunbyeong', color: 'text-[#89e3cb]' },
-  ];
+export const TopHud: React.FC<TopHudProps> = ({
+  state,
+  onToggleSound,
+  onOpenEdicts,
+  onReset,
+}) => {
+  const gwanaLv = state.buildings.gwana.level;
+  const moraleColor =
+    state.morale >= 75 ? 'text-[#7bf28a]' : state.morale >= 45 ? 'text-[#ffd95e]' : 'text-[#ff786e]';
 
   return (
     <header
-      className="relative z-30 w-full bg-gradient-to-b from-[#130e0a]/95 via-[#18120c]/90 to-[#18120c]/70 border-b border-[#d6a954]/35 px-2 pb-1.5"
-      style={{ paddingTop: 'calc(var(--sat) + 6px)' }}
+      className="relative z-30 w-full ks-wood-bar rounded-none border-x-0 border-t-0 px-2 pb-1.5"
+      style={{ paddingTop: 'calc(var(--sat) + 5px)' }}
     >
-      {/* Row 1: Lord Avatar, Power, VIP, Morale, Controls */}
+      {/* Row 1: Lord Avatar + Combat Power + Morale + Controls */}
       <div className="flex items-center justify-between gap-1.5 mb-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          {/* Lord Portrait */}
           <button
-            onClick={onOpenEdicts}
-            className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-[#e6b85c] shadow-md shrink-0 cursor-pointer"
-            title="관아 · 조정 교서"
+            onClick={() => {
+              sound.tap();
+              onOpenEdicts();
+            }}
+            className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-[#ffd95e] shadow-[0_2px_0_#3a1c06] shrink-0 active:scale-95 bg-[#4a2b13] cursor-pointer"
+            title="성주 정보 & 조정 교서"
           >
-            <AssetImg assetKey="hero_gang_gamchan" className="w-full h-full object-cover" />
-            <span className="absolute bottom-0 inset-x-0 bg-black/75 text-[8px] font-bold text-[#f3d48c] text-center leading-tight">
-              Lv.{state.buildings.gwana.level}
+            <AssetImg assetKey="hero_gang_gamchan" alt="성주" className="w-full h-full object-cover" />
+            <span className="absolute -bottom-0.5 right-0 px-1 py-0 bg-[#3a1d08] text-[9px] font-black text-[#ffe078] rounded-tl-md border-t border-l border-[#ffd95e]">
+              Lv.{gwanaLv}
             </span>
           </button>
 
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1">
-              <span className="text-[11px] font-black text-[#fff3d4] truncate">{state.lordName}</span>
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-gradient-to-r from-[#b88121] to-[#e6b85c] text-[#1a0f02] text-[9px] font-black leading-none">
-                <Crown className="w-2.5 h-2.5" />
+              <span className="text-[11px] font-black text-[#fff5dc] game-outline-sm truncate">
+                {state.lordName}
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#ffd95e] to-[#d4890d] border border-[#6e3f04] text-[9px] font-black text-[#2e1603] leading-none shadow-sm">
                 VIP {state.vipLevel}
               </span>
             </div>
-            <div className="flex items-center gap-1 text-[11px] font-extrabold text-[#ffcf6e]">
-              <Swords className="w-3 h-3 text-[#e85d4c]" />
-              <span>전투력 {formatNum(power)}</span>
+            <div className="flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md ks-res-pill w-fit">
+              <Crown className="w-3 h-3 text-[#ffd95e] shrink-0" />
+              <span className="text-[11px] font-black text-[#ffe68a] game-outline-sm leading-none">
+                {formatNum(computeTotalPower(state))}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Right: Morale / Health Pill & Sound / Reset */}
         <div className="flex items-center gap-1 shrink-0">
           <button
-            onClick={onOpenEdicts}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#241b14]/90 border border-[#5ca490]/45 text-[10px] font-bold cursor-pointer"
-            title="백성 민심 · 건강 (교서 발령)"
+            onClick={() => {
+              sound.tap();
+              onOpenEdicts();
+            }}
+            className="flex items-center gap-1 px-2 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer"
+            title="민심 & 조정 교서"
           >
-            <span className="flex items-center gap-0.5 text-[#8ae3c8]">
-              <Smile className="w-3 h-3" />
-              {state.morale}%
+            <Smile className={`w-3.5 h-3.5 ${moraleColor}`} />
+            <span className={`text-[11px] font-black game-outline-sm ${moraleColor}`}>
+              {Math.round(state.morale)}%
             </span>
-            <span className="flex items-center gap-0.5 text-[#ff8b80]">
-              <Heart className="w-3 h-3" />
-              {state.health}%
-            </span>
-          </button>
-
-          <button
-            onClick={onToggleSound}
-            className="w-7 h-7 rounded-lg bg-[#241b14]/90 border border-[#d6a954]/35 flex items-center justify-center text-[#e6c989] cursor-pointer"
-            aria-label="소리 켜기/끄기"
-          >
-            {state.soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 opacity-50" />}
           </button>
 
           <button
             onClick={() => {
-              if (window.confirm('저장된 개경 성채 데이터를 초기화할까요?')) {
+              onToggleSound();
+            }}
+            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+            title="사운드 켜기/끄기"
+          >
+            {state.soundEnabled ? (
+              <Volume2 className="w-3.5 h-3.5 text-[#ffd95e]" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-[#c7b399]" />
+            )}
+          </button>
+
+          <button
+            onClick={() => {
+              if (window.confirm('저장된 영지 데이터를 초기화하시겠습니까?')) {
                 onReset();
               }
             }}
-            className="w-7 h-7 rounded-lg bg-[#241b14]/90 border border-[#d6a954]/35 flex items-center justify-center text-[#c9b79c] cursor-pointer"
-            aria-label="게임 초기화"
+            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
             title="게임 초기화"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3 h-3 text-[#e8d2b0]" />
           </button>
         </div>
       </div>
 
-      {/* Row 2: 5-Resource Bar with Real Goryeo Icons */}
+      {/* Row 2: 5 Kingshot Resource Pills */}
       <div className="grid grid-cols-5 gap-1">
-        {resItems.map((item) => (
-          <div
-            key={item.key}
-            className="flex items-center justify-center gap-1 bg-black/55 border border-[#d6a954]/25 rounded-md py-0.5 px-1"
-          >
-            <AssetImg assetKey={item.assetKey} className="w-4 h-4 object-contain shrink-0" />
-            <span className={`text-[10px] font-extrabold tabular-nums truncate ${item.color}`}>
-              {formatNum(state.resources[item.key])}
-            </span>
-          </div>
-        ))}
+        <ResourcePill assetKey="icon_rice" value={state.resources.rice} label="미곡" />
+        <ResourcePill assetKey="icon_wood" value={state.resources.wood} label="목재" />
+        <ResourcePill assetKey="icon_stone" value={state.resources.stone} label="석재" />
+        <ResourcePill assetKey="icon_iron" value={state.resources.iron} label="철광" />
+        <ResourcePill assetKey="icon_eunbyeong" value={state.resources.eunbyeong} label="은병" highlight />
       </div>
     </header>
   );
 };
+
+const ResourcePill: React.FC<{
+  assetKey: string;
+  value: number;
+  label: string;
+  highlight?: boolean;
+}> = ({ assetKey, value, label, highlight }) => (
+  <div
+    className={`flex items-center gap-1 px-1.5 py-0.5 rounded-lg ks-res-pill ${
+      highlight ? 'border-[#ffd95e]' : ''
+    }`}
+    title={label}
+  >
+    <AssetImg assetKey={assetKey} alt={label} className="w-4 h-4 object-contain shrink-0 drop-shadow" />
+    <span
+      className={`text-[10px] font-black truncate leading-tight game-outline-sm ${
+        highlight ? 'text-[#ffe478]' : 'text-[#fff7e2]'
+      }`}
+    >
+      {formatNum(value)}
+    </span>
+  </div>
+);

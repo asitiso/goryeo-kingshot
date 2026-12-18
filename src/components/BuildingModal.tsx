@@ -91,27 +91,27 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-up">
-      <div className="w-full max-w-[430px] max-h-[86dvh] goryeo-panel rounded-2xl flex flex-col overflow-hidden">
+    <div className="absolute inset-0 z-40 bg-[#261408]/70 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-up">
+      <div className="w-full max-w-[430px] max-h-[86dvh] ks-panel rounded-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[#d6a954]/35 bg-black/35">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[#d6a954]/35 bg-[#ecdbb7]">
           <div className="flex items-center gap-2.5">
             <div className="w-12 h-12 rounded-xl bg-[#271e16] border border-[#e6b85c]/50 p-1 flex items-center justify-center shrink-0">
               <AssetImg assetKey={def.assetKey} className="w-full h-full object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h3 className="font-serif-kr text-base font-black text-[#ffe6a3]">{def.name}</h3>
-                <span className="px-1.5 py-0.5 rounded bg-[#e6b85c]/20 border border-[#e6b85c]/50 text-[10px] font-black text-[#f0c96e]">
+                <h3 className="font-serif-kr text-base font-black text-[#7d3f04]">{def.name}</h3>
+                <span className="px-1.5 py-0.5 rounded bg-[#e6b85c]/20 border border-[#e6b85c]/50 text-[10px] font-black text-[#944d06]">
                   Lv.{bs.level}
                 </span>
               </div>
-              <p className="text-[11px] text-[#cbbba0]">{def.role}</p>
+              <p className="text-[11px] text-[#63452a]">{def.role}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-black/50 border border-[#d6a954]/35 flex items-center justify-center text-[#e5d7be] cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-[#e7d4ad] border border-[#d6a954]/35 flex items-center justify-center text-[#e5d7be] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -129,7 +129,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                 onClose();
                 onStartDefense();
               }}
-              className="w-full py-3 rounded-xl goryeo-btn-crimson text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3 rounded-xl ks-btn-red text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Swords className="w-4 h-4" />
               <span>실시간 성문 웨이브 방어전 출격 (Wave {state.defenseWave})</span>
@@ -137,14 +137,14 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           )}
 
           {/* Upgrade Section */}
-          <div className="rounded-xl bg-black/40 border border-[#d6a954]/30 p-3">
+          <div className="rounded-xl bg-[#ecdbb7] border border-[#c8a873] p-3">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-black text-[#ffe6a3] flex items-center gap-1">
-                <ArrowUpCircle className="w-4 h-4 text-[#f0c96e]" />
+              <span className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
+                <ArrowUpCircle className="w-4 h-4 text-[#944d06]" />
                 Lv.{bs.level + 1} 증축
               </span>
               {isUpgrading && (
-                <span className="text-xs font-black text-[#8ae3c8] tabular-nums">남은 시간 {formatSec(remSec)}</span>
+                <span className="text-xs font-black text-[#1b6e5e] tabular-nums">남은 시간 {formatSec(remSec)}</span>
               )}
             </div>
 
@@ -152,20 +152,20 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
               <div className="flex gap-2">
                 <button
                   onClick={() => onSpeedup(buildingId, 'item1m')}
-                  className="flex-1 py-2 rounded-lg goryeo-btn-gold text-xs flex items-center justify-center gap-1 cursor-pointer"
+                  className="flex-1 py-2 rounded-lg ks-btn-gold text-xs flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   가속령 ({state.bag.speedup_1m || 0})
                 </button>
                 <button
                   onClick={() => onSpeedup(buildingId, 'alliance')}
-                  className="flex-1 py-2 rounded-lg goryeo-btn-celadon text-xs cursor-pointer"
+                  className="flex-1 py-2 rounded-lg ks-btn-celadon text-xs cursor-pointer"
                 >
                   연맹 지원 (-30초)
                 </button>
                 <button
                   onClick={() => onSpeedup(buildingId, 'eunbyeong')}
-                  className="px-3 py-2 rounded-lg bg-[#2a2017] border border-[#e6b85c]/50 text-[11px] font-bold text-[#ffe6a3] cursor-pointer"
+                  className="px-3 py-2 rounded-lg ks-card border border-[#e6b85c]/50 text-[11px] font-bold text-[#7d3f04] cursor-pointer"
                 >
                   은병 20
                 </button>
@@ -177,9 +177,9 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                     cost[rk] > 0 ? (
                       <div
                         key={rk}
-                        className={`flex items-center gap-1 px-2 py-0.5 rounded bg-black/50 border ${
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded bg-[#e7d4ad] border ${
                           state.resources[rk] >= cost[rk]
-                            ? 'border-[#5ca490]/40 text-[#e8dcc2]'
+                            ? 'border-[#36998b] text-[#e8dcc2]'
                             : 'border-[#ef4444]/60 text-[#ff8f8f]'
                         }`}
                       >
@@ -191,7 +191,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                 </div>
                 <button
                   onClick={() => onUpgrade(buildingId)}
-                  className="w-full py-2.5 rounded-xl goryeo-btn-gold text-xs cursor-pointer"
+                  className="w-full py-2.5 rounded-xl ks-btn-gold text-xs cursor-pointer"
                 >
                   {def.name} Lv.{bs.level + 1} 증축 시작
                 </button>
@@ -201,27 +201,27 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
 
           {/* Villager Assignment for Resource Buildings */}
           {def.produces && def.maxWorkers && (
-            <div className="rounded-xl bg-black/40 border border-[#5ca490]/40 p-3">
+            <div className="rounded-xl bg-[#ecdbb7] border border-[#36998b] p-3">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-[#9be8d2] flex items-center gap-1">
                   <Users className="w-4 h-4" />
                   배치 주민 ({bs.workers} / {def.maxWorkers})
                 </span>
-                <span className="text-[11px] text-[#cbbba0]">여유 백성: {freeVillagers}명</span>
+                <span className="text-[11px] text-[#63452a]">여유 백성: {freeVillagers}명</span>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <button
                   onClick={() => onAssignWorker(buildingId, -1)}
-                  className="w-10 h-9 rounded-lg bg-[#2a2017] border border-[#d6a954]/40 flex items-center justify-center cursor-pointer"
+                  className="w-10 h-9 rounded-lg ks-card border border-[#b58a4a] flex items-center justify-center cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
-                <div className="flex-1 text-center text-xs font-bold text-[#ffe6a3]">
+                <div className="flex-1 text-center text-xs font-bold text-[#7d3f04]">
                   생산 보너스 +{Math.round(bs.workers * 35)}%
                 </div>
                 <button
                   onClick={() => onAssignWorker(buildingId, 1)}
-                  className="w-10 h-9 rounded-lg goryeo-btn-celadon flex items-center justify-center cursor-pointer"
+                  className="w-10 h-9 rounded-lg ks-btn-celadon flex items-center justify-center cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -233,8 +233,8 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           {buildingId === 'gwana' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-black text-[#ffe6a3] flex items-center gap-1">
-                  <ScrollText className="w-4 h-4 text-[#f0c96e]" />
+                <h4 className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
+                  <ScrollText className="w-4 h-4 text-[#944d06]" />
                   조정 교서 (6종 발령)
                 </h4>
                 <span className="text-[10px] text-[#9be8d2]">
@@ -250,27 +250,27 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   return (
                     <div
                       key={ed.id}
-                      className="rounded-xl bg-black/45 border border-[#d6a954]/30 p-2.5 flex items-center justify-between gap-2"
+                      className="rounded-xl bg-[#e7d4ad] border border-[#c8a873] p-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black text-[#fff3d4]">{ed.name}</span>
+                          <span className="text-xs font-black text-[#2d1b0e]">{ed.name}</span>
                           <span className="text-[10px] text-[#b9a585]">{ed.hanja}</span>
                           {isActive && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#5ca490]/30 text-[#8ae3c8] text-[9px] font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-[#5ca490]/30 text-[#1b6e5e] text-[9px] font-bold">
                               적용 중
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] text-[#cbbba0] mt-0.5">{ed.desc}</p>
+                        <p className="text-[10px] text-[#63452a] mt-0.5">{ed.desc}</p>
                       </div>
                       <button
                         onClick={() => onIssueEdict(ed.id)}
                         disabled={onCd}
                         className={`px-3 py-2 rounded-lg text-[11px] font-black shrink-0 cursor-pointer ${
                           onCd
-                            ? 'bg-black/50 text-[#7d705c] border border-[#524636]'
-                            : 'goryeo-btn-celadon'
+                            ? 'bg-[#e7d4ad] text-[#7d705c] border border-[#524636]'
+                            : 'ks-btn-celadon'
                         }`}
                       >
                         {onCd ? formatSec((cdEnd - now) / 1000) : '발령'}
@@ -305,19 +305,19 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   return (
                     <div
                       key={tc}
-                      className="rounded-xl bg-black/45 border border-[#d6a954]/35 p-3 space-y-2.5"
+                      className="rounded-xl bg-[#e7d4ad] border border-[#d6a954]/35 p-3 space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
                           <AssetImg assetKey={unitAsset} className="w-12 h-12 object-contain" />
                           <div>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-sm font-black text-[#ffe6a3]">{tg.name}</span>
-                              <span className="px-1.5 py-0.5 rounded bg-[#e6b85c]/25 text-[#f0c96e] text-[10px] font-black">
+                              <span className="text-sm font-black text-[#7d3f04]">{tg.name}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-[#e6b85c]/25 text-[#944d06] text-[10px] font-black">
                                 T{tg.tier}
                               </span>
                             </div>
-                            <div className="text-[11px] text-[#cbbba0]">
+                            <div className="text-[11px] text-[#63452a]">
                               보유: <strong className="text-white">{tg.count}명</strong> · 부상: {tg.injured}명
                             </div>
                           </div>
@@ -325,7 +325,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                         {tg.tier < 10 && (
                           <button
                             onClick={() => onPromoteTroop(tc)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#2f2318] border border-[#e6b85c]/60 text-[10px] font-black text-[#ffe6a3] cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#2f2318] border border-[#e6b85c]/60 text-[10px] font-black text-[#7d3f04] cursor-pointer"
                           >
                             T{tg.tier + 1} 승급
                           </button>
@@ -333,20 +333,20 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                       </div>
 
                       {isTraining && tg.trainingEndAt ? (
-                        <div className="py-2 text-center rounded-lg bg-black/50 text-xs font-bold text-[#8ae3c8]">
+                        <div className="py-2 text-center rounded-lg bg-[#e7d4ad] text-xs font-bold text-[#1b6e5e]">
                           훈련 중 ({tg.trainingCount}명) · 남은 시간 {formatSec((tg.trainingEndAt - now) / 1000)}
                         </div>
                       ) : (
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             onClick={() => onTrainTroops(tc, 15)}
-                            className="py-2 rounded-lg goryeo-btn-celadon text-xs cursor-pointer"
+                            className="py-2 rounded-lg ks-btn-celadon text-xs cursor-pointer"
                           >
                             15명 훈련
                           </button>
                           <button
                             onClick={() => onTrainTroops(tc, 35)}
-                            className="py-2 rounded-lg goryeo-btn-gold text-xs cursor-pointer"
+                            className="py-2 rounded-lg ks-btn-gold text-xs cursor-pointer"
                           >
                             35명 대량 훈련
                           </button>
@@ -372,8 +372,8 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                     }}
                     className={`py-1.5 rounded-lg text-xs font-black cursor-pointer ${
                       techBranch === br
-                        ? 'goryeo-btn-celadon'
-                        : 'bg-black/45 text-[#bda98c] border border-[#d6a954]/25'
+                        ? 'ks-btn-celadon'
+                        : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
                     }`}
                   >
                     {br === 'economy' ? '경제' : br === 'growth' ? '성장' : '군사'}
@@ -387,17 +387,17 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   return (
                     <div
                       key={t.id}
-                      className="rounded-xl bg-black/45 border border-[#d6a954]/30 p-2.5 flex items-center justify-between gap-2"
+                      className="rounded-xl bg-[#e7d4ad] border border-[#c8a873] p-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <BookOpen className="w-3.5 h-3.5 text-[#6bb9a4] shrink-0" />
-                          <span className="text-xs font-black text-[#fff3d4]">{t.name}</span>
-                          <span className="text-[10px] font-bold text-[#f0c96e]">
+                          <BookOpen className="w-3.5 h-3.5 text-[#1b6e5e] shrink-0" />
+                          <span className="text-xs font-black text-[#2d1b0e]">{t.name}</span>
+                          <span className="text-[10px] font-bold text-[#944d06]">
                             Lv.{lv}/{t.maxLevel}
                           </span>
                         </div>
-                        <p className="text-[10px] text-[#cbbba0] mt-0.5">{t.effectPerLevel}</p>
+                        <p className="text-[10px] text-[#63452a] mt-0.5">{t.effectPerLevel}</p>
                       </div>
                       <button
                         onClick={() => onStartResearch(t.id)}
@@ -406,8 +406,8 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                           researchingThis
                             ? 'bg-[#2a5c4a] text-[#a9eedb]'
                             : state.activeResearch || lv >= t.maxLevel
-                            ? 'bg-black/50 text-[#6e6251]'
-                            : 'goryeo-btn-gold'
+                            ? 'bg-[#e7d4ad] text-[#6e6251]'
+                            : 'ks-btn-gold'
                         }`}
                       >
                         {researchingThis ? '연구 중' : lv >= t.maxLevel ? '완료' : '연구'}
@@ -421,7 +421,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
 
           {/* HYEMINGUK: Infirmary Healing */}
           {buildingId === 'hyeminguk' && (
-            <div className="rounded-xl bg-black/45 border border-[#5ca490]/45 p-3 space-y-2.5">
+            <div className="rounded-xl bg-[#e7d4ad] border border-[#5ca490]/45 p-3 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-black text-[#9be8d2]">
                 <HeartPulse className="w-4 h-4" />
                 <span>부상병 치료 및 백성 구호</span>
@@ -434,7 +434,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
               </div>
               <button
                 onClick={onHealAll}
-                className="w-full py-2.5 rounded-xl goryeo-btn-celadon text-xs cursor-pointer"
+                className="w-full py-2.5 rounded-xl ks-btn-celadon text-xs cursor-pointer"
               >
                 전원 즉시 치료하기
               </button>
@@ -445,24 +445,24 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           {buildingId === 'gaekgwan' && (
             <div className="space-y-3">
               <div className="rounded-xl bg-gradient-to-b from-[#2b1f14] to-[#17110c] border border-[#e6b85c]/55 p-3 text-center">
-                <div className="flex items-center justify-center gap-1.5 text-sm font-black text-[#ffe6a3] mb-1">
-                  <Sparkles className="w-4 h-4 text-[#f0c96e]" />
+                <div className="flex items-center justify-center gap-1.5 text-sm font-black text-[#7d3f04] mb-1">
+                  <Sparkles className="w-4 h-4 text-[#944d06]" />
                   <span>고려 명장 등용 (객관 모집)</span>
                 </div>
                 <p className="text-[11px] text-[#d6c7ac] mb-3">
-                  보유 모집령: <strong className="text-[#8ae3c8]">{state.bag.recruit_token || 0}장</strong> · 은병:{' '}
-                  <strong className="text-[#f0c96e]">{formatNum(state.resources.eunbyeong)}</strong>
+                  보유 모집령: <strong className="text-[#1b6e5e]">{state.bag.recruit_token || 0}장</strong> · 은병:{' '}
+                  <strong className="text-[#944d06]">{formatNum(state.resources.eunbyeong)}</strong>
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => handleRecruit(1)}
-                    className="py-2.5 rounded-xl goryeo-btn-celadon text-xs cursor-pointer"
+                    className="py-2.5 rounded-xl ks-btn-celadon text-xs cursor-pointer"
                   >
                     1회 모집 (1장 / 은병 100)
                   </button>
                   <button
                     onClick={() => handleRecruit(10)}
-                    className="py-2.5 rounded-xl goryeo-btn-gold text-xs cursor-pointer"
+                    className="py-2.5 rounded-xl ks-btn-gold text-xs cursor-pointer"
                   >
                     10회 대모집 (은병 900)
                   </button>
@@ -489,14 +489,14 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                     }`}
                   />
                   <div className="relative z-10 text-xs font-black text-center mb-2 flex items-center justify-center gap-1.5">
-                    <span className={revealTier === 'SSR' ? 'text-[#ffe6a3]' : 'text-[#9be8d2]'}>
+                    <span className={revealTier === 'SSR' ? 'text-[#7d3f04]' : 'text-[#9be8d2]'}>
                       {revealTier === 'SSR'
                         ? '👑 황금 대길! 고려 전설 명장 출현!'
                         : revealTier === 'SR'
                         ? '🏺 비색 청자 광채! 정예 장수 등용!'
                         : '✨ 객관 모집 결과'}
                     </span>
-                    <span className="text-[10px] text-[#cbbba0]">({gachaResults.length}명)</span>
+                    <span className="text-[10px] text-[#63452a]">({gachaResults.length}명)</span>
                   </div>
                   <div
                     className={`relative z-10 grid gap-1.5 ${
@@ -535,7 +535,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                             </span>
                           </div>
                           <div className="text-[9px] font-black text-white truncate mt-0.5">{h.name}</div>
-                          <div className="text-[8px] font-bold text-[#ffe6a3]">
+                          <div className="text-[8px] font-bold text-[#7d3f04]">
                             {r.isNew ? 'NEW!' : `+${r.shards}조각`}
                           </div>
                         </div>

@@ -192,9 +192,9 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   }, [activeBattle]);
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#14100c] overflow-hidden">
+    <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden">
       {/* Sub-navigation: 정벌 vs 경기장 */}
-      <div className="px-3 pt-2.5 pb-2 border-b border-[#d6a954]/30 flex items-center justify-between gap-2">
+      <div className="px-3 pt-2.5 pb-2 border-b border-[#c8a873] flex items-center justify-between gap-2">
         <div className="flex gap-1.5 flex-1">
           <button
             onClick={() => {
@@ -202,7 +202,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               setSubTab('stages');
             }}
             className={`flex-1 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
-              subTab === 'stages' ? 'goryeo-btn-gold' : 'bg-black/45 text-[#bda98c] border border-[#d6a954]/25'
+              subTab === 'stages' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
@@ -214,7 +214,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               setSubTab('arena');
             }}
             className={`flex-1 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
-              subTab === 'arena' ? 'goryeo-btn-celadon' : 'bg-black/45 text-[#bda98c] border border-[#d6a954]/25'
+              subTab === 'arena' ? 'ks-btn-celadon' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
             }`}
           >
             <Trophy className="w-3.5 h-3.5" />
@@ -224,13 +224,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
       </div>
 
       {/* 5-Hero Squad Formation Bar */}
-      <div className="px-3 py-2 bg-black/35 border-b border-[#d6a954]/20">
+      <div className="px-3 py-2 bg-[#ecdbb7] border-b border-[#c8a873]">
         <div className="flex items-center justify-between text-[11px] mb-1.5">
-          <span className="font-black text-[#ffe6a3] flex items-center gap-1">
-            <Shield className="w-3.5 h-3.5 text-[#6bb9a4]" />
+          <span className="font-black text-[#7d3f04] flex items-center gap-1">
+            <Shield className="w-3.5 h-3.5 text-[#1b6e5e]" />
             출전 편성 (전열 2 · 후열 3)
           </span>
-          <span className="font-extrabold text-[#ffcf6e]">부대 전투력 {formatNum(squadPower)}</span>
+          <span className="text-[11px] font-black text-[#8f4c06]">부대 전투력 {formatNum(squadPower)}</span>
         </div>
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked).map((h) => {
@@ -240,7 +240,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 key={h.id}
                 onClick={() => onToggleSquad(h.id)}
                 className={`relative w-12 shrink-0 rounded-lg p-0.5 border-2 transition-all cursor-pointer ${
-                  inSquad ? 'border-[#f0c96e] bg-[#3a2810]' : 'border-[#4a3c2c] bg-black/50 opacity-55'
+                  inSquad ? 'border-[#f0c96e] bg-[#3a2810]' : 'border-[#4a3c2c] bg-[#e7d4ad] opacity-55'
                 }`}
               >
                 <AssetImg assetKey={h.assetKey} className="w-full aspect-square object-cover rounded" />
@@ -269,14 +269,14 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                     cleared
                       ? 'bg-[#19241e]/80 border-[#5ca490]/45'
                       : unlocked
-                      ? 'goryeo-panel border-[#e6b85c]/60'
-                      : 'bg-black/35 border-[#3d3327] opacity-60'
+                      ? 'ks-panel border-[#e6b85c]/60'
+                      : 'bg-[#ecdbb7] border-[#3d3327] opacity-60'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-[#6bb9a4]">{st.chapter}</div>
-                    <div className="text-xs font-black text-[#fff3d4] truncate">{st.name}</div>
-                    <div className="text-[10px] text-[#cbbba0] mt-0.5">
+                    <div className="text-[10px] font-bold text-[#1b6e5e]">{st.chapter}</div>
+                    <div className="text-xs font-black text-[#2d1b0e] truncate">{st.name}</div>
+                    <div className="text-[10px] text-[#63452a] mt-0.5">
                       적장: {st.enemyName} · 권장 전투력 {formatNum(st.power)}
                     </div>
                   </div>
@@ -296,8 +296,8 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                       cleared
                         ? 'bg-[#2a4a3d] text-[#a9eedb] border border-[#6bb9a4]/50'
                         : unlocked
-                        ? 'goryeo-btn-crimson'
-                        : 'bg-black/50 text-[#6e6251]'
+                        ? 'ks-btn-red'
+                        : 'bg-[#e7d4ad] text-[#6e6251]'
                     }`}
                   >
                     {cleared ? '재도전' : unlocked ? '출정!' : '잠김'}
@@ -308,16 +308,16 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
           : ARENA_RIVALS.map((rv) => (
               <div
                 key={rv.id}
-                className="goryeo-panel rounded-xl p-3 flex items-center justify-between gap-2"
+                className="ks-panel rounded-xl p-3 flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#2c1e15] border border-[#e6b85c]/50 flex items-center justify-center font-black text-xs text-[#ffe6a3] shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#2c1e15] border border-[#e6b85c]/50 flex items-center justify-center font-black text-xs text-[#7d3f04] shrink-0">
                     #{rv.rank}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-black text-[#fff3d4] truncate">{rv.name}</div>
-                    <div className="text-[10px] text-[#cbbba0]">{rv.title} · 전투력 {formatNum(rv.power)}</div>
-                    <div className="text-[10px] text-[#8ae3c8] font-bold">승리 보상: 은병 +{rv.rewardEun}</div>
+                    <div className="text-xs font-black text-[#2d1b0e] truncate">{rv.name}</div>
+                    <div className="text-[10px] text-[#63452a]">{rv.title} · 전투력 {formatNum(rv.power)}</div>
+                    <div className="text-[10px] text-[#1b6e5e] font-bold">승리 보상: 은병 +{rv.rewardEun}</div>
                   </div>
                 </div>
                 <button
@@ -331,7 +331,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                       onWin: () => onArenaWin(rv.rank, rv.rewardEun, rv.points),
                     });
                   }}
-                  className="px-3.5 py-2 rounded-xl goryeo-btn-gold text-xs shrink-0 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl ks-btn-gold text-xs shrink-0 cursor-pointer"
                 >
                   도전
                 </button>
@@ -342,9 +342,9 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
       {/* Live 5v5 Battle Modal */}
       {activeBattle && (
         <div className="absolute inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-          <div className="w-full max-w-[390px] goryeo-panel rounded-2xl overflow-hidden animate-fade-up">
-            <div className="px-3.5 py-2.5 bg-black/50 border-b border-[#e6b85c]/40 flex items-center justify-between">
-              <span className="text-xs font-black text-[#ffe6a3] truncate">{activeBattle.title}</span>
+          <div className="w-full max-w-[390px] ks-panel rounded-2xl overflow-hidden animate-fade-up">
+            <div className="px-3.5 py-2.5 bg-[#e7d4ad] border-b border-[#e6b85c]/40 flex items-center justify-between">
+              <span className="text-xs font-black text-[#7d3f04] truncate">{activeBattle.title}</span>
               <span className="text-[10px] font-bold text-[#ff978c]">VS {activeBattle.enemyName}</span>
             </div>
 
@@ -353,14 +353,14 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               {/* HP Bars */}
               <div className="absolute top-2 inset-x-3 flex justify-between gap-3 text-[10px] font-black">
                 <div className="flex-1">
-                  <div className="text-[#8ae3c8] mb-0.5">아군 {allyPct}%</div>
-                  <div className="h-2 rounded-full bg-black/75 overflow-hidden">
+                  <div className="text-[#1b6e5e] mb-0.5">아군 {allyPct}%</div>
+                  <div className="h-2 rounded-full bg-[#261408]/70 overflow-hidden">
                     <div className="h-full bg-[#5ca490]" style={{ width: `${allyPct}%` }} />
                   </div>
                 </div>
                 <div className="flex-1 text-right">
                   <div className="text-[#ff8f8f] mb-0.5">적군 {enemyPct}%</div>
-                  <div className="h-2 rounded-full bg-black/75 overflow-hidden">
+                  <div className="h-2 rounded-full bg-[#261408]/70 overflow-hidden">
                     <div className="h-full bg-[#ef4444] ml-auto" style={{ width: `${enemyPct}%` }} />
                   </div>
                 </div>
@@ -373,7 +373,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   onClick={triggerSquadBurst}
                   disabled={rage < 100}
                   className={`w-full py-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
-                    rage >= 100 ? 'goryeo-btn-gold animate-pulse-ring' : 'bg-black/50 text-[#9b8d77] border border-[#524636]'
+                    rage >= 100 ? 'ks-btn-gold animate-pulse-ring' : 'bg-[#e7d4ad] text-[#9b8d77] border border-[#524636]'
                   }`}
                 >
                   <Sparkles className="w-4 h-4" />
@@ -381,13 +381,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 </button>
               ) : (
                 <div className="text-center space-y-2.5">
-                  <div className="flex items-center justify-center gap-1.5 text-lg font-serif-kr font-black text-[#ffe6a3]">
-                    <Award className="w-5 h-5 text-[#f0c96e]" />
+                  <div className="flex items-center justify-center gap-1.5 text-lg font-serif-kr font-black text-[#7d3f04]">
+                    <Award className="w-5 h-5 text-[#944d06]" />
                     <span>{battleResult === 'victory' ? '정벌 대승리!' : '전투 패배 — 영웅을 강화하세요'}</span>
                   </div>
                   <button
                     onClick={() => setActiveBattle(null)}
-                    className="w-full py-2.5 rounded-xl goryeo-btn-celadon text-xs cursor-pointer"
+                    className="w-full py-2.5 rounded-xl ks-btn-celadon text-xs cursor-pointer"
                   >
                     확인
                   </button>

@@ -5,11 +5,17 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --goryeo-bg: #110e0b;
-  --goryeo-panel: #1c1611;
-  --goryeo-celadon: #5ca490;
-  --goryeo-gold: #e6b85c;
-  --goryeo-crimson: #b8372e;
+  --ks-wood-dark: #3e2412;
+  --ks-wood-mid: #5c3a21;
+  --ks-wood-light: #8b5a2b;
+  --ks-parchment: #f6ecd6;
+  --ks-parchment-deep: #ead9b7;
+  --ks-ink: #2d1b0e;
+  --ks-ink-soft: #63452a;
+  --ks-gold: #f5b82e;
+  --ks-green: #38b849;
+  --ks-red: #e04338;
+  --ks-celadon: #3da597;
 }
 
 * {
@@ -27,8 +33,8 @@ body,
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background-color: #080605;
-  color: #f5ecd7;
+  background-color: #2b1a0d;
+  color: #2d1b0e;
   font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
   touch-action: manipulation;
   overscroll-behavior: none;
@@ -46,66 +52,241 @@ body,
   scrollbar-width: none;
 }
 
-/* Goryeo lacquer + gold border panel */
+/* ============================================================
+   KINGSHOT / KINGDOM RUSH WARM MEDIEVAL MOBILE GAME UI SYSTEM
+   ============================================================ */
+
+/* Bold cartoon outline for bright HUD text & damage numbers */
+.game-outline {
+  text-shadow:
+    -1.5px -1.5px 0 #2b1506,
+     1.5px -1.5px 0 #2b1506,
+    -1.5px  1.5px 0 #2b1506,
+     1.5px  1.5px 0 #2b1506,
+     0px    2.5px 2px rgba(25, 11, 2, 0.75);
+}
+
+.game-outline-sm {
+  text-shadow:
+    -1px -1px 0 #2b1506,
+     1px -1px 0 #2b1506,
+    -1px  1px 0 #2b1506,
+     1px  1px 0 #2b1506,
+     0px  1.5px 1px rgba(25, 11, 2, 0.65);
+}
+
+/* Carved Warm Oak Wood Frame (Top HUD, Bottom Nav, Modal Outer Shell) */
+.ks-wood-bar {
+  background: linear-gradient(180deg, #83542d 0%, #633d1f 52%, #4a2c14 100%);
+  border: 2px solid #2f1a0a;
+  box-shadow:
+    0 4px 12px rgba(28, 14, 4, 0.55),
+    inset 0 2px 0 rgba(255, 224, 166, 0.35),
+    inset 0 -2px 0 rgba(36, 18, 6, 0.55);
+}
+
+/* Sunlit Parchment Modal / Main Window with Thick Oak Frame */
+.ks-panel {
+  background: linear-gradient(180deg, #fbf3df 0%, #f1e1bf 100%);
+  color: #2d1b0e;
+  border: 3px solid #4d2d15;
+  box-shadow:
+    0 12px 28px rgba(32, 16, 4, 0.58),
+    inset 0 0 0 2px #966435,
+    inset 0 3px 0 rgba(255, 248, 228, 0.75);
+}
+
+/* Warm Parchment Card */
+.ks-card {
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e4c3 100%);
+  color: #2d1b0e;
+  border: 2px solid #c8a873;
+  box-shadow:
+    0 2px 0 #b08d56,
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Recessed Tan Inset Box */
+.ks-card-inset {
+  background: linear-gradient(180deg, #e7d4ad 0%, #eedebe 100%);
+  color: #2d1b0e;
+  border: 1.5px solid #bda06c;
+  box-shadow: inset 0 2px 5px rgba(74, 44, 16, 0.16);
+}
+
+/* Wood Pill for HUD Resources */
+.ks-res-pill {
+  background: linear-gradient(180deg, #3e2412 0%, #2b180b 100%);
+  border: 1.5px solid #9e6e3e;
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.55),
+    0 1px 0 rgba(255, 223, 168, 0.25);
+}
+
+/* Crimson / Gold Ribbon Header */
+.ks-ribbon {
+  background: linear-gradient(180deg, #e04a3d 0%, #b52a20 60%, #8f1d15 100%);
+  color: #fff9eb;
+  border: 2px solid #59120c;
+  box-shadow:
+    0 3px 0 #4a0e09,
+    inset 0 2px 0 rgba(255, 200, 170, 0.45);
+}
+
+/* Wood Header Banner */
+.ks-wood-header {
+  background: linear-gradient(180deg, #7d4f29 0%, #593518 65%, #452710 100%);
+  color: #fff5dc;
+  border-bottom: 3px solid #331b0a;
+  box-shadow: inset 0 2px 0 rgba(255, 224, 166, 0.35);
+}
+
+/* Chunky 3D Beveled Cartoon Buttons */
+.ks-btn-green {
+  background: linear-gradient(180deg, #52d664 0%, #34ad45 58%, #248732 100%);
+  color: #ffffff;
+  font-weight: 900;
+  border: 2px solid #185721;
+  border-bottom-width: 4px;
+  box-shadow:
+    0 3px 8px rgba(24, 87, 33, 0.35),
+    inset 0 2px 0 rgba(255, 255, 255, 0.48);
+  text-shadow: 0 1.5px 1px rgba(14, 58, 20, 0.85);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+.ks-btn-green:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.ks-btn-gold {
+  background: linear-gradient(180deg, #ffd95e 0%, #f5b427 58%, #d4890d 100%);
+  color: #361c04;
+  font-weight: 900;
+  border: 2px solid #784604;
+  border-bottom-width: 4px;
+  box-shadow:
+    0 3px 8px rgba(148, 92, 8, 0.35),
+    inset 0 2px 0 rgba(255, 252, 214, 0.65);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+.ks-btn-gold:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.ks-btn-red {
+  background: linear-gradient(180deg, #f56256 0%, #d9382b 58%, #ad2218 100%);
+  color: #ffffff;
+  font-weight: 900;
+  border: 2px solid #66120c;
+  border-bottom-width: 4px;
+  box-shadow:
+    0 3px 8px rgba(128, 22, 14, 0.38),
+    inset 0 2px 0 rgba(255, 215, 205, 0.45);
+  text-shadow: 0 1.5px 1px rgba(74, 10, 6, 0.85);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+.ks-btn-red:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.ks-btn-celadon {
+  background: linear-gradient(180deg, #57c9b9 0%, #36998b 58%, #227065 100%);
+  color: #ffffff;
+  font-weight: 900;
+  border: 2px solid #134a42;
+  border-bottom-width: 4px;
+  box-shadow:
+    0 3px 8px rgba(22, 84, 75, 0.35),
+    inset 0 2px 0 rgba(220, 255, 248, 0.45);
+  text-shadow: 0 1.5px 1px rgba(10, 48, 42, 0.85);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+.ks-btn-celadon:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.ks-btn-wood {
+  background: linear-gradient(180deg, #a67448 0%, #7f522d 58%, #5e391b 100%);
+  color: #fff6e0;
+  font-weight: 800;
+  border: 2px solid #38200d;
+  border-bottom-width: 4px;
+  box-shadow:
+    0 3px 6px rgba(34, 18, 6, 0.32),
+    inset 0 2px 0 rgba(255, 224, 178, 0.38);
+  text-shadow: 0 1px 1px rgba(28, 14, 4, 0.85);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+.ks-btn-wood:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+/* Warm parchment backdrop for full-screen tabs */
+.ks-parchment-bg {
+  background:
+    radial-gradient(circle at 50% 0%, #fdf6e6 0%, #f1e1bf 62%, #e3cca0 100%);
+  color: #2d1b0e;
+}
+
+/* Legacy class aliases mapped cleanly to warm Kingshot style */
 .goryeo-panel {
-  background: linear-gradient(180deg, rgba(35, 27, 20, 0.96) 0%, rgba(20, 15, 11, 0.98) 100%);
-  border: 1.5px solid rgba(214, 169, 84, 0.45);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 179, 0.14);
+  background: linear-gradient(180deg, #fbf3df 0%, #f1e1bf 100%);
+  color: #2d1b0e;
+  border: 3px solid #4d2d15;
+  box-shadow: 0 10px 24px rgba(32, 16, 4, 0.55), inset 0 0 0 2px #966435;
 }
-
 .goryeo-glass {
-  background: linear-gradient(180deg, rgba(24, 18, 14, 0.88) 0%, rgba(15, 11, 8, 0.92) 100%);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(214, 169, 84, 0.35);
+  background: linear-gradient(180deg, rgba(96, 60, 30, 0.94) 0%, rgba(62, 36, 16, 0.96) 100%);
+  color: #fff6e0;
+  border: 2px solid #b58246;
+  box-shadow: 0 4px 12px rgba(24, 12, 4, 0.5), inset 0 1px 0 rgba(255, 228, 176, 0.35);
 }
-
 .goryeo-btn-gold {
-  background: linear-gradient(180deg, #f0c96e 0%, #c89132 60%, #9c6a1d 100%);
-  color: #1a1004;
-  font-weight: 800;
-  border: 1px solid #ffe4a1;
-  box-shadow: 0 3px 10px rgba(200, 145, 50, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, #ffd95e 0%, #f5b427 58%, #d4890d 100%);
+  color: #361c04;
+  font-weight: 900;
+  border: 2px solid #784604;
+  border-bottom-width: 4px;
+  box-shadow: 0 3px 8px rgba(148, 92, 8, 0.35), inset 0 2px 0 rgba(255, 252, 214, 0.65);
 }
-.goryeo-btn-gold:active {
-  transform: scale(0.96);
-  filter: brightness(0.95);
-}
-
 .goryeo-btn-celadon {
-  background: linear-gradient(180deg, #6bb9a4 0%, #3d7d6c 65%, #275649 100%);
-  color: #f4fffb;
-  font-weight: 700;
-  border: 1px solid #96decb;
-  box-shadow: 0 3px 10px rgba(61, 125, 108, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  background: linear-gradient(180deg, #57c9b9 0%, #36998b 58%, #227065 100%);
+  color: #ffffff;
+  font-weight: 900;
+  border: 2px solid #134a42;
+  border-bottom-width: 4px;
+  box-shadow: 0 3px 8px rgba(22, 84, 75, 0.35), inset 0 2px 0 rgba(220, 255, 248, 0.45);
 }
-.goryeo-btn-celadon:active {
-  transform: scale(0.96);
+.goryeo-btn-crimson {
+  background: linear-gradient(180deg, #f56256 0%, #d9382b 58%, #ad2218 100%);
+  color: #ffffff;
+  font-weight: 900;
+  border: 2px solid #66120c;
+  border-bottom-width: 4px;
+  box-shadow: 0 3px 8px rgba(128, 22, 14, 0.38), inset 0 2px 0 rgba(255, 215, 205, 0.45);
 }
 
-.goryeo-btn-crimson {
-  background: linear-gradient(180deg, #d84b3e 0%, #9e271e 65%, #6e1610 100%);
-  color: #fff5f2;
-  font-weight: 800;
-  border: 1px solid #ff978c;
-  box-shadow: 0 3px 12px rgba(184, 55, 46, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-.goryeo-btn-crimson:active {
-  transform: scale(0.96);
-}
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
 
 @keyframes floatSlow {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-4px); }
 }
 .animate-float {
-  animation: floatSlow 2.6s ease-in-out infinite;
+  animation: floatSlow 2.4s ease-in-out infinite;
 }
 
 @keyframes pulseRing {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(230, 184, 92, 0.7); }
-  70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(230, 184, 92, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(230, 184, 92, 0); }
+  0% { transform: scale(0.97); box-shadow: 0 0 0 0 rgba(245, 184, 46, 0.75); }
+  70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(245, 184, 46, 0); }
+  100% { transform: scale(0.97); box-shadow: 0 0 0 0 rgba(245, 184, 46, 0); }
 }
 .animate-pulse-ring {
   animation: pulseRing 2s infinite;
@@ -116,7 +297,7 @@ body,
   100% { background-position: 200% 0; }
 }
 .animate-shimmer {
-  background: linear-gradient(90deg, transparent, rgba(255, 230, 160, 0.28), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 240, 180, 0.38), transparent);
   background-size: 200% 100%;
   animation: shimmer 2.2s infinite;
 }
@@ -131,11 +312,11 @@ body,
 
 @keyframes harvestFloat {
   0% { opacity: 1; transform: translate(-50%, 0px) scale(0.85); }
-  25% { opacity: 1; transform: translate(-50%, -18px) scale(1.15); }
-  100% { opacity: 0; transform: translate(-50%, -56px) scale(0.95); }
+  25% { opacity: 1; transform: translate(-50%, -18px) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%, -54px) scale(0.95); }
 }
 .animate-harvest-float {
-  animation: harvestFloat 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: harvestFloat 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes flyToHud {
@@ -143,42 +324,23 @@ body,
   30% { opacity: 1; transform: translate(var(--mid-x, 0px), var(--mid-y, -28px)) scale(1.25); }
   100% { opacity: 0; transform: translate(var(--end-x, 0px), var(--end-y, -220px)) scale(0.55); }
 }
-.animate-fly-hud {
-  animation: flyToHud 0.85s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.animate-fly-to-hud {
+  animation: flyToHud 0.72s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
 }
 
-@keyframes villagerBob {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-2.5px); }
+@keyframes heroPop {
+  0% { opacity: 0; transform: scale(0.55) translateY(20px); }
+  65% { opacity: 1; transform: scale(1.06) translateY(-4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
 }
-.animate-villager-bob {
-  animation: villagerBob 0.45s ease-in-out infinite;
-}
-
-@keyframes bossSlam {
-  0% { opacity: 0; transform: scale(1.35) translateY(-10px); }
-  18% { opacity: 1; transform: scale(1) translateY(0); }
-  82% { opacity: 1; transform: scale(1) translateY(0); }
-  100% { opacity: 0; transform: scale(0.94) translateY(-8px); }
-}
-.animate-boss-slam {
-  animation: bossSlam 2.4s ease-out forwards;
+.animate-hero-pop {
+  animation: heroPop 0.42s cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
 }
 
-@keyframes cardRevealPop {
-  0% { opacity: 0; transform: scale(0.5) rotateY(75deg); filter: brightness(2.2); }
-  65% { opacity: 1; transform: scale(1.08) rotateY(-6deg); filter: brightness(1.25); }
-  100% { opacity: 1; transform: scale(1) rotateY(0deg); filter: brightness(1); }
+@keyframes comicBounce {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
 }
-.animate-card-reveal {
-  animation: cardRevealPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes celadonBurst {
-  0% { opacity: 0.95; transform: scale(0.4); }
-  60% { opacity: 0.7; transform: scale(1.35); }
-  100% { opacity: 0; transform: scale(1.9); }
-}
-.animate-celadon-burst {
-  animation: celadonBurst 0.85s ease-out forwards;
+.animate-comic-bounce {
+  animation: comicBounce 1.4s ease-in-out infinite;
 }
