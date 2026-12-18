@@ -811,20 +811,54 @@ export const KVK_REWARD_MILESTONES = [
   { score: 3000, label: '만월대 개국 공신', eunbyeong: 600, tokens: 3, wangGeonShards: 10 },
 ];
 
+export interface WorldZoneDef {
+  zone: number;
+  name: string;
+  subtitle: string;
+  radiusPct: number; // % of 2000px map radius from center (50,50)
+  reqGwanaLv: number;
+  reqWave: number;
+  scoutCost: { rice: number; wood: number };
+}
+
+export const WORLD_ZONES: WorldZoneDef[] = [
+  { zone: 1, name: '1구역 · 개경 근교', subtitle: '예성강 농토 · 송악산 적송림 · 도적 소굴', radiusPct: 19, reqGwanaLv: 1, reqWave: 1, scoutCost: { rice: 0, wood: 0 } },
+  { zone: 2, name: '2구역 · 경기·서해도', subtitle: '화강암 채석지 · 황해도 철광맥 · 거란 척후', radiusPct: 30, reqGwanaLv: 2, reqWave: 2, scoutCost: { rice: 350, wood: 350 } },
+  { zone: 3, name: '3구역 · 삼남·강원', subtitle: '풍요 곡창지 · 남해 왜구 · 연맹 요충지', radiusPct: 41, reqGwanaLv: 4, reqWave: 4, scoutCost: { rice: 650, wood: 650 } },
+  { zone: 4, name: '4구역 · 북계·동계 양계', subtitle: '흥화진 · 동북 9성 · 몽골 기마병 · 연맹 보스', radiusPct: 52, reqGwanaLv: 6, reqWave: 6, scoutCost: { rice: 1100, wood: 1100 } },
+  { zone: 5, name: '5구역 · 만월대 왕성·국경 요새', subtitle: '개경 만월대 왕성 쟁탈전 · 국경 대군 본영', radiusPct: 72, reqGwanaLv: 8, reqWave: 8, scoutCost: { rice: 1600, wood: 1600 } },
+];
+
 export const WORLD_TILES: WorldTile[] = [
-  { id: 'w_capital', x: 50, y: 48, type: 'capital', name: '개경 만월대 왕성 (왕성 쟁탈전)', level: 10, power: 28000, owner: '몽골 원나라 수비대' },
-  { id: 'w_mongol_1', x: 65, y: 27, type: 'mongol', name: '몽골 기마 척후대 Lv.7', level: 7, power: 13800 },
-  { id: 'w_fort_n', x: 48, y: 18, type: 'fortress', name: '양계 요충지 · 흥화진', level: 5, power: 8500, owner: '고려 연맹' },
-  { id: 'w_fort_e', x: 82, y: 30, type: 'fortress', name: '동북 9성 · 길주성', level: 6, power: 12000, owner: '중립' },
-  { id: 'w_rice_1', x: 34, y: 58, type: 'rice', name: '예성강 비옥 농토 Lv.3', level: 3, amount: 1800 },
-  { id: 'w_wood_1', x: 66, y: 54, type: 'wood', name: '송악산 적송림 Lv.3', level: 3, amount: 1800 },
-  { id: 'w_stone_1', x: 32, y: 36, type: 'stone', name: '화강암 채석지 Lv.4', level: 4, amount: 1500 },
-  { id: 'w_iron_1', x: 70, y: 36, type: 'iron', name: '황해도 철광맥 Lv.4', level: 4, amount: 1400 },
-  { id: 'w_bandit_1', x: 24, y: 70, type: 'bandit', name: '송악 도적 소굴 Lv.2', level: 2, power: 1900 },
-  { id: 'w_bandit_2', x: 76, y: 72, type: 'bandit', name: '남해 왜구 약탈대 Lv.4', level: 4, power: 4200 },
-  { id: 'w_khitan_1', x: 22, y: 24, type: 'khitan', name: '거란 정찰 기병대 Lv.5', level: 5, power: 6800 },
-  { id: 'w_khitan_2', x: 64, y: 16, type: 'khitan', name: '여진 철기 선봉대 Lv.6', level: 6, power: 10500 },
-  { id: 'w_boss', x: 52, y: 80, type: 'boss', name: '[연맹 집결] 거란 대군 본영', level: 8, power: 22000 },
+  // Zone 1 (radius <= 19% from center 50,50)
+  { id: 'w_rice_1', x: 40, y: 55, type: 'rice', name: '예성강 비옥 농토 Lv.2', level: 2, amount: 1400, zone: 1 },
+  { id: 'w_wood_1', x: 60, y: 54, type: 'wood', name: '송악산 적송림 Lv.2', level: 2, amount: 1400, zone: 1 },
+  { id: 'w_bandit_1', x: 44, y: 38, type: 'bandit', name: '송악 도적 소굴 Lv.2', level: 2, power: 1900, zone: 1 },
+  { id: 'w_rice_1b', x: 58, y: 40, type: 'rice', name: '개경 근교 논밭 Lv.3', level: 3, amount: 1800, zone: 1 },
+
+  // Zone 2 (radius 19..30%)
+  { id: 'w_stone_1', x: 28, y: 44, type: 'stone', name: '화강암 채석지 Lv.4', level: 4, amount: 1600, zone: 2 },
+  { id: 'w_iron_1', x: 73, y: 45, type: 'iron', name: '황해도 철광맥 Lv.4', level: 4, amount: 1500, zone: 2 },
+  { id: 'w_khitan_0', x: 35, y: 69, type: 'khitan', name: '거란 정찰 소대 Lv.3', level: 3, power: 3400, zone: 2 },
+  { id: 'w_wood_2', x: 66, y: 68, type: 'wood', name: '서해도 참나무 숲 Lv.4', level: 4, amount: 2100, zone: 2 },
+
+  // Zone 3 (radius 30..41%)
+  { id: 'w_bandit_2', x: 78, y: 72, type: 'bandit', name: '남해 왜구 약탈대 Lv.5', level: 5, power: 5200, zone: 3 },
+  { id: 'w_khitan_1', x: 20, y: 31, type: 'khitan', name: '거란 정찰 기병대 Lv.5', level: 5, power: 6800, zone: 3 },
+  { id: 'w_rice_3', x: 24, y: 73, type: 'rice', name: '전라도 대곡창 Lv.5', level: 5, amount: 2900, zone: 3 },
+  { id: 'w_iron_3', x: 82, y: 34, type: 'iron', name: '강원 태백 철산 Lv.5', level: 5, amount: 2400, zone: 3 },
+
+  // Zone 4 (radius 41..52%)
+  { id: 'w_fort_n', x: 48, y: 14, type: 'fortress', name: '양계 요충지 · 흥화진', level: 6, power: 8500, owner: '고려 연맹', zone: 4 },
+  { id: 'w_fort_e', x: 86, y: 24, type: 'fortress', name: '동북 9성 · 길주성', level: 6, power: 12000, owner: '중립', zone: 4 },
+  { id: 'w_mongol_1', x: 68, y: 18, type: 'mongol', name: '몽골 기마 척후대 Lv.7', level: 7, power: 13800, zone: 4 },
+  { id: 'w_khitan_2', x: 28, y: 16, type: 'khitan', name: '여진 철기 선봉대 Lv.6', level: 6, power: 10500, zone: 4 },
+  { id: 'w_boss', x: 52, y: 86, type: 'boss', name: '[연맹 집결] 거란 대군 본영', level: 8, power: 22000, zone: 4 },
+
+  // Zone 5 (outermost crown & border citadels)
+  { id: 'w_capital', x: 16, y: 16, type: 'capital', name: '개경 만월대 왕성 (왕성 쟁탈전)', level: 10, power: 28000, owner: '몽골 원나라 수비대', zone: 5 },
+  { id: 'w_mongol_2', x: 86, y: 84, type: 'mongol', name: '몽골 원정군 총본부 Lv.9', level: 9, power: 24500, zone: 5 },
+  { id: 'w_stone_5', x: 14, y: 82, type: 'stone', name: '탐라 화산석 광산 Lv.7', level: 7, amount: 4200, zone: 5 },
 ];
 
 export const CHAPTER_QUESTS: QuestDef[] = [

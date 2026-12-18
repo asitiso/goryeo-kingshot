@@ -81,6 +81,7 @@ export default function App() {
                   onDispatchMarch={game.dispatchMarch}
                   onMarkReportsRead={game.markMarchReportsRead}
                   onOpenCastleBattle={() => setShowCastleBattle(true)}
+                  onExpandZone={game.expandWorldZone}
                 />
               )}
 

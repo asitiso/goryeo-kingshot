@@ -152,6 +152,7 @@ export interface WorldTile {
   power?: number;
   amount?: number;
   owner?: string;
+  zone?: number; // 1..5 progressive fog-of-war ring
 }
 
 export interface MarchReport {
@@ -242,6 +243,7 @@ export interface GameState {
   activeBuffs: Record<string, number>; // buffType -> expire timestamp ms
   completedQuests: string[];
   defenseWave: number;
+  worldUnlockedZone?: number; // 1..5
   conquestStage: number; // highest cleared stage 0..15
   arenaRank: number;
   arenaPoints: number;

@@ -1127,6 +1127,37 @@ export function useGameState() {
     });
   }, [showToast]);
 
+
+  const expandWorldZone = useCallback(() => {
+    setState((prev) => {
+      const cur = prev.worldUnlockedZone || 1;
+      if (cur >= 5) return prev;
+      const nextZone = cur + 1;
+      const costRice = nextZone * 300;
+      const costWood = nextZone * 300;
+      const freeUnlock =
+        prev.buildings.gwana.level >= nextZone * 2 - 2 ||
+        prev.defenseWave >= nextZone * 2 - 2;
+      if (!freeUnlock && (prev.resources.rice < costRice || prev.resources.wood < costWood)) {
+        showToast(`척후 개척 자원 부족! 미곡 ${costRice} · 목재 ${costWood} 필요`);
+        return prev;
+      }
+      sound.victory();
+      showToast(`제 ${nextZone}구역 안개 개척 완료! 새로운 영토와 자원이 드러났습니다!`);
+      return {
+        ...prev,
+        worldUnlockedZone: nextZone,
+        resources: freeUnlock
+          ? prev.resources
+          : {
+              ...prev.resources,
+              rice: prev.resources.rice - costRice,
+              wood: prev.resources.wood - costWood,
+            },
+      };
+    });
+  }, [showToast]);
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -1167,6 +1198,7 @@ export function useGameState() {
     attackCastleBattle,
     claimKvkReward,
     claimLoginDay,
+    expandWorldZone,
     toggleSound,
     resetGame,
   };
