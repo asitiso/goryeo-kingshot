@@ -22,11 +22,14 @@ import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
 import { GovernorProfileModal, VipModal } from './components/GovernorVipModals';
 import { CastleBattleModal } from './components/CastleBattleModal';
+import { GarrisonModal } from './components/GarrisonModal';
+import { FacilityOverviewModal } from './components/FacilityOverviewModal';
+import { RankingsModal } from './components/RankingsModal';
 import { useGameState } from './engine/useGameState';
 import { sound } from './engine/sound';
 import { computeTotalPower, formatNum } from './data/gameData';
 import { AssetImg } from './components/AssetImg';
-import type { BuildingId, EventCenterId, MainTab } from './types';
+import type { BuildingId, EventCenterId, MainTab, RankingTabId } from './types';
 
 export default function App() {
   const game = useGameState();
@@ -54,6 +57,9 @@ export default function App() {
   const [showAcademy, setShowAcademy] = useState(false);
   const [showHospital, setShowHospital] = useState(false);
   const [showSurvivors, setShowSurvivors] = useState(false);
+  const [showGarrison, setShowGarrison] = useState(false);
+  const [showFacilities, setShowFacilities] = useState(false);
+  const [rankingsTab, setRankingsTab] = useState<RankingTabId | null>(null);
 
   useEffect(() => {
     sound.setEnabled(game.state.soundEnabled);
@@ -166,6 +172,8 @@ export default function App() {
                   onOpenAcademy={() => setShowAcademy(true)}
                   onOpenTavern={() => setShowTavern(true)}
                   onOpenHospital={() => setShowHospital(true)}
+                  onOpenFacilities={() => setShowFacilities(true)}
+                  onOpenGarrison={() => setShowGarrison(true)}
                   onWaveVictory={game.recordWaveVictory}
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
@@ -223,6 +231,7 @@ export default function App() {
                   onDonateTech={game.donateAllianceTech}
                   onSupportBanner={game.supportAllianceBanner}
                   onSetAutoJoin={game.setAllianceAutoJoin}
+                  onOpenRankings={() => setRankingsTab('alliance')}
                 />
               )}
 
@@ -281,6 +290,10 @@ export default function App() {
                   setSelectedBuilding(null);
                   setShowHospital(true);
                 }}
+                onOpenGarrison={() => {
+                  setSelectedBuilding(null);
+                  setShowGarrison(true);
+                }}
               />
             )}
 
@@ -290,12 +303,14 @@ export default function App() {
                 state={game.state}
                 initialTab={eventsTab}
                 onClose={() => setEventsTab(null)}
-                onAttackTiger={game.attackTigerBoss}
+                onLaunchBearRally={game.launchBearHuntRally}
+                onClaimBearChest={game.claimBearDamageChest}
+                onSetHogStage={game.setHallOfGovernorsStage}
+                onClaimHogChest={game.claimHogChest}
                 onStartTigerDefense={() => launchUnifiedBattle('tiger')}
                 onRecordWaegu={game.recordWaeguVictory}
                 onStartWaeguDefense={() => launchUnifiedBattle('waegu')}
                 onClaimMilestone={game.claimEventMilestone}
-                onClaimGrowthMission={game.claimGrowthMission}
               />
             )}
 
@@ -438,6 +453,42 @@ export default function App() {
                   setShowProfile(false);
                   setShowVip(true);
                 }}
+                onOpenRankings={() => {
+                  setShowProfile(false);
+                  setRankingsTab('power');
+                }}
+              />
+            )}
+
+            {/* v18 Wall Garrison Modal (방벽 주둔) */}
+            {showGarrison && (
+              <GarrisonModal
+                state={game.state}
+                onClose={() => setShowGarrison(false)}
+                onRepairWall={game.repairWall}
+                onSetHeroes={game.setWallGarrisonHeroes}
+                onSetFormation={game.setWallGarrisonFormation}
+              />
+            )}
+
+            {/* v18 Facility Overview & Builder Queue Modal (영지 시설 일람) */}
+            {showFacilities && (
+              <FacilityOverviewModal
+                state={game.state}
+                onClose={() => setShowFacilities(false)}
+                onUpgradeBuilding={game.startBuildingUpgrade}
+                onSpeedupBuilding={game.speedupBuilding}
+                onOpenBuilding={(bid) => setSelectedBuilding(bid)}
+                onOpenGarrison={() => setShowGarrison(true)}
+              />
+            )}
+
+            {/* v18 4-Tab Rankings Modal (개경 순위표) */}
+            {rankingsTab && (
+              <RankingsModal
+                state={game.state}
+                initialTab={rankingsTab}
+                onClose={() => setRankingsTab(null)}
               />
             )}
 

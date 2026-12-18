@@ -9,6 +9,7 @@ import {
   Shield,
   Sparkles,
   Swords,
+  Trophy,
   Users,
 } from 'lucide-react';
 import {
@@ -38,7 +39,8 @@ export const AllianceView: React.FC<{
   onDonateTech: (techId: string, mode: 'resource' | 'eunbyeong') => void;
   onSupportBanner: () => void;
   onSetAutoJoin: (enabled: boolean, heroId?: string) => void;
-}> = ({ state, onAction, onDonateTech, onSupportBanner, onSetAutoJoin }) => {
+  onOpenRankings: () => void;
+}> = ({ state, onAction, onDonateTech, onSupportBanner, onSetAutoJoin, onOpenRankings }) => {
   const al = state.alliance;
   const [subTab, setSubTab] = useState<AllianceSubTab>('main');
   const [tickSec, setTickSec] = useState(0);
@@ -97,12 +99,22 @@ export const AllianceView: React.FC<{
             </div>
           </div>
 
-          <div className="flex flex-col items-end shrink-0">
-            <div className="px-2 py-1 rounded-xl ks-res-pill flex items-center gap-1">
-              <span className="text-xs">🪙</span>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <div className="px-2 py-0.5 rounded-xl ks-res-pill flex items-center gap-1">
+              <AssetImg assetKey="icon_eunbyeong" alt="연맹 주화" className="w-3.5 h-3.5 object-contain" />
               <span className="text-[11px] font-black text-[#ffe68a] tabular-nums">{formatNum(al.points)}</span>
             </div>
-            <span className="text-[8.5px] font-bold text-[#e5cfa8] mt-0.5">연맹 주화</span>
+            <button
+              data-testid="alliance-open-rankings"
+              onClick={() => {
+                sound.tap();
+                onOpenRankings();
+              }}
+              className="px-2 py-0.5 rounded-lg ks-btn-gold text-[9.5px] font-black inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Trophy className="w-3 h-3 text-[#4a2604]" />
+              <span>순위표</span>
+            </button>
           </div>
         </div>
 

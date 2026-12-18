@@ -7,6 +7,7 @@ import {
   Shield,
   Sparkles,
   Swords,
+  Trophy,
   X,
 } from 'lucide-react';
 import {
@@ -36,7 +37,8 @@ export const GovernorProfileModal: React.FC<{
   onUpgradeGear: (slot: GovernorGearSlot) => void;
   onUpgradeCharm: (slot: GovernorGearSlot, charmIndex: 0 | 1 | 2) => void;
   onOpenVip: () => void;
-}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip }) => {
+  onOpenRankings: () => void;
+}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings }) => {
   const [selectedSlot, setSelectedSlot] = useState<GovernorGearSlot>('armor');
   const pb = computePowerBreakdown(state);
   const maxBar = Math.max(1, pb.buildings, pb.heroes, pb.troops, pb.tech, pb.gear);
@@ -119,11 +121,24 @@ export const GovernorProfileModal: React.FC<{
               <div className="text-[10px] font-bold text-[#7d5125] mt-0.5 truncate">
                 {state.alliance.name} · 영지 시설 {builtCount}개 가동
               </div>
-              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ks-res-pill">
-                <AssetImg assetKey="icon_power" alt="총 전투력" className="w-3.5 h-3.5 object-contain" />
-                <span className="text-[11.5px] font-black text-[#ffe68a] game-outline-sm tabular-nums" data-testid="governor-total-power">
-                  총 전투력 {formatNum(pb.total)}
-                </span>
+              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ks-res-pill">
+                  <AssetImg assetKey="icon_power" alt="총 전투력" className="w-3.5 h-3.5 object-contain" />
+                  <span className="text-[11.5px] font-black text-[#ffe68a] game-outline-sm tabular-nums" data-testid="governor-total-power">
+                    총 전투력 {formatNum(pb.total)}
+                  </span>
+                </div>
+                <button
+                  data-testid="governor-open-rankings"
+                  onClick={() => {
+                    sound.tap();
+                    onOpenRankings();
+                  }}
+                  className="px-2 py-0.5 rounded-lg ks-btn-gold text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trophy className="w-3 h-3 text-[#4a2604]" />
+                  <span>순위표</span>
+                </button>
               </div>
             </div>
           </div>

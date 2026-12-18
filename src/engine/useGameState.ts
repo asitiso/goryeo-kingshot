@@ -19,7 +19,12 @@ import {
   HEROES,
   MEAL_TIERS,
   createDefaultHeroGearSlots,
+  BEAR_DAMAGE_CHESTS,
+  GARRISON_FORMATIONS,
+  HOG_STAGES,
   createInitialGameState,
+  createInitialHallOfGovernors,
+  createInitialWallGarrison,
   createInitialIntelMissions,
   generateArenaOpponents,
   getBuildingUpgradeCost,
@@ -28,7 +33,7 @@ import {
   getGovernorGearTierInfo,
   getHeroStats,
 } from '../data/gameData';
-import type { BuildingId, ChatChannel, EventCenterId, GameState, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
+import type { BuildingId, ChatChannel, EventCenterId, GameState, GarrisonFormation, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
 import type { GachaPullResult } from '../types';
 import { sound } from './sound';
 
@@ -128,7 +133,37 @@ function loadSavedState(): GameState {
         growthMissionsClaimed: Array.isArray(parsed.events?.growthMissionsClaimed)
           ? parsed.events.growthMissionsClaimed
           : initial.events.growthMissionsClaimed || [],
+        bearDamageChestsClaimed: Array.isArray(parsed.events?.bearDamageChestsClaimed)
+          ? parsed.events.bearDamageChestsClaimed
+          : [],
+        bearRallyHeroes: Array.isArray(parsed.events?.bearRallyHeroes) && parsed.events.bearRallyHeroes.length === 3
+          ? parsed.events.bearRallyHeroes
+          : ['yang_gyu', 'gang_gamchan', 'cheok_jungyeong'],
+        hallOfGovernors: parsed.events?.hallOfGovernors
+          ? {
+              activeStage: parsed.events.hallOfGovernors.activeStage || 1,
+              stagePoints:
+                Array.isArray(parsed.events.hallOfGovernors.stagePoints) &&
+                parsed.events.hallOfGovernors.stagePoints.length === 5
+                  ? parsed.events.hallOfGovernors.stagePoints
+                  : createInitialHallOfGovernors().stagePoints,
+              claimedChests: {
+                ...createInitialHallOfGovernors().claimedChests,
+                ...(parsed.events.hallOfGovernors.claimedChests || {}),
+              },
+            }
+          : createInitialHallOfGovernors(),
       },
+      wallGarrison: parsed.wallGarrison
+        ? {
+            ...createInitialWallGarrison(),
+            ...parsed.wallGarrison,
+            heroes:
+              Array.isArray(parsed.wallGarrison.heroes) && parsed.wallGarrison.heroes.length > 0
+                ? parsed.wallGarrison.heroes.slice(0, 3)
+                : createInitialWallGarrison().heroes,
+          }
+        : createInitialWallGarrison(),
       mails: Array.isArray(parsed.mails) && parsed.mails.length > 0 ? parsed.mails : initial.mails,
       chatMessages: Array.isArray(parsed.chatMessages) && parsed.chatMessages.length > 0 ? parsed.chatMessages : initial.chatMessages,
       chatUnread: typeof parsed.chatUnread === 'number' ? parsed.chatUnread : initial.chatUnread ?? 2,
@@ -146,6 +181,26 @@ function loadSavedState(): GameState {
   } catch {
     return createInitialGameState();
   }
+}
+
+function withHogPoints(prev: GameState, dayIndex: 0 | 1 | 2 | 3, pts: number): GameState['events'] {
+  const hog = prev.events.hallOfGovernors || createInitialHallOfGovernors();
+  const nextPts: [number, number, number, number, number] = [...hog.stagePoints] as [
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  nextPts[dayIndex] += pts;
+  nextPts[4] += Math.round(pts * 0.65);
+  return {
+    ...prev.events,
+    hallOfGovernors: {
+      ...hog,
+      stagePoints: nextPts,
+    },
+  };
 }
 
 export function useGameState() {
@@ -519,6 +574,7 @@ export function useGameState() {
               upgradeTotalSec: 0,
             },
           },
+          events: withHogPoints(prev, 0, 140),
           stats: { ...prev.stats, upgradesDone: prev.stats.upgradesDone + 1 },
         };
       }
@@ -596,6 +652,7 @@ export function useGameState() {
           ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }),
           train: (prev.dailyProgress?.train || 0) + 1,
         },
+        events: withHogPoints(prev, 2, 130),
         troops: {
           ...prev.troops,
           [type]: {
@@ -1048,6 +1105,7 @@ export function useGameState() {
         heroes: nextHeroes,
         tavern: nextTavern,
         dailyProgress: { ...(curr.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }), recruit: (curr.dailyProgress?.recruit || 0) + times },
+        events: withHogPoints(curr, 1, 120 * times),
           stats: { ...curr.stats, recruitsDone: curr.stats.recruitsDone + times },
       }));
 
@@ -1353,6 +1411,7 @@ export function useGameState() {
           },
           ...(prev.mails || []),
         ].slice(0, 30),
+        events: withHogPoints(prev, 3, 160),
         stats: {
           ...prev.stats,
           enemiesDefeated: prev.stats.enemiesDefeated + kills,
@@ -2929,6 +2988,7 @@ export function useGameState() {
             stamina: curStam - target.staminaCost,
             staminaUpdatedAt: Date.now(),
             dailyProgress: { ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }), intel: (prev.dailyProgress?.intel || 0) + 1 },
+            events: withHogPoints(prev, 3, 160),
           intelMissions: missions.map((m) => (m.id === missionId ? { ...m, status: 'completed' as const } : m)),
           };
         }
@@ -3198,6 +3258,233 @@ export function useGameState() {
     });
   }, [showToast]);
 
+  // ============================================================
+  // v18 ACTIONS: BEAR HUNT RALLY, HALL OF GOVERNORS & WALL GARRISON
+  // ============================================================
+
+  const launchBearHuntRally = useCallback(
+    (heroIds: string[]): { damage: number; crit: boolean; archerBonusPct: number } | null => {
+      let result: { damage: number; crit: boolean; archerBonusPct: number } | null = null;
+      setState((prev) => {
+        if (prev.events.tigerAttemptsLeft < 1) {
+          showToast('오늘의 무료 대호 집결 횟수(5/5)를 모두 사용했습니다.');
+          return prev;
+        }
+        const validHeroes = heroIds.filter((id) => prev.heroes[id]?.unlocked).slice(0, 3);
+        const usedHeroes = validHeroes.length > 0 ? validHeroes : ['yang_gyu', 'gang_gamchan', 'cheok_jungyeong'];
+        const heroPowerSum = usedHeroes.reduce((sum, id) => sum + getHeroStats(id, prev).power, 0);
+        const archerHeroCount = usedHeroes.filter((id) => HEROES[id]?.troopClass === 'archer').length;
+        const archerCount = prev.troops.archer?.count || 0;
+        const totalTroops = Object.values(prev.troops).reduce((sum, t) => sum + t.count, 0);
+        const archerBonusPct = 28 + archerHeroCount * 14 + Math.min(24, Math.floor(archerCount / 10));
+        const crit = Math.random() < 0.35 || archerHeroCount >= 1;
+        const rawDmg = (34000 + heroPowerSum * 3.8 + archerCount * 420 + totalTroops * 95) * (1 + archerBonusPct / 100);
+        const damage = Math.round(rawDmg * (crit ? 1.22 : 1.0) * (0.94 + Math.random() * 0.14));
+        result = { damage, crit, archerBonusPct };
+        sound.cannon();
+        showToast('산군 대호 집결 명중! 피해 ' + damage.toLocaleString() + ' · 은병 +90');
+        const nextEvents = withHogPoints(prev, 3, 180);
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            rice: prev.resources.rice + 900,
+            eunbyeong: prev.resources.eunbyeong + 90,
+          },
+          events: {
+            ...nextEvents,
+            tigerBossDamage: prev.events.tigerBossDamage + damage,
+            tigerAttemptsLeft: prev.events.tigerAttemptsLeft - 1,
+            bearRallyHeroes: usedHeroes,
+            eventScores: {
+              tiger: (prev.events.eventScores?.tiger ?? 340) + 220,
+              waegu: prev.events.eventScores?.waegu ?? 220,
+              growth: (prev.events.eventScores?.growth ?? 380) + 80,
+            },
+          },
+          mails: [
+            {
+              id: 'mail_bear_' + Date.now(),
+              category: 'battle' as const,
+              title: '산군 대호 협동 집결 피해 보고',
+              sender: '사냥대장 양규',
+              body: '궁병 80% 집중 진형으로 산군 대호에게 ' + damage.toLocaleString() + '의 무손실 피해를 가했습니다!',
+              createdAt: Date.now(),
+              read: false,
+              claimed: true,
+              rewards: { rice: 900, eunbyeong: 90 },
+              battle: {
+                result: 'victory' as const,
+                location: '송악산 산군 대호 서식지',
+                enemiesKilled: 1,
+                heroes: usedHeroes,
+                waveOrStage: '대호 집결 · 무손실',
+                allyTroops: Math.max(80, totalTroops),
+                enemyTroops: 1,
+                allyLightWounded: 0,
+                allyHeavyWounded: 0,
+              },
+            },
+            ...(prev.mails || []),
+          ].slice(0, 30),
+        };
+      });
+      return result;
+    },
+    [showToast]
+  );
+
+  const claimBearDamageChest = useCallback(
+    (threshold: number) => {
+      setState((prev) => {
+        const chest = BEAR_DAMAGE_CHESTS.find((c) => c.threshold === threshold);
+        if (!chest) return prev;
+        const claimed = prev.events.bearDamageChestsClaimed || [];
+        if (claimed.includes(threshold)) return prev;
+        if (prev.events.tigerBossDamage < threshold) {
+          showToast('누적 피해량 ' + chest.label + ' 달성 후 수령할 수 있습니다.');
+          return prev;
+        }
+        sound.victory();
+        showToast('대호 ' + chest.label + ' 피해 상자 수령! 단조 망치 +' + chest.hammers + ' · 황금 모집령 +' + chest.recruitTokens + ' · 은병 +' + chest.eunbyeong);
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + chest.eunbyeong,
+          },
+          bag: {
+            ...prev.bag,
+            forgehammer: (prev.bag.forgehammer || 0) + chest.hammers,
+            recruit_token: (prev.bag.recruit_token || 0) + chest.recruitTokens,
+          },
+          events: {
+            ...prev.events,
+            bearDamageChestsClaimed: [...claimed, threshold],
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const setHallOfGovernorsStage = useCallback((stage: number) => {
+    setState((prev) => {
+      const hog = prev.events.hallOfGovernors || createInitialHallOfGovernors();
+      return {
+        ...prev,
+        events: {
+          ...prev.events,
+          hallOfGovernors: { ...hog, activeStage: Math.max(1, Math.min(5, stage)) },
+        },
+      };
+    });
+  }, []);
+
+  const claimHogChest = useCallback(
+    (stage: number, threshold: number) => {
+      setState((prev) => {
+        const stageDef = HOG_STAGES.find((s) => s.stage === stage);
+        const chest = stageDef?.chests.find((c) => c.threshold === threshold);
+        if (!stageDef || !chest) return prev;
+        const hog = prev.events.hallOfGovernors || createInitialHallOfGovernors();
+        const pts = hog.stagePoints[stage - 1] || 0;
+        const claimedForStage = hog.claimedChests[stage] || [];
+        if (claimedForStage.includes(threshold)) return prev;
+        if (pts < threshold) {
+          showToast(stageDef.dayLabel + ' 점수 ' + chest.label + '점 달성 후 수령 가능합니다.');
+          return prev;
+        }
+        sound.victory();
+        showToast('최강 성주 ' + stageDef.dayLabel + ' 상자 수령! 명장 조각 +' + chest.shards + ' · 가속령 +' + chest.speedups5m + ' · 비단 +' + chest.silk);
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + chest.eunbyeong,
+          },
+          bag: {
+            ...prev.bag,
+            universal_shard: (prev.bag.universal_shard || 0) + chest.shards,
+            speedup_5m: (prev.bag.speedup_5m || 0) + chest.speedups5m,
+            silk: (prev.bag.silk || 0) + chest.silk,
+          },
+          events: {
+            ...prev.events,
+            hallOfGovernors: {
+              ...hog,
+              claimedChests: {
+                ...hog.claimedChests,
+                [stage]: [...claimedForStage, threshold],
+              },
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const repairWall = useCallback(() => {
+    setState((prev) => {
+      const wallLv = prev.buildings.wall?.level || 0;
+      const maxDur = 1200 + wallLv * 250;
+      const wg = prev.wallGarrison || createInitialWallGarrison();
+      if (wg.durability >= maxDur) {
+        showToast('성벽 내구도가 이미 100% 완충 상태입니다.');
+        return prev;
+      }
+      const stoneCost = 80;
+      if (prev.resources.stone < stoneCost) {
+        showToast('성벽 보수에 석재 80이 필요합니다.');
+        return prev;
+      }
+      sound.upgrade();
+      showToast('계곡 방벽 긴급 수리 완료! 내구도 100% (' + maxDur.toLocaleString() + ')');
+      return {
+        ...prev,
+        resources: { ...prev.resources, stone: prev.resources.stone - stoneCost },
+        wallGarrison: {
+          ...wg,
+          durability: maxDur,
+          maxDurability: maxDur,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const setWallGarrisonHeroes = useCallback(
+    (heroIds: string[]) => {
+      setState((prev) => {
+        const valid = heroIds.filter((id) => prev.heroes[id]?.unlocked).slice(0, 3);
+        if (valid.length === 0) return prev;
+        const wg = prev.wallGarrison || createInitialWallGarrison();
+        sound.tap();
+        showToast('방벽 수성 영웅 편성이 저장되었습니다.');
+        return {
+          ...prev,
+          wallGarrison: { ...wg, heroes: valid },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const setWallGarrisonFormation = useCallback(
+    (formation: GarrisonFormation) => {
+      setState((prev) => {
+        const wg = prev.wallGarrison || createInitialWallGarrison();
+        sound.tap();
+        showToast('수성 진형 변경: ' + GARRISON_FORMATIONS[formation].name);
+        return {
+          ...prev,
+          wallGarrison: { ...wg, formation },
+        };
+      });
+    },
+    [showToast]
+  );
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -3279,6 +3566,13 @@ export function useGameState() {
     setMealTier,
     autoAssignWorkers,
     treatSickVillagers,
+    launchBearHuntRally,
+    claimBearDamageChest,
+    setHallOfGovernorsStage,
+    claimHogChest,
+    repairWall,
+    setWallGarrisonHeroes,
+    setWallGarrisonFormation,
     toggleSound,
     resetGame,
   };

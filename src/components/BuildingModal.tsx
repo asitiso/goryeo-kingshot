@@ -45,6 +45,7 @@ interface BuildingModalProps {
   onOpenAcademy: () => void;
   onOpenTavern: () => void;
   onOpenHospital: () => void;
+  onOpenGarrison?: () => void;
 }
 
 export const BuildingModal: React.FC<BuildingModalProps> = ({
@@ -66,6 +67,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
   onOpenAcademy,
   onOpenTavern,
   onOpenHospital,
+  onOpenGarrison,
 }) => {
   const def = BUILDINGS[buildingId];
   const bs = state.buildings[buildingId];
@@ -481,6 +483,30 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* WALL / WATCHTOWER: Wall Garrison 3-Hero Setup */}
+          {(buildingId === 'wall' || buildingId === 'watchtower') && onOpenGarrison && (
+            <div className="rounded-xl bg-[#f3e4c2] border-2 border-[#c69c58] p-3 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-black text-[#5c3615]">
+                <Shield className="w-4 h-4 text-[#b56a0e]" />
+                <span>계곡 방벽 수성 영웅 주둔</span>
+              </div>
+              <p className="text-[11px] font-bold text-[#6e4c2a]">
+                성벽 내구도 보수, 수성 영웅 3인 편성 및 철벽 방어·화력 요격 진형을 지휘합니다.
+              </p>
+              <button
+                data-testid="building-open-garrison"
+                onClick={() => {
+                  sound.tap();
+                  onOpenGarrison();
+                }}
+                className="w-full py-2.5 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Shield className="w-4 h-4" />
+                <span>방벽 주둔 편성 열기</span>
+              </button>
             </div>
           )}
 

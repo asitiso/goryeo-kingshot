@@ -376,6 +376,34 @@ export interface CastleBattleState {
 
 export type EventCenterId = 'tiger' | 'waegu' | 'growth';
 
+export type GarrisonFormation = 'iron_wall' | 'firepower';
+
+export interface WallGarrisonState {
+  durability: number;
+  maxDurability: number;
+  heroes: string[]; // up to 3 owned hero IDs
+  formation: GarrisonFormation;
+}
+
+export interface HallOfGovernorsState {
+  activeStage: number; // 1..5
+  stagePoints: [number, number, number, number, number];
+  claimedChests: Record<number, number[]>;
+}
+
+export type RankingTabId = 'power' | 'alliance' | 'conquest' | 'arena';
+
+export interface RankingEntry {
+  rank: number;
+  name: string;
+  title: string;
+  allianceTag: string;
+  avatarKey: string;
+  score: number;
+  scoreLabel: string;
+  isSelf?: boolean;
+}
+
 export type MailCategory = 'system' | 'battle' | 'alliance';
 
 export interface MailReward {
@@ -500,7 +528,11 @@ export interface GameState {
     eventScores?: Record<EventCenterId, number>;
     claimedMilestones?: Record<EventCenterId, number[]>;
     growthMissionsClaimed?: string[];
+    bearDamageChestsClaimed?: number[];
+    bearRallyHeroes?: string[];
+    hallOfGovernors?: HallOfGovernorsState;
   };
+  wallGarrison?: WallGarrisonState;
   tavern?: TavernState;
   hospitalHelpUsedAt?: number;
   mails?: MailEntry[];

@@ -25,6 +25,8 @@ interface TownViewProps {
   onOpenAcademy: () => void;
   onOpenTavern: () => void;
   onOpenHospital: () => void;
+  onOpenFacilities: () => void;
+  onOpenGarrison: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
@@ -174,7 +176,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenQuests, onOpenEvents, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenQuests, onOpenEvents, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -2137,10 +2139,10 @@ export const TownView: React.FC<TownViewProps> = ({
               }
               if (ringBuildingId === 'wall') {
                 return {
-                  label: '방어',
+                  label: '주둔',
                   icon: <Shield className="w-6 h-6 text-[#ffe8a3]" />,
                   btnClass: 'ks-radial-btn text-[#fff5dc]',
-                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('wall'); },
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onOpenGarrison(); },
                 };
               }
               return {
@@ -2422,14 +2424,17 @@ export const TownView: React.FC<TownViewProps> = ({
               <div
                 role="button"
                 tabIndex={0}
+                data-drawer-facilities="true"
                 onClick={() => {
-                  handleBuilderMedallionTap();
+                  sound.tap();
                   setLeftDrawerOpen(false);
+                  onOpenFacilities();
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
-                    handleBuilderMedallionTap();
+                    sound.tap();
                     setLeftDrawerOpen(false);
+                    onOpenFacilities();
                   }
                 }}
                 className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
@@ -2445,7 +2450,7 @@ export const TownView: React.FC<TownViewProps> = ({
                   <div className="text-[8.5px] font-bold text-[#ffd95e] truncate">
                     {activeUpgrades.length > 0
                       ? activeUpgrades[0].name + ' · ' + formatSec(Math.max(0, Math.ceil(((state.buildings[activeUpgrades[0].id].upgradeEndAt ?? now) - now) / 1000)))
-                      : '대기 중 · 추천 부지 이동'}
+                      : '대기 중 · 시설 일람 열기'}
                   </div>
                 </div>
                 {activeUpgrades.length > 0 && (
@@ -2817,6 +2822,15 @@ export const TownView: React.FC<TownViewProps> = ({
               </button>
             );
           })()}
+          <button
+            onClick={() => { sound.tap(); onOpenGarrison(); }}
+            data-testid="town-garrison-btn"
+            className="ks-medallion-sm cursor-pointer active:scale-95"
+            title="방벽 주둔"
+          >
+            <Shield className="w-5 h-5 text-[#ffd95e] drop-shadow" />
+            <span className="ks-medallion-sm-label">주둔</span>
+          </button>
           <button
             onClick={() => { sound.tap(); onOpenEdicts(); }}
             data-testid="town-edict-btn"

@@ -1,5 +1,10 @@
 import type {
   ArenaOpponent,
+  GarrisonFormation,
+  HallOfGovernorsState,
+  RankingEntry,
+  RankingTabId,
+  WallGarrisonState,
   HeroGearSlot,
   HeroGearSlotState,
   IntelMission,
@@ -1922,8 +1927,8 @@ export function createInitialGameState(): GameState {
       claimedRewards: [],
     },
     events: {
-      tigerBossDamage: 3400,
-      tigerAttemptsLeft: 3,
+      tigerBossDamage: 24500,
+      tigerAttemptsLeft: 5,
       waeguWaveCleared: 2,
       loginDayClaimed: 1,
       dailyQuestsClaimed: [],
@@ -1938,7 +1943,11 @@ export function createInitialGameState(): GameState {
         growth: [],
       },
       growthMissionsClaimed: [],
+      bearDamageChestsClaimed: [],
+      bearRallyHeroes: ['yang_gyu', 'gang_gamchan', 'cheok_jungyeong'],
+      hallOfGovernors: createInitialHallOfGovernors(),
     },
+    wallGarrison: createInitialWallGarrison(),
     tavern: {
       normalFreeUsed: false,
       advancedFreeAt: 0,
@@ -2627,3 +2636,294 @@ export const MEAL_TIERS: Record<
     icon: '🍲',
   },
 };
+
+// ============================================================
+// v18 KINGSHOT DATA: BEAR HUNT, HALL OF GOVERNORS, WALL GARRISON & 4-TAB RANKINGS
+// ============================================================
+
+export interface BearDamageChestDef {
+  threshold: number;
+  label: string;
+  hammers: number;
+  recruitTokens: number;
+  eunbyeong: number;
+}
+
+export const BEAR_DAMAGE_CHESTS: BearDamageChestDef[] = [
+  { threshold: 50000, label: '5만', hammers: 6, recruitTokens: 1, eunbyeong: 100 },
+  { threshold: 150000, label: '15만', hammers: 10, recruitTokens: 1, eunbyeong: 160 },
+  { threshold: 350000, label: '35만', hammers: 14, recruitTokens: 2, eunbyeong: 240 },
+  { threshold: 700000, label: '70만', hammers: 20, recruitTokens: 3, eunbyeong: 350 },
+  { threshold: 1200000, label: '120만', hammers: 30, recruitTokens: 5, eunbyeong: 500 },
+];
+
+export interface HogChestDef {
+  threshold: number;
+  label: string;
+  shards: number;
+  speedups5m: number;
+  silk: number;
+  eunbyeong: number;
+}
+
+export interface HogStageDef {
+  stage: number;
+  dayLabel: string;
+  shortLabel: string;
+  title: string;
+  desc: string;
+  howToEarn: string;
+  maxPoints: number;
+  chests: HogChestDef[];
+}
+
+export const HOG_STAGES: HogStageDef[] = [
+  {
+    stage: 1,
+    dayLabel: '1일차',
+    shortLabel: '건설',
+    title: '영지 건설 단계',
+    desc: '개경 영지 시설 신축 및 증축으로 성주 점수를 획득합니다.',
+    howToEarn: '시설 신축·증축 시 +140점 · 가속 사용 시 추가 점수',
+    maxPoints: 1000,
+    chests: [
+      { threshold: 250, label: '250', shards: 2, speedups5m: 2, silk: 8, eunbyeong: 120 },
+      { threshold: 600, label: '600', shards: 4, speedups5m: 4, silk: 14, eunbyeong: 200 },
+      { threshold: 1000, label: '1,000', shards: 8, speedups5m: 6, silk: 24, eunbyeong: 350 },
+    ],
+  },
+  {
+    stage: 2,
+    dayLabel: '2일차',
+    shortLabel: '영웅',
+    title: '명장 육성 단계',
+    desc: '고려 영웅 레벨업, 성급 승급, 객관 등용으로 점수를 올립니다.',
+    howToEarn: '영웅 강화·승급 시 +120점 · 객관 모집 시 추가 점수',
+    maxPoints: 1000,
+    chests: [
+      { threshold: 250, label: '250', shards: 3, speedups5m: 2, silk: 8, eunbyeong: 120 },
+      { threshold: 600, label: '600', shards: 5, speedups5m: 3, silk: 16, eunbyeong: 220 },
+      { threshold: 1000, label: '1,000', shards: 10, speedups5m: 5, silk: 26, eunbyeong: 380 },
+    ],
+  },
+  {
+    stage: 3,
+    dayLabel: '3일차',
+    shortLabel: '훈련',
+    title: '정예 훈련 단계',
+    desc: '신보군·궁병대·신기군 병력을 훈련하여 전투력을 증강합니다.',
+    howToEarn: '병사 훈련 착수 시 +130점 · 상위 티어 훈련 시 보너스',
+    maxPoints: 1000,
+    chests: [
+      { threshold: 250, label: '250', shards: 2, speedups5m: 3, silk: 10, eunbyeong: 130 },
+      { threshold: 600, label: '600', shards: 4, speedups5m: 5, silk: 18, eunbyeong: 240 },
+      { threshold: 1000, label: '1,000', shards: 8, speedups5m: 8, silk: 28, eunbyeong: 400 },
+    ],
+  },
+  {
+    stage: 4,
+    dayLabel: '4일차',
+    shortLabel: '토벌',
+    title: '야수·외적 토벌 단계',
+    desc: '계곡 방어 웨이브, 정찰탑 첩보, 산군 대호 집결로 점수를 쌓습니다.',
+    howToEarn: '대호 집결·웨이브 격퇴·첩보 완료 시 +160점',
+    maxPoints: 1000,
+    chests: [
+      { threshold: 250, label: '250', shards: 3, speedups5m: 2, silk: 10, eunbyeong: 150 },
+      { threshold: 600, label: '600', shards: 6, speedups5m: 4, silk: 18, eunbyeong: 260 },
+      { threshold: 1000, label: '1,000', shards: 10, speedups5m: 6, silk: 30, eunbyeong: 420 },
+    ],
+  },
+  {
+    stage: 5,
+    dayLabel: '5일차',
+    shortLabel: '총력전',
+    title: '최강 성주 총력전',
+    desc: '건설·영웅·훈련·토벌 모든 성장 활동이 종합 점수로 집계됩니다.',
+    howToEarn: '모든 영지 성장·전투 활동 시 +90~220점 통합 적립',
+    maxPoints: 1200,
+    chests: [
+      { threshold: 300, label: '300', shards: 4, speedups5m: 3, silk: 14, eunbyeong: 200 },
+      { threshold: 700, label: '700', shards: 8, speedups5m: 6, silk: 24, eunbyeong: 350 },
+      { threshold: 1200, label: '1,200', shards: 15, speedups5m: 10, silk: 40, eunbyeong: 600 },
+    ],
+  },
+];
+
+export const HOG_RANK_REWARDS = [
+  { rankLabel: '1위', title: '고려 최강 성주', reward: 'SSR 명장 조각 30 · 비단 80 · 은병 1,500' },
+  { rankLabel: '2~3위', title: '개경 도원수', reward: 'SSR 명장 조각 20 · 비단 50 · 은병 900' },
+  { rankLabel: '4~10위', title: '진국 대장군', reward: 'SSR 명장 조각 10 · 비단 30 · 은병 500' },
+];
+
+export function createInitialHallOfGovernors(): HallOfGovernorsState {
+  return {
+    activeStage: 1,
+    stagePoints: [310, 260, 220, 190, 380],
+    claimedChests: { 1: [], 2: [], 3: [], 4: [], 5: [] },
+  };
+}
+
+export function createInitialWallGarrison(): WallGarrisonState {
+  return {
+    durability: 1080,
+    maxDurability: 1200,
+    heroes: ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu'],
+    formation: 'iron_wall',
+  };
+}
+
+export const GARRISON_FORMATIONS: Record<
+  GarrisonFormation,
+  { name: string; ratioLabel: string; bonusLabel: string; defMultiplier: number; desc: string }
+> = {
+  iron_wall: {
+    name: '철벽 방어',
+    ratioLabel: '보 60% · 기 20% · 궁 20%',
+    bonusLabel: '성벽 수성 방어력 +18%',
+    defMultiplier: 1.18,
+    desc: '두터운 신보군 방패 진열로 공성 피해를 최소화하는 정통 수성 진형입니다.',
+  },
+  firepower: {
+    name: '화력 요격',
+    ratioLabel: '보 40% · 기 20% · 궁 40%',
+    bonusLabel: '성루 원거리 요격 +22%',
+    defMultiplier: 1.14,
+    desc: '성벽 위 궁병대 화력을 집중해 접근하는 적 선봉을 선제 섬멸합니다.',
+  },
+};
+
+export function computeWallGarrisonPower(state: GameState): {
+  heroPower: number;
+  troopPower: number;
+  wallBonus: number;
+  total: number;
+} {
+  const wg = state.wallGarrison || createInitialWallGarrison();
+  const form = GARRISON_FORMATIONS[wg.formation] || GARRISON_FORMATIONS.iron_wall;
+  const heroPower = wg.heroes.reduce((sum, hid) => {
+    if (!state.heroes[hid]?.unlocked) return sum;
+    return sum + getHeroStats(hid, state).power;
+  }, 0);
+  const troopBase =
+    (state.troops.infantry?.count || 0) * 18 +
+    (state.troops.cavalry?.count || 0) * 20 +
+    (state.troops.archer?.count || 0) * 19;
+  const wallLv = state.buildings.wall?.level || 0;
+  const wallBonus = 600 + wallLv * 480;
+  const total = Math.round((heroPower + troopBase + wallBonus) * form.defMultiplier);
+  return { heroPower, troopPower: troopBase, wallBonus, total };
+}
+
+export function buildRankingsData(
+  state: GameState,
+  tab: RankingTabId
+): { top15: RankingEntry[]; selfEntry: RankingEntry } {
+  const myPower = computeTotalPower(state);
+  const myAlliancePower = (state.alliance.power || 1284500) + Math.round(myPower * 0.4);
+  const myConquest = Math.max(1, state.conquestStage || 1);
+  const myArenaPoints = state.arenaPoints || 1050;
+
+  const powerSeeds: Omit<RankingEntry, 'rank'>[] = [
+    { name: '서경 대도독', title: '천리장성 도감', allianceTag: '고려', avatarKey: 'hero_gang_gamchan', score: 248500, scoreLabel: '24.8만' },
+    { name: '개경 태수', title: '만월대 수호자', allianceTag: '호국', avatarKey: 'hero_wang_geon', score: 214200, scoreLabel: '21.4만' },
+    { name: '벽란 도총관', title: '해상 무역 패왕', allianceTag: '벽란', avatarKey: 'hero_seo_hee', score: 189400, scoreLabel: '18.9만' },
+    { name: '강화 절도사', title: '삼별초 선봉장', allianceTag: '삼별', avatarKey: 'hero_cheok_jungyeong', score: 162800, scoreLabel: '16.2만' },
+    { name: '동북면 원수', title: '별무반 총사령', allianceTag: '별무', avatarKey: 'hero_yun_gwan', score: 141500, scoreLabel: '14.1만' },
+    { name: '흥화진 진장', title: '철벽의 명궁', allianceTag: '고려', avatarKey: 'hero_yang_gyu', score: 118900, scoreLabel: '11.8만' },
+    { name: '충주 방호사', title: '승병 대도사', allianceTag: '호국', avatarKey: 'hero_kim_yunhu', score: 96400, scoreLabel: '9.6만' },
+    { name: '평양 부윤', title: '서북 진무사', allianceTag: '서경', avatarKey: 'hero_choe_yeong', score: 78200, scoreLabel: '7.8만' },
+    { name: '남경 유수', title: '한강 수비대장', allianceTag: '벽란', avatarKey: 'hero_ji_chaemun', score: 63500, scoreLabel: '6.3만' },
+    { name: '동경 총관', title: '신라 옛터 수호', allianceTag: '화랑', avatarKey: 'hero_jeong_mongju', score: 51200, scoreLabel: '5.1만' },
+    { name: '안북 도호부사', title: '청천강 방위장', allianceTag: '별무', avatarKey: 'hero_yun_gwan', score: 42800, scoreLabel: '4.2만' },
+    { name: '송악 도령', title: '개경 성문장', allianceTag: '고려', avatarKey: 'hero_yang_gyu', score: 31500, scoreLabel: '3.1만' },
+    { name: '예성강 수군장', title: '조운선 호위대', allianceTag: '벽란', avatarKey: 'hero_seo_hee', score: 22400, scoreLabel: '2.2만' },
+    { name: '철령 수비장', title: '관문 파수꾼', allianceTag: '호국', avatarKey: 'hero_ji_chaemun', score: 15800, scoreLabel: '1.5만' },
+    { name: '황주 현령', title: '서해 개척단장', allianceTag: '서경', avatarKey: 'hero_jeong_mongju', score: 10200, scoreLabel: '1.0만' },
+  ];
+
+  const allianceSeeds: Omit<RankingEntry, 'rank'>[] = [
+    { name: '만월대 호국연맹', title: '맹주: 개경 태수 · 50/50', allianceTag: '호국', avatarKey: 'hero_wang_geon', score: 2840000, scoreLabel: '284만' },
+    { name: '천리장성 별무반', title: '맹주: 동북면 원수 · 48/50', allianceTag: '별무', avatarKey: 'hero_yun_gwan', score: 2310000, scoreLabel: '231만' },
+    { name: '벽란도 해상상단', title: '맹주: 벽란 도총관 · 46/50', allianceTag: '벽란', avatarKey: 'hero_seo_hee', score: 1760000, scoreLabel: '176만' },
+    { name: '강화 삼별초 군단', title: '맹주: 강화 절도사 · 44/50', allianceTag: '삼별', avatarKey: 'hero_cheok_jungyeong', score: 1120000, scoreLabel: '112만' },
+    { name: '서경 진무 의병대', title: '맹주: 평양 부윤 · 41/50', allianceTag: '서경', avatarKey: 'hero_gang_gamchan', score: 940000, scoreLabel: '94만' },
+    { name: '충주 승병 수호단', title: '맹주: 충주 방호사 · 39/50', allianceTag: '승병', avatarKey: 'hero_kim_yunhu', score: 820000, scoreLabel: '82만' },
+    { name: '남경 한강 수비대', title: '맹주: 남경 유수 · 37/50', allianceTag: '남경', avatarKey: 'hero_ji_chaemun', score: 710000, scoreLabel: '71만' },
+    { name: '동경 화랑 결사대', title: '맹주: 동경 총관 · 35/50', allianceTag: '화랑', avatarKey: 'hero_choe_yeong', score: 635000, scoreLabel: '63.5만' },
+    { name: '안북 청천강 수비군', title: '맹주: 안북 도호부사 · 33/50', allianceTag: '안북', avatarKey: 'hero_yang_gyu', score: 540000, scoreLabel: '54만' },
+    { name: '예성강 조운 호위단', title: '맹주: 예성강 수군장 · 30/50', allianceTag: '조운', avatarKey: 'hero_jeong_mongju', score: 468000, scoreLabel: '46.8만' },
+    { name: '철령 관문 파수단', title: '맹주: 철령 수비장 · 28/50', allianceTag: '철령', avatarKey: 'hero_ji_chaemun', score: 392000, scoreLabel: '39.2만' },
+    { name: '황주 서해 개척단', title: '맹주: 황주 현령 · 25/50', allianceTag: '황주', avatarKey: 'hero_seo_hee', score: 315000, scoreLabel: '31.5만' },
+    { name: '청주 철기 공방단', title: '맹주: 청주 목사 · 22/50', allianceTag: '청주', avatarKey: 'hero_cheok_jungyeong', score: 264000, scoreLabel: '26.4만' },
+    { name: '전주 완산 의용군', title: '맹주: 전주 안찰사 · 19/50', allianceTag: '완산', avatarKey: 'hero_kim_yunhu', score: 210000, scoreLabel: '21만' },
+    { name: '탐라 해풍 수군단', title: '맹주: 탐라 성주 · 17/50', allianceTag: '탐라', avatarKey: 'hero_yang_gyu', score: 175000, scoreLabel: '17.5만' },
+  ];
+
+  const conquestSeeds: Omit<RankingEntry, 'rank'>[] = powerSeeds.map((p, idx) => {
+    const st = Math.max(1, 15 - idx);
+    return { ...p, score: st, scoreLabel: '제' + st + '관문' };
+  });
+
+  const arenaSeeds: Omit<RankingEntry, 'rank'>[] = powerSeeds.map((p, idx) => {
+    const pts = Math.max(920, 2150 - idx * 82);
+    return { ...p, score: pts, scoreLabel: pts.toLocaleString() + '점' };
+  });
+
+  let rows: Omit<RankingEntry, 'rank'>[];
+  let selfRow: Omit<RankingEntry, 'rank'>;
+
+  if (tab === 'power') {
+    selfRow = {
+      name: state.lordName,
+      title: '관아 Lv.' + state.buildings.gwana.level + ' · 개경 성주',
+      allianceTag: state.alliance.tag,
+      avatarKey: 'hero_gang_gamchan',
+      score: myPower,
+      scoreLabel: formatNum(myPower),
+      isSelf: true,
+    };
+    rows = [...powerSeeds, selfRow];
+  } else if (tab === 'alliance') {
+    selfRow = {
+      name: state.alliance.name.replace(/^\[[^\]]+\]\s*/, ''),
+      title: '내 연맹 · ' + state.alliance.members + '/' + state.alliance.maxMembers + '명',
+      allianceTag: state.alliance.tag,
+      avatarKey: 'hero_gang_gamchan',
+      score: myAlliancePower,
+      scoreLabel: formatNum(myAlliancePower),
+      isSelf: true,
+    };
+    rows = [...allianceSeeds, selfRow];
+  } else if (tab === 'conquest') {
+    selfRow = {
+      name: state.lordName,
+      title: '개경 성주 · 웨이브 ' + state.defenseWave,
+      allianceTag: state.alliance.tag,
+      avatarKey: 'hero_gang_gamchan',
+      score: myConquest,
+      scoreLabel: '제' + myConquest + '관문',
+      isSelf: true,
+    };
+    rows = [...conquestSeeds, selfRow];
+  } else {
+    selfRow = {
+      name: state.lordName,
+      title: '개경 성주 · 경기장 도전',
+      allianceTag: state.alliance.tag,
+      avatarKey: 'hero_gang_gamchan',
+      score: myArenaPoints,
+      scoreLabel: myArenaPoints.toLocaleString() + '점',
+      isSelf: true,
+    };
+    rows = [...arenaSeeds, selfRow];
+  }
+
+  rows.sort((a, b) => b.score - a.score);
+  const ranked: RankingEntry[] = rows.map((r, i) => ({ ...r, rank: i + 1 }));
+  const selfEntry = ranked.find((r) => r.isSelf) || { ...selfRow, rank: ranked.length };
+  return {
+    top15: ranked.slice(0, 15),
+    selfEntry,
+  };
+}
