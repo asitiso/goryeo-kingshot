@@ -10,6 +10,7 @@ export interface Resources {
 
 export type BuildingId =
   | 'gwana'
+  | 'wall'
   | 'watchtower'
   | 'barracks'
   | 'archery'

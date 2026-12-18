@@ -28,18 +28,18 @@ export const TopHud: React.FC<TopHudProps> = ({
 
   return (
     <header
-      className="relative z-30 w-full ks-wood-bar rounded-none border-x-0 border-t-0 px-2 pb-1.5"
-      style={{ paddingTop: 'calc(var(--sat) + 5px)' }}
+      className="relative z-30 w-full ks-wood-bar rounded-none border-x-0 border-t-0 px-1.5 pb-1"
+      style={{ paddingTop: 'calc(var(--sat) + 3px)' }}
     >
       {/* Row 1: Lord Avatar + Combat Power + Morale + Controls */}
-      <div className="flex items-center justify-between gap-1.5 mb-1.5">
+      <div className="flex items-center justify-between gap-1 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             onClick={() => {
               sound.tap();
               onOpenEdicts();
             }}
-            className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-[#ffd95e] shadow-[0_2px_0_#3a1c06] shrink-0 active:scale-95 bg-[#4a2b13] cursor-pointer"
+            className="relative w-9 h-9 rounded-xl overflow-hidden border-2 border-[#ffd95e] shadow-[0_2px_0_#3a1c06] shrink-0 active:scale-95 bg-[#4a2b13] cursor-pointer"
             title="성주 정보 & 조정 교서"
           >
             <AssetImg assetKey="hero_gang_gamchan" alt="성주" className="w-full h-full object-cover" />
@@ -58,7 +58,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md ks-res-pill w-fit">
-              <AssetImg assetKey="icon_power" alt="전투력" className="w-4 h-4 object-contain shrink-0 drop-shadow" />
+              <AssetImg assetKey="icon_power" alt="전투력" className="w-3.5 h-3.5 object-contain shrink-0 drop-shadow" />
               <span className="text-[11px] font-black text-[#ffe68a] game-outline-sm leading-none">
                 {formatNum(computeTotalPower(state))}
               </span>

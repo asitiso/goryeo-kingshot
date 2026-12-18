@@ -120,7 +120,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
         if (ctx) {
           const W = c.width;
           const H = c.height;
-          const bg = getCanvasImage('bg_defense_road');
+          const bg = getCanvasImage('bg_conquest_valley');
           if (bg) ctx.drawImage(bg, 0, 0, W, H);
           else {
             ctx.fillStyle = '#1b1510';

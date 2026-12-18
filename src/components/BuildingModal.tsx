@@ -59,6 +59,10 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
 }) => {
   const def = BUILDINGS[buildingId];
   const bs = state.buildings[buildingId];
+  const displayAssetKey =
+    buildingId === 'wall' && bs.level >= 3
+      ? 'building_wall_fortress'
+      : def.assetKey;
   const now = Date.now();
   const isUpgrading = Boolean(bs.upgradeEndAt && bs.upgradeEndAt > now);
   const remSec = isUpgrading && bs.upgradeEndAt ? Math.ceil((bs.upgradeEndAt - now) / 1000) : 0;
@@ -97,7 +101,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#d6a954]/35 bg-[#ecdbb7]">
           <div className="flex items-center gap-2.5">
             <div className="w-12 h-12 rounded-xl bg-[#271e16] border border-[#e6b85c]/50 p-1 flex items-center justify-center shrink-0">
-              <AssetImg assetKey={def.assetKey} className="w-full h-full object-contain" />
+              <AssetImg assetKey={displayAssetKey} className="w-full h-full object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
@@ -124,6 +128,39 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3.5">
           <p className="text-xs font-medium text-[#4a2e16] leading-relaxed">{def.description}</p>
+
+          {/* Wall Progression Info Card */}
+          {buildingId === 'wall' && (
+            <div className="rounded-xl bg-[#f7ebd1] border-2 border-[#c8a873] p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-[#7d3f04] flex items-center gap-1.5">
+                  <Shield className="w-4 h-4 text-[#944d06]" />
+                  <span>계곡 방어선 단계별 외형 진화</span>
+                </span>
+                <span className="text-[10.5px] font-black text-[#1d5e37]">
+                  {bs.level === 0
+                    ? '무방비 황무지'
+                    : bs.level < 3
+                    ? '목책 방벽 (적 감속)'
+                    : '개경 석축 성벽'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className={`rounded-lg p-1.5 border ${bs.level === 0 ? 'bg-[#ffe9a8] border-[#c48216]' : 'bg-[#ecdbb7] border-[#c8a873]/60 opacity-75'}`}>
+                  <div className="text-[10px] font-black text-[#5c3a21]">Lv.0 개방</div>
+                  <div className="text-[9.5px] font-bold text-[#75502f]">방벽 없음</div>
+                </div>
+                <div className={`rounded-lg p-1.5 border ${bs.level >= 1 && bs.level <= 2 ? 'bg-[#ffe9a8] border-[#c48216]' : 'bg-[#ecdbb7] border-[#c8a873]/60 opacity-85'}`}>
+                  <div className="text-[10px] font-black text-[#5c3a21]">Lv.1~2 목책</div>
+                  <div className="text-[9.5px] font-bold text-[#1d5e37]">내구 +450/Lv</div>
+                </div>
+                <div className={`rounded-lg p-1.5 border ${bs.level >= 3 ? 'bg-[#ffe9a8] border-[#c48216]' : 'bg-[#ecdbb7] border-[#c8a873]/60 opacity-85'}`}>
+                  <div className="text-[10px] font-black text-[#5c3a21]">Lv.3+ 석축</div>
+                  <div className="text-[9.5px] font-bold text-[#8a3c0c]">강화 성벽</div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Watchtower Defense Quick Launch */}
           {buildingId === 'watchtower' && (

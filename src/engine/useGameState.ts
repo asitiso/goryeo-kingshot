@@ -14,7 +14,7 @@ import {
 import type { BuildingId, GameState, MarchReport, Resources, TroopClass, WorldTile } from '../types';
 import { sound } from './sound';
 
-const STORAGE_KEY = 'goryeo_kingshot_save_v6';
+const STORAGE_KEY = 'goryeo_kingshot_save_v7';
 
 function loadSavedState(): GameState {
   try {

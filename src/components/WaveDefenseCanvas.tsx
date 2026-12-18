@@ -753,7 +753,7 @@ export const WaveDefenseCanvas: React.FC<WaveDefenseCanvasProps> = ({
           }
 
           // Background road
-          const bg = getCanvasImage('bg_defense_road');
+          const bg = getCanvasImage('bg_conquest_valley');
           if (bg) {
             ctx.drawImage(bg, 0, 0, 360, 640);
           } else {

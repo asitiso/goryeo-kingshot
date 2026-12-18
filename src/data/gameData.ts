@@ -26,6 +26,23 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     unlockTownLevel: 1,
     maxLevel: 30,
   },
+  wall: {
+    id: 'wall',
+    name: '방벽 · 성벽',
+    hanja: '防壁·城壁',
+    role: '계곡 방어선 · 목책→석축 성벽',
+    description:
+      '황무지 계곡 입구에 세우는 고을 방어선입니다. 처음에는 방벽 없이 열려 있으며, Lv.1~2에는 목책 방벽으로 적을 저지하고 Lv.3부터는 개경 석축 성벽으로 진화합니다.',
+    assetKey: 'building_wall_palisade',
+    mapX: 50,
+    mapY: 92,
+    scale: 1.45,
+    baseCost: { wood: 140, stone: 90, rice: 80 },
+    baseBuildSec: 12,
+    initialBuildSec: 6,
+    unlockTownLevel: 1,
+    maxLevel: 30,
+  },
   watchtower: {
     id: 'watchtower',
     name: '성문 망루',
@@ -1071,7 +1088,7 @@ export const BAG_ITEM_DEFS: Record<
 export function createInitialGameState(): GameState {
   const buildings = {} as GameState['buildings'];
   for (const b of BUILDING_LIST) {
-    const startsBuilt = b.id === 'gwana' || b.id === 'watchtower';
+    const startsBuilt = b.id === 'gwana';
     buildings[b.id] = {
       id: b.id,
       level: startsBuilt ? 1 : 0,

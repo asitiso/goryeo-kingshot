@@ -21,6 +21,16 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/backgrounds/wilderness-town-map.png',
     label: '개경 황무지 개척지',
   },
+  bg_open_wilderness_valley: {
+    webp: '/assets/backgrounds/open-wilderness-valley.webp',
+    png: '/assets/backgrounds/open-wilderness-valley.png',
+    label: '개경 순수 황무지 계곡',
+  },
+  bg_conquest_valley: {
+    webp: '/assets/backgrounds/conquest-valley.webp',
+    png: '/assets/backgrounds/conquest-valley.png',
+    label: '고려 정벌 전장 계곡',
+  },
   bg_defense_road: {
     webp: '/assets/backgrounds/defense-road.webp',
     png: '/assets/backgrounds/defense-road.png',
@@ -47,6 +57,16 @@ export const ASSETS: Record<string, AssetEntry> = {
     webp: '/assets/buildings/watchtower_alpha.webp',
     png: '/assets/buildings/watchtower_alpha.png',
     label: '성문 망루',
+  },
+  building_wall_palisade: {
+    webp: '/assets/buildings/wall-palisade_alpha.webp',
+    png: '/assets/buildings/wall-palisade_alpha.png',
+    label: '목책 방벽',
+  },
+  building_wall_fortress: {
+    webp: '/assets/buildings/wall-fortress_alpha.webp',
+    png: '/assets/buildings/wall-fortress_alpha.png',
+    label: '개경 석축 성벽',
   },
   building_barracks: {
     webp: '/assets/buildings/barracks_alpha.webp',
@@ -232,6 +252,31 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/battle-heroes/hero-kim-yunhu_alpha.png',
     label: '김윤후 전투 스프라이트',
   },
+  battle_hero_bak_seo: {
+    webp: '/assets/battle-heroes/hero-bak-seo_alpha.webp',
+    png: '/assets/battle-heroes/hero-bak-seo_alpha.png',
+    label: '박서 전투 스프라이트',
+  },
+  battle_hero_jeong_mongju: {
+    webp: '/assets/battle-heroes/hero-jeong-mongju_alpha.webp',
+    png: '/assets/battle-heroes/hero-jeong-mongju_alpha.png',
+    label: '정몽주 전투 스프라이트',
+  },
+  battle_hero_ji_chaemun: {
+    webp: '/assets/battle-heroes/hero-ji-chaemun_alpha.webp',
+    png: '/assets/battle-heroes/hero-ji-chaemun_alpha.png',
+    label: '지채문 전투 스프라이트',
+  },
+  battle_hero_jeong_ji: {
+    webp: '/assets/battle-heroes/hero-jeong-ji_alpha.webp',
+    png: '/assets/battle-heroes/hero-jeong-ji_alpha.png',
+    label: '정지 전투 스프라이트',
+  },
+  battle_hero_bak_wi: {
+    webp: '/assets/battle-heroes/hero-bak-wi_alpha.webp',
+    png: '/assets/battle-heroes/hero-bak-wi_alpha.png',
+    label: '박위 전투 스프라이트',
+  },
 
   // Units & Enemies
   unit_infantry: {
@@ -412,11 +457,11 @@ export const HERO_BATTLE_SPRITE_MAP: Record<string, string> = {
   bae_jungson: 'battle_hero_bae_jungson',
   kim_yunhu: 'battle_hero_kim_yunhu',
   // Closest matching full-body Kingdom Rush warrior sprites for the remaining 5 heroes
-  bak_seo: 'battle_hero_bae_jungson',
-  jeong_mongju: 'battle_hero_seo_hui',
-  ji_chaemun: 'battle_hero_yun_gwan',
-  jeong_ji: 'battle_hero_choe_yeong',
-  bak_wi: 'battle_hero_yang_gyu',
+  bak_seo: 'battle_hero_bak_seo',
+  jeong_mongju: 'battle_hero_jeong_mongju',
+  ji_chaemun: 'battle_hero_ji_chaemun',
+  jeong_ji: 'battle_hero_jeong_ji',
+  bak_wi: 'battle_hero_bak_wi',
 };
 
 export function getHeroBattleSpriteKey(heroId: string): string {
@@ -477,6 +522,15 @@ export function preloadBattleAssets() {
     'battle_hero_choe_yeong',
     'battle_hero_bae_jungson',
     'battle_hero_kim_yunhu',
+    'battle_hero_bak_seo',
+    'battle_hero_jeong_mongju',
+    'battle_hero_ji_chaemun',
+    'battle_hero_jeong_ji',
+    'battle_hero_bak_wi',
+    'bg_open_wilderness_valley',
+    'bg_conquest_valley',
+    'building_wall_palisade',
+    'building_wall_fortress',
     'unit_villager',
     'icon_rice',
     'icon_eunbyeong',

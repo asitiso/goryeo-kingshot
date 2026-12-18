@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2, Gift, Hammer, Landmark, Minus, Plus, ScrollText, Shield, Skull, Sparkles, Swords, Zap,
+  CheckCircle2, Hammer, Landmark, Minus, Plus, Shield, Skull, Sparkles, Swords, Zap,
 } from 'lucide-react';
 import { BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -28,46 +28,46 @@ interface TownViewProps {
 
 interface HarvestEffect { id: number; x: number; y: number; amount: number; resource: Exclude<ResourceType, 'eunbyeong'>; }
 
-// Sprawling 4-directional 1080 x 1520 logical world (Upper Town 0..880px + Castle Wall 880..920px + Siege Road 920..1520px)
+// Seamless 4-directional 1080 x 1520 logical world (Upper Wilderness Town 0..900px + Valley Choke 900px + Scenic Battle Valley 900..1520px)
 const WORLD_W = 1080;
-const TOWN_H = 880;
-const WALL_H = 40;
-const BATTLE_H = 600;
-const WORLD_H = TOWN_H + WALL_H + BATTLE_H; // 1520px
+const TOWN_H = 900;
+const BATTLE_H = 620;
+const WORLD_H = TOWN_H + BATTLE_H; // 1520px
+const KILLS_PER_WAVE = 10;
 
-// Spacious district coordinates in px on the 1080 x 880 town grounds
+// Spacious district coordinates in px on the 1080 x 900 upper wilderness clearing
 const TOWN_POSITIONS: Record<BuildingId, { x: number; y: number; scale: number }> = {
-  houses:     { x: 540, y: 175, scale: 1.05 },
+  houses:     { x: 540, y: 175, scale: 1.04 },
   hyeminguk:  { x: 295, y: 215, scale: 1.02 },
-  gaekgwan:   { x: 785, y: 215, scale: 1.06 },
-  gwana:      { x: 540, y: 385, scale: 1.48 },
-  farm:       { x: 185, y: 405, scale: 1.12 },
-  gukjagam:   { x: 875, y: 400, scale: 1.14 },
-  barracks:   { x: 325, y: 565, scale: 1.15 },
-  archery:    { x: 755, y: 565, scale: 1.15 },
-  sawmill:    { x: 145, y: 675, scale: 1.04 },
-  stables:    { x: 385, y: 745, scale: 1.08 },
-  mine:       { x: 695, y: 745, scale: 1.08 },
-  quarry:     { x: 935, y: 675, scale: 1.04 },
-  watchtower: { x: 540, y: 825, scale: 1.32 },
+  gaekgwan:   { x: 785, y: 215, scale: 1.05 },
+  gwana:      { x: 540, y: 385, scale: 1.46 },
+  farm:       { x: 185, y: 405, scale: 1.10 },
+  gukjagam:   { x: 875, y: 400, scale: 1.12 },
+  barracks:   { x: 325, y: 565, scale: 1.14 },
+  archery:    { x: 755, y: 565, scale: 1.14 },
+  sawmill:    { x: 150, y: 675, scale: 1.02 },
+  stables:    { x: 375, y: 745, scale: 1.06 },
+  mine:       { x: 685, y: 745, scale: 1.06 },
+  quarry:     { x: 925, y: 675, scale: 1.02 },
+  watchtower: { x: 815, y: 790, scale: 1.22 },
+  wall:       { x: 540, y: 895, scale: 1.45 },
 };
 
-
 const VILLAGER_QUOTES = [
-  '미곡이 풍년이오!',
-  '관아 증축 중이오!',
-  '성문을 사수하라!',
-  '개경 성채 만세!',
-  '거란군을 물리쳐라!',
+  '황무지를 개척하세!',
+  '목책부터 세워야 하오!',
+  '적군이 몰려오고 있소!',
+  '고려 만세!',
+  '미곡을 거두러 가세!',
   '철광을 나르오!',
 ];
 
 const HERO_QUOTES = [
-  '성문을 사수하라!',
-  '거란군을 물리쳐라!',
+  '계곡을 사수하라!',
+  '적군이 쉼없이 온다!',
   '고려의 기상을 보라!',
   '전군 돌격하라!',
-  '개경은 무너지지 않는다!',
+  '한 놈도 들여보내지 마라!',
 ];
 
 interface VillagerRoute { id: number; robeColor: string; trimColor: string; speed: number; phase: number; points: [number, number][]; }
@@ -76,7 +76,7 @@ const VILLAGER_ROUTES: VillagerRoute[] = [
   { id: 2, robeColor: '#48b8a8', trimColor: '#ffd95e', speed: 0.048, phase: 0.25, points: [[540, 220], [690, 260], [790, 430], [540, 480]] },
   { id: 3, robeColor: '#d9a86c', trimColor: '#5c3a21', speed: 0.052, phase: 0.52, points: [[880, 650], [700, 620], [540, 560], [740, 420]] },
   { id: 4, robeColor: '#f2e0ba', trimColor: '#c93a2e', speed: 0.046, phase: 0.78, points: [[190, 650], [390, 670], [540, 620], [320, 470]] },
-  { id: 5, robeColor: '#e8dfc8', trimColor: '#486b5e', speed: 0.05, phase: 0.14, points: [[540, 760], [450, 680], [540, 510], [630, 680]] },
+  { id: 5, robeColor: '#e8dfc8', trimColor: '#486b5e', speed: 0.05, phase: 0.14, points: [[540, 740], [450, 660], [540, 510], [630, 660]] },
   { id: 6, robeColor: '#c9a36a', trimColor: '#3b2b1d', speed: 0.044, phase: 0.64, points: [[310, 260], [460, 260], [540, 350], [340, 360]] },
 ];
 
@@ -110,7 +110,7 @@ interface LiveEnemy {
 interface LiveProjectile { id: number; x: number; y: number; vx: number; vy: number; dmg: number; color: string; life: number; }
 interface LiveLoot { id: number; x: number; y: number; kind: 'rice' | 'eun'; amount: number; age: number; }
 interface LiveFloatText { id: number; x: number; y: number; text: string; color: string; size: number; age: number; }
-interface LiveVfx { id: number; kind: 'slash' | 'ring' | 'explosion' | 'heal' | 'boss_telegraph'; x: number; y: number; radius: number; color: string; age: number; maxAge: number; dmgApplied?: boolean; dmg?: number; }
+interface LiveVfx { id: number; kind: 'slash' | 'ring' | 'explosion' | 'smoke' | 'heal' | 'boss_telegraph'; x: number; y: number; radius: number; color: string; age: number; maxAge: number; dmgApplied?: boolean; dmg?: number; }
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
@@ -118,20 +118,20 @@ export const TownView: React.FC<TownViewProps> = ({
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  // Camera center in world coordinates + zoom level
-  const [cam, setCam] = useState({ x: WORLD_W * 0.5, y: 920, zoom: 0.72 });
+  // Start camera showing BOTH upper open wilderness town clearing + valley choke + live non-stop battle!
+  const [cam, setCam] = useState({ x: WORLD_W * 0.5, y: 860, zoom: 0.66 });
   const [clock, setClock] = useState(() => performance.now() / 1000);
   const [harvestEffects, setHarvestEffects] = useState<HarvestEffect[]>([]);
   const [buildBursts, setBuildBursts] = useState<{ id: number; x: number; y: number; name: string }[]>([]);
   const prevLevelsRef = useRef<Record<string, number>>(
-    Object.fromEntries(BUILDING_LIST.map((b) => [b.id, state.buildings[b.id].level]))
+    Object.fromEntries(BUILDING_LIST.map((b) => [b.id, state.buildings[b.id]?.level ?? 0]))
   );
 
   useEffect(() => {
     const newlyBuilt: { id: number; x: number; y: number; name: string }[] = [];
     for (const b of BUILDING_LIST) {
       const prevLv = prevLevelsRef.current[b.id] ?? 0;
-      const curLv = state.buildings[b.id].level;
+      const curLv = state.buildings[b.id]?.level ?? 0;
       if (prevLv === 0 && curLv >= 1) {
         const pos = TOWN_POSITIONS[b.id];
         newlyBuilt.push({ id: Date.now() + Math.random(), x: pos.x, y: pos.y, name: b.name });
@@ -146,12 +146,13 @@ export const TownView: React.FC<TownViewProps> = ({
       }, 1100);
     }
   }, [state.buildings]);
+
   const [autoSkill, setAutoSkill] = useState(true);
   const [speed2x, setSpeed2x] = useState(false);
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [joyKnob, setJoyKnob] = useState({ dx: 0, dy: 0, active: false });
   const [hudSnap, setHudSnap] = useState({
-    wave: state.defenseWave, remaining: 8, gateHp: 100, gateMaxHp: 100,
+    wave: state.defenseWave, activeEnemies: 5, waveKills: 0, gateHp: 100, gateMaxHp: 100,
     bossHp: 0, bossMaxHp: 0, bossName: '', kills: 0,
     heroRages: [] as { id: string; name: string; assetKey: string; rarity: string; skillName: string; rage: number }[],
   });
@@ -200,9 +201,9 @@ export const TownView: React.FC<TownViewProps> = ({
 
   const simRef = useRef({
     waveNum: state.defenseWave, mode: combatMode as UnifiedCombatMode,
-    gateHp: 1200, gateMaxHp: 1200, spawnQueue: [] as LiveEnemy['kind'][],
-    spawnTimer: 0.4, waveClearTimer: 0, watchtowerCd: 0.5,
-    kills: 0, tigerDamage: 0, lootRice: 0, lootEun: 0, shake: 0, nextId: 1,
+    gateHp: 1100, gateMaxHp: 1100, specialQueue: [] as LiveEnemy['kind'][],
+    spawnTimer: 0.45, watchtowerCd: 0.5,
+    kills: 0, waveKills: 0, tigerDamage: 0, lootRice: 0, lootEun: 0, shake: 0, nextId: 1,
     heroes: [] as LiveHero[], guards: [] as LiveGuard[], enemies: [] as LiveEnemy[],
     projectiles: [] as LiveProjectile[], loots: [] as LiveLoot[], floats: [] as LiveFloatText[], vfx: [] as LiveVfx[],
   });
@@ -224,6 +225,51 @@ export const TownView: React.FC<TownViewProps> = ({
     });
   }, []);
 
+  const makeEnemy = (kind: LiveEnemy['kind'], waveNum: number, x: number, y: number): LiveEnemy => {
+    const wScale = 1 + (waveNum - 1) * 0.16;
+    const isBoss = kind === 'boss' || kind === 'tiger';
+    const cfg = {
+      raider:  { name: '거란 척후병', assetKey: 'unit_enemy_khitan', hp: 210, atk: 11, spd: 54, rad: 22 },
+      cavalry: { name: '거란 철기병', assetKey: 'unit_enemy_khitan', hp: 280, atk: 15, spd: 64, rad: 24 },
+      mongol:  { name: '몽골 기마병', assetKey: 'unit_enemy_mongol', hp: 310, atk: 17, spd: 68, rad: 24 },
+      waegu:   { name: '왜구 약탈자', assetKey: 'unit_enemy_waegu',  hp: 250, atk: 15, spd: 58, rad: 23 },
+      boss:    { name: '거란 대장군', assetKey: 'unit_enemy_boss',   hp: 880, atk: 32, spd: 38, rad: 33 },
+      tiger:   { name: '백두산 대호', assetKey: 'unit_boss_tiger',   hp: 1220, atk: 36, spd: 44, rad: 35 },
+    }[kind];
+    return {
+      id: simRef.current.nextId++,
+      kind,
+      name: cfg.name,
+      assetKey: cfg.assetKey,
+      x,
+      y,
+      hp: Math.round(cfg.hp * wScale),
+      maxHp: Math.round(cfg.hp * wScale),
+      atk: Math.round(cfg.atk * wScale),
+      speed: cfg.spd,
+      radius: cfg.rad,
+      atkCd: 0.45,
+      hitFlash: 0,
+      walkPhase: Math.random() * Math.PI * 2,
+      aoeCd: isBoss ? 3.8 : undefined,
+    };
+  };
+
+  const pickStandardEnemyKind = (waveNum: number): LiveEnemy['kind'] => {
+    const r = Math.random();
+    if (waveNum >= 3 && r < 0.24) return 'mongol';
+    if (waveNum >= 2 && r < 0.46) return 'cavalry';
+    if (r < 0.64) return 'waegu';
+    return 'raider';
+  };
+
+  const computeDefenseMaxHp = (st: GameState) => {
+    const gwanaLv = st.buildings.gwana?.level ?? 1;
+    const wallLv = st.buildings.wall?.level ?? 0;
+    const wtLv = st.buildings.watchtower?.level ?? 0;
+    return 900 + gwanaLv * 180 + wallLv * 450 + wtLv * 200;
+  };
+
   const initWave = (mode: UnifiedCombatMode, waveNum: number) => {
     const sim = simRef.current;
     const st = stateRef.current;
@@ -231,18 +277,17 @@ export const TownView: React.FC<TownViewProps> = ({
     const H = BATTLE_H;
     sim.mode = mode;
     sim.waveNum = waveNum;
-    const wtLv = st.buildings.watchtower.level;
-    const gwanaLv = st.buildings.gwana.level;
-    sim.gateMaxHp = 1000 + wtLv * 240 + gwanaLv * 200;
+    const wtLv = st.buildings.watchtower?.level ?? 0;
+    sim.gateMaxHp = computeDefenseMaxHp(st);
     sim.gateHp = sim.gateMaxHp;
     sim.enemies = []; sim.projectiles = []; sim.loots = []; sim.vfx = [];
-    sim.kills = 0; sim.tigerDamage = 0; sim.lootRice = 0; sim.lootEun = 0;
-    sim.waveClearTimer = 0; sim.spawnTimer = 0.4;
+    sim.kills = 0; sim.waveKills = 0; sim.tigerDamage = 0; sim.lootRice = 0; sim.lootEun = 0;
+    sim.spawnTimer = 0.7;
 
     const squadIds = (st.squad.length > 0 ? st.squad : ['gang_gamchan', 'yang_gyu', 'cheok_jungyeong'])
       .filter((id) => st.heroes[id]?.unlocked).slice(0, 4);
-    const spreadX = [0.50, 0.41, 0.59, 0.47];
-    const spreadY = [0.36, 0.27, 0.27, 0.20];
+    const spreadX = [0.50, 0.41, 0.59, 0.48];
+    const spreadY = [0.32, 0.24, 0.24, 0.17];
 
     sim.heroes = squadIds.map((id, idx) => {
       const def = HEROES[id];
@@ -253,61 +298,57 @@ export const TownView: React.FC<TownViewProps> = ({
         id, name: def.name, rarity: def.rarity, assetKey: def.assetKey,
         battleSpriteKey: getHeroBattleSpriteKey(id),
         skillName: def.conquestSkill.name, skillEffect: def.conquestSkill.effect,
-        speech: idx === 0 ? '성문을 사수하라!' : undefined, speechTimer: idx === 0 ? 3.2 : 0,
+        speech: idx === 0 ? '계곡을 사수하라!' : undefined, speechTimer: idx === 0 ? 3.2 : 0,
         isLeader: idx === 0, isRanged, x: W * spreadX[idx], y: H * spreadY[idx],
         homeX: W * spreadX[idx], homeY: H * spreadY[idx],
-        hp: Math.round(def.baseHp * mult * 0.5), maxHp: Math.round(def.baseHp * mult * 0.5),
-        atk: Math.round(def.baseAtk * mult * 0.38), range: isRanged ? 175 : 54,
-        speed: idx === 0 ? 155 : 112, atkCd: 0.2 * idx, rage: idx === 0 ? 60 : 30 + idx * 12, swingAnim: 0,
+        hp: Math.round(def.baseHp * mult * 0.55), maxHp: Math.round(def.baseHp * mult * 0.55),
+        atk: Math.round(def.baseAtk * mult * 0.40), range: isRanged ? 180 : 54,
+        speed: idx === 0 ? 160 : 118, atkCd: 0.2 * idx, rage: idx === 0 ? 65 : 35 + idx * 12, swingAnim: 0,
         facingLeft: false, walkPhase: idx * 1.3, isMoving: false, lungeDirX: 0, lungeDirY: 1,
       };
     });
 
     sim.guards = [
-      { id: 1, kind: 'infantry', x: W * 0.45, y: 110, homeX: W * 0.45, homeY: 120, hp: 360, maxHp: 360, atk: 26 + wtLv * 4, atkCd: 0.3, swingAnim: 0 },
-      { id: 2, kind: 'infantry', x: W * 0.55, y: 110, homeX: W * 0.55, homeY: 120, hp: 360, maxHp: 360, atk: 26 + wtLv * 4, atkCd: 0.5, swingAnim: 0 },
-      { id: 3, kind: 'archer', x: W * 0.36, y: 66, homeX: W * 0.36, homeY: 66, hp: 260, maxHp: 260, atk: 22 + wtLv * 4, atkCd: 0.4, swingAnim: 0 },
-      { id: 4, kind: 'archer', x: W * 0.64, y: 66, homeX: W * 0.64, homeY: 66, hp: 260, maxHp: 260, atk: 22 + wtLv * 4, atkCd: 0.6, swingAnim: 0 },
+      { id: 1, kind: 'infantry', x: W * 0.44, y: 115, homeX: W * 0.44, homeY: 120, hp: 380, maxHp: 380, atk: 26 + wtLv * 4, atkCd: 0.3, swingAnim: 0 },
+      { id: 2, kind: 'infantry', x: W * 0.56, y: 115, homeX: W * 0.56, homeY: 120, hp: 380, maxHp: 380, atk: 26 + wtLv * 4, atkCd: 0.5, swingAnim: 0 },
+      { id: 3, kind: 'archer', x: W * 0.37, y: 74, homeX: W * 0.37, homeY: 74, hp: 280, maxHp: 280, atk: 22 + wtLv * 4, atkCd: 0.4, swingAnim: 0 },
+      { id: 4, kind: 'archer', x: W * 0.63, y: 74, homeX: W * 0.63, homeY: 74, hp: 280, maxHp: 280, atk: 22 + wtLv * 4, atkCd: 0.6, swingAnim: 0 },
     ];
 
     if (mode === 'tiger') {
-      sim.spawnQueue = ['raider', 'tiger', 'raider', 'raider'];
-      setBannerText('백두산 대호 습격! 성문 앞 긴급 토벌');
+      sim.specialQueue = ['raider', 'tiger', 'raider', 'cavalry', 'raider'];
+      setBannerText('백두산 대호 습격! 계곡 긴급 토벌');
     } else if (mode === 'waegu') {
-      sim.spawnQueue = ['waegu', 'waegu', 'waegu', 'waegu', 'waegu', 'waegu', 'waegu', 'boss'];
-      setBannerText('왜구의 보복! 개경 성문을 사수하라');
-    } else if (mode === 'boss') {
-      sim.spawnQueue = ['raider', 'cavalry', 'mongol', 'raider', 'cavalry', 'boss'];
-      setBannerText('제 ' + waveNum + ' 파도 거란 대장군 출현!');
+      sim.specialQueue = ['waegu', 'waegu', 'waegu', 'waegu', 'waegu', 'boss'];
+      setBannerText('왜구의 보복! 약탈 선단 격퇴전');
     } else {
-      const count = Math.min(12, 7 + Math.floor(waveNum * 0.8));
-      const q: LiveEnemy['kind'][] = [];
-      for (let i = 0; i < count; i++) {
-        if (i === count - 1 && waveNum % 3 === 0) q.push('boss');
-        else if (i % 4 === 2) q.push('mongol');
-        else if (i % 3 === 1) q.push('cavalry');
-        else q.push('raider');
-      }
-      sim.spawnQueue = q;
+      sim.specialQueue = [];
     }
 
-    // Pre-place 3 vanguard raiders already marching up the road so combat is live on frame 1!
-    const wScale = 1 + (waveNum - 1) * 0.18;
-    for (let v = 0; v < 3 && sim.spawnQueue.length > 0; v++) {
-      const k = sim.spawnQueue.shift()!;
-      const cfg = k === 'tiger' ? { name: '백두산 대호', assetKey: 'unit_boss_tiger', hp: 1250, atk: 38, spd: 42, rad: 34 }
-        : k === 'waegu' ? { name: '왜구 약탈자', assetKey: 'unit_enemy_waegu', hp: 175, atk: 16, spd: 54, rad: 22 }
-        : k === 'boss' ? { name: '거란 대장군', assetKey: 'unit_enemy_boss', hp: 920, atk: 34, spd: 36, rad: 32 }
-        : { name: '거란 척후병', assetKey: 'unit_enemy_khitan', hp: 145, atk: 12, spd: 46, rad: 21 };
-      sim.enemies.push({
-        id: sim.nextId++, kind: k, name: cfg.name, assetKey: cfg.assetKey,
-        x: W * (0.44 + v * 0.06), y: 260 + v * 65,
-        hp: Math.round(cfg.hp * wScale), maxHp: Math.round(cfg.hp * wScale),
-        atk: Math.round(cfg.atk * wScale), speed: cfg.spd, radius: cfg.rad,
-        atkCd: 0.4, hitFlash: 0, walkPhase: v * 1.4, aoeCd: k === 'boss' || k === 'tiger' ? 3.5 : undefined,
-      });
+    // Immediately pre-spawn 5 active raiders staggered up the valley road so combat is NON-STOP from frame 1!
+    for (let v = 0; v < 7; v++) {
+      const k: LiveEnemy['kind'] =
+        mode === 'tiger' && v === 2
+          ? 'tiger'
+          : mode === 'waegu'
+          ? 'waegu'
+          : pickStandardEnemyKind(waveNum);
+      const laneX = W * (0.40 + (v % 3) * 0.10 + (Math.random() - 0.5) * 0.04);
+      const startY = 215 + v * 58;
+      sim.enemies.push(makeEnemy(k, waveNum, laneX, startY));
     }
   };
+
+  // Update defense max HP live when wall/watchtower/gwana is upgraded!
+  useEffect(() => {
+    const sim = simRef.current;
+    const nextMax = computeDefenseMaxHp(state);
+    if (nextMax !== sim.gateMaxHp) {
+      const diff = nextMax - sim.gateMaxHp;
+      sim.gateMaxHp = nextMax;
+      if (diff > 0) sim.gateHp = Math.min(nextMax, sim.gateHp + diff);
+    }
+  }, [state.buildings.wall?.level, state.buildings.watchtower?.level, state.buildings.gwana?.level]);
 
   const castHeroSkill = (heroId: string) => {
     const sim = simRef.current;
@@ -318,7 +359,7 @@ export const TownView: React.FC<TownViewProps> = ({
     hero.speechTimer = 2.8; hero.swingAnim = 0.45; sim.shake = 8; sound.skill();
     const target = sim.enemies[0];
     const tx = target ? target.x : WORLD_W * 0.5;
-    const ty = target ? target.y : BATTLE_H * 0.48;
+    const ty = target ? target.y : BATTLE_H * 0.46;
     const skillDmg = Math.round(hero.atk * 3.4);
     if (hero.skillEffect === 'heal_buff') {
       sim.heroes.forEach((h) => { h.hp = Math.min(h.maxHp, h.hp + Math.round(h.maxHp * 0.35)); });
@@ -329,19 +370,19 @@ export const TownView: React.FC<TownViewProps> = ({
       for (let i = 0; i < 3; i++) {
         const ex = Math.max(260, Math.min(WORLD_W - 260, tx + (i - 1) * 68));
         const ey = Math.max(60, Math.min(BATTLE_H - 40, ty + (i === 1 ? -22 : 18)));
-        sim.vfx.push({ id: sim.nextId++, kind: 'explosion', x: ex, y: ey, radius: 68, color: '#ff7b29', age: 0, maxAge: 0.55 });
+        sim.vfx.push({ id: sim.nextId++, kind: 'explosion', x: ex, y: ey, radius: 72, color: '#ff7b29', age: 0, maxAge: 0.55 });
         sim.enemies.forEach((e) => {
-          if (Math.hypot(e.x - ex, e.y - ey) <= 88) {
-            e.hp -= skillDmg; e.hitFlash = 0.2;
+          if (Math.hypot(e.x - ex, e.y - ey) <= 92) {
+            e.hp -= skillDmg; e.hitFlash = 0.22; e.y = Math.min(BATTLE_H - 20, e.y + 12);
             sim.floats.push({ id: sim.nextId++, x: e.x, y: e.y - 22, text: '화포 -' + skillDmg, color: '#ffcf48', size: 17, age: 0 });
           }
         });
       }
     } else {
-      sim.vfx.push({ id: sim.nextId++, kind: 'ring', x: tx, y: ty, radius: 105, color: '#ffd95e', age: 0, maxAge: 0.48 });
+      sim.vfx.push({ id: sim.nextId++, kind: 'ring', x: tx, y: ty, radius: 110, color: '#ffd95e', age: 0, maxAge: 0.48 });
       sim.enemies.forEach((e) => {
-        if (Math.hypot(e.x - tx, e.y - ty) <= 125) {
-          e.hp -= skillDmg; e.hitFlash = 0.2;
+        if (Math.hypot(e.x - tx, e.y - ty) <= 130) {
+          e.hp -= skillDmg; e.hitFlash = 0.22; e.y = Math.min(BATTLE_H - 20, e.y + 10);
           sim.floats.push({ id: sim.nextId++, x: e.x, y: e.y - 22, text: '치명 -' + skillDmg, color: '#ffe066', size: 17, age: 0 });
         }
       });
@@ -350,12 +391,12 @@ export const TownView: React.FC<TownViewProps> = ({
 
   useEffect(() => {
     initWave(combatMode, stateRef.current.defenseWave);
-    if (combatMode !== 'standard') setCam((p) => clampCam(WORLD_W * 0.5, 1040, Math.max(p.zoom, 0.72)));
+    if (combatMode !== 'standard') setCam((p) => clampCam(WORLD_W * 0.5, 1080, Math.max(p.zoom, 0.72)));
   }, [combatMode]);
 
   useEffect(() => {
     if (!bannerText) return;
-    const t = window.setTimeout(() => setBannerText(null), 2400);
+    const t = window.setTimeout(() => setBannerText(null), 2600);
     return () => window.clearTimeout(t);
   }, [bannerText]);
 
@@ -364,7 +405,7 @@ export const TownView: React.FC<TownViewProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  // 60fps Live Siege Combat Loop on the 1080 x 600 Southern Approach Road Canvas
+  // 60fps Relentless Non-Stop Combat Loop on Transparent Valley Canvas
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
@@ -382,106 +423,108 @@ export const TownView: React.FC<TownViewProps> = ({
 
       if (sim.shake > 0) sim.shake = Math.max(0, sim.shake - rawDt * 24);
 
-      if (sim.spawnQueue.length > 0) {
-        sim.spawnTimer -= dt;
-        if (sim.spawnTimer <= 0) {
-          const kind = sim.spawnQueue.shift()!;
-          const wScale = 1 + (sim.waveNum - 1) * 0.18;
-          const isBoss = kind === 'boss' || kind === 'tiger';
-          const laneX = W * (0.40 + Math.random() * 0.20);
-          const cfg = {
-            raider: { name: '거란 척후병', assetKey: 'unit_enemy_khitan', hp: 145, atk: 12, spd: 46, rad: 21 },
-            cavalry: { name: '거란 철기병', assetKey: 'unit_enemy_khitan', hp: 215, atk: 16, spd: 60, rad: 23 },
-            mongol: { name: '몽골 기마병', assetKey: 'unit_enemy_mongol', hp: 230, atk: 18, spd: 64, rad: 23 },
-            waegu: { name: '왜구 약탈자', assetKey: 'unit_enemy_waegu', hp: 180, atk: 16, spd: 54, rad: 22 },
-            boss: { name: '거란 대장군', assetKey: 'unit_enemy_boss', hp: 960, atk: 34, spd: 36, rad: 32 },
-            tiger: { name: '백두산 대호', assetKey: 'unit_boss_tiger', hp: 1300, atk: 38, spd: 42, rad: 34 },
-          }[kind];
-          sim.enemies.push({
-            id: sim.nextId++, kind, name: cfg.name, assetKey: cfg.assetKey,
-            x: laneX, y: H - 10, hp: Math.round(cfg.hp * wScale), maxHp: Math.round(cfg.hp * wScale),
-            atk: Math.round(cfg.atk * wScale), speed: cfg.spd, radius: cfg.rad,
-            atkCd: 0.5, hitFlash: 0, walkPhase: Math.random() * Math.PI * 2, aoeCd: isBoss ? 3.8 : undefined,
-          });
-          sim.spawnTimer = isBoss ? 2.4 : 1.1;
+      const wallLv = stateRef.current.buildings.wall?.level ?? 0;
+      const wtLv = stateRef.current.buildings.watchtower?.level ?? 0;
+
+      // RELENTLESS NON-STOP ENEMY SPAWNER (Zero dead air!)
+      sim.spawnTimer -= dt;
+      if (sim.mode === 'standard') {
+        if (sim.spawnTimer <= 0 && sim.enemies.length < 14) {
+          const burst = sim.enemies.length < 5 ? 2 : 1;
+          for (let b = 0; b < burst; b++) {
+            const kind = pickStandardEnemyKind(sim.waveNum);
+            const laneX = W * (0.36 + Math.random() * 0.28);
+            sim.enemies.push(makeEnemy(kind, sim.waveNum, laneX, H - 6 - b * 24));
+          }
+          // Keep 5-10+ enemies actively streaming & clashing at all times!
+          sim.spawnTimer = sim.enemies.length < 6 ? 0.55 : 0.90 + Math.random() * 0.45;
+        }
+      } else {
+        if (sim.specialQueue.length > 0 && sim.spawnTimer <= 0) {
+          const kind = sim.specialQueue.shift()!;
+          const laneX = W * (0.38 + Math.random() * 0.24);
+          sim.enemies.push(makeEnemy(kind, sim.waveNum, laneX, H - 6));
+          sim.spawnTimer = kind === 'boss' || kind === 'tiger' ? 2.1 : 1.0;
         }
       }
 
-      sim.watchtowerCd -= dt;
-      if (sim.watchtowerCd <= 0 && sim.enemies.length > 0) {
-        const target = sim.enemies.reduce((best, e) => (e.y < best.y ? e : best), sim.enemies[0]);
-        const wtLv = stateRef.current.buildings.watchtower.level;
-        const sx = W * 0.5, sy = 8;
-        const dist = Math.max(1, Math.hypot(target.x - sx, target.y - sy));
-        sim.projectiles.push({
-          id: sim.nextId++, x: sx, y: sy, vx: ((target.x - sx) / dist) * 380, vy: ((target.y - sy) / dist) * 380,
-          dmg: 28 + wtLv * 10, color: '#ffe078', life: 1.6,
-        });
-        sim.watchtowerCd = Math.max(0.45, 0.92 - wtLv * 0.03);
+      // Watchtower fires arrows ONLY once built (Lv.1+)
+      if (wtLv > 0) {
+        sim.watchtowerCd -= dt;
+        if (sim.watchtowerCd <= 0 && sim.enemies.length > 0) {
+          const target = sim.enemies.reduce((best, e) => (e.y < best.y ? e : best), sim.enemies[0]);
+          const sx = 760, sy = 6;
+          const dist = Math.max(1, Math.hypot(target.x - sx, target.y - sy));
+          sim.projectiles.push({
+            id: sim.nextId++, x: sx, y: sy, vx: ((target.x - sx) / dist) * 390, vy: ((target.y - sy) / dist) * 390,
+            dmg: 28 + wtLv * 11, color: '#ffe078', life: 1.6,
+          });
+          sim.watchtowerCd = Math.max(0.42, 0.90 - wtLv * 0.03);
+        }
       }
 
       const joy = joyRef.current;
       sim.heroes.forEach((h) => {
-        if (h.hp <= 0) { h.hp = Math.round(h.maxHp * 0.6); h.x = h.homeX; h.y = 35; }
+        if (h.hp <= 0) { h.hp = Math.round(h.maxHp * 0.65); h.x = h.homeX; h.y = 35; }
         if (h.swingAnim > 0) h.swingAnim = Math.max(0, h.swingAnim - dt);
         h.atkCd -= dt;
-        h.rage = Math.min(100, h.rage + dt * 11);
+        h.rage = Math.min(100, h.rage + dt * 11.5);
         if (autoSkillRef.current && h.rage >= 100 && sim.enemies.length > 0) castHeroSkill(h.id);
+        if (h.speechTimer && h.speechTimer > 0) {
+          h.speechTimer -= dt;
+          if (h.speechTimer <= 0) h.speech = undefined;
+        } else if (sim.enemies.length > 0 && Math.random() < dt * 0.09) {
+          h.speech = HERO_QUOTES[Math.floor(Math.random() * HERO_QUOTES.length)];
+          h.speechTimer = 2.6;
+        }
 
-        h.isMoving = false;
-        if (h.isLeader && joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
-          const moveX = joy.dx * h.speed * 1.65 * dt;
-          const moveY = joy.dy * h.speed * 1.65 * dt;
-          h.x = Math.max(240, Math.min(W - 240, h.x + moveX));
-          h.y = Math.max(36, Math.min(H - 36, h.y + moveY));
-          if (Math.abs(moveX) > 0.15) h.facingLeft = moveX < 0;
-          h.isMoving = true;
-          h.walkPhase += dt * 11;
+        const prevX = h.x, prevY = h.y;
+        if (h.isLeader && joy.active && (Math.abs(joy.dx) > 0.05 || Math.abs(joy.dy) > 0.05)) {
+          h.x = Math.max(200, Math.min(W - 200, h.x + joy.dx * h.speed * 1.45 * dt));
+          h.y = Math.max(28, Math.min(H - 35, h.y + joy.dy * h.speed * 1.45 * dt));
         } else if (sim.enemies.length > 0) {
-          let nearest = sim.enemies[0];
-          let minD = Math.hypot(nearest.x - h.x, nearest.y - h.y);
-          for (const e of sim.enemies) { const d = Math.hypot(e.x - h.x, e.y - h.y); if (d < minD) { minD = d; nearest = e; } }
-          if (Math.abs(nearest.x - h.x) > 4) h.facingLeft = nearest.x < h.x;
-          if (minD > h.range) {
-            h.x = Math.max(240, Math.min(W - 240, h.x + ((nearest.x - h.x) / minD) * h.speed * dt));
-            h.y = Math.max(36, Math.min(H - 36, h.y + ((nearest.y - h.y) / minD) * h.speed * dt));
-            h.isMoving = true;
-            h.walkPhase += dt * 9.5;
-          } else {
-            h.walkPhase += dt * 3.2;
+          const target = sim.enemies.reduce((best, e) =>
+            Math.hypot(e.x - h.x, e.y - h.y) < Math.hypot(best.x - h.x, best.y - h.y) ? e : best
+          );
+          const dist = Math.hypot(target.x - h.x, target.y - h.y);
+          if (dist > h.range) {
+            h.x += ((target.x - h.x) / dist) * h.speed * dt;
+            h.y += ((target.y - h.y) / dist) * h.speed * dt;
           }
         } else {
-          const dHome = Math.hypot(h.homeX - h.x, h.homeY - h.y);
-          if (dHome > 5) {
-            const dx = ((h.homeX - h.x) / dHome) * h.speed * 0.7 * dt;
-            const dy = ((h.homeY - h.y) / dHome) * h.speed * 0.7 * dt;
-            h.x += dx; h.y += dy;
-            if (Math.abs(dx) > 0.15) h.facingLeft = dx < 0;
-            h.isMoving = true;
-            h.walkPhase += dt * 8;
-          } else {
-            h.walkPhase += dt * 2.5;
-          }
+          const dx = h.homeX - h.x, dy = h.homeY - h.y, d = Math.hypot(dx, dy);
+          if (d > 8) { h.x += (dx / d) * h.speed * 0.7 * dt; h.y += (dy / d) * h.speed * 0.7 * dt; }
+        }
+        const mvX = h.x - prevX, mvY = h.y - prevY;
+        const mvDist = Math.hypot(mvX, mvY);
+        h.isMoving = mvDist > 0.35;
+        if (h.isMoving) {
+          h.walkPhase += dt * (h.isLeader ? 12.5 : 10.5);
+          if (Math.abs(mvX) > 0.25) h.facingLeft = mvX < 0;
         }
 
         if (h.atkCd <= 0 && sim.enemies.length > 0) {
-          let target: LiveEnemy | null = null; let bestD = h.range + 22;
-          for (const e of sim.enemies) { const d = Math.hypot(e.x - h.x, e.y - h.y); if (d <= bestD) { bestD = d; target = e; } }
-          if (target) {
-            const distToTarget = Math.max(1, Math.hypot(target.x - h.x, target.y - h.y));
-            h.lungeDirX = (target.x - h.x) / distToTarget;
-            h.lungeDirY = (target.y - h.y) / distToTarget;
+          const target = sim.enemies.reduce((best, e) =>
+            Math.hypot(e.x - h.x, e.y - h.y) < Math.hypot(best.x - h.x, best.y - h.y) ? e : best
+          );
+          const dist = Math.hypot(target.x - h.x, target.y - h.y);
+          if (dist <= h.range + 18) {
+            h.atkCd = h.isRanged ? 0.72 : 0.62;
+            h.swingAnim = 0.25;
             if (Math.abs(target.x - h.x) > 3) h.facingLeft = target.x < h.x;
-            h.atkCd = 0.65; h.swingAnim = 0.25; h.rage = Math.min(100, h.rage + 12);
+            const norm = Math.max(1, dist);
+            h.lungeDirX = (target.x - h.x) / norm;
+            h.lungeDirY = (target.y - h.y) / norm;
+            h.rage = Math.min(100, h.rage + 14);
             const isCrit = Math.random() < 0.22;
-            const dmg = Math.round(h.atk * (isCrit ? 1.65 : 1));
-            if (h.range > 90) {
-              const dist = Math.max(1, Math.hypot(target.x - h.x, target.y - h.y));
-              sim.projectiles.push({ id: sim.nextId++, x: h.x, y: h.y, vx: ((target.x - h.x) / dist) * 360, vy: ((target.y - h.y) / dist) * 360, dmg, color: '#7bf28a', life: 1.2 });
+            const dmg = Math.round(h.atk * (isCrit ? 1.6 : 1));
+            if (h.isRanged) {
+              sim.projectiles.push({ id: sim.nextId++, x: h.x, y: h.y - 8, vx: ((target.x - h.x) / norm) * 390, vy: ((target.y - h.y) / norm) * 390, dmg, color: '#7bf2ff', life: 1.4 });
             } else {
               target.hp -= dmg; target.hitFlash = 0.16;
+              target.y = Math.min(H - 16, target.y + (target.kind === 'boss' || target.kind === 'tiger' ? 2 : 7));
               if (target.kind === 'tiger') sim.tigerDamage += dmg;
-              sim.vfx.push({ id: sim.nextId++, kind: 'slash', x: target.x, y: target.y, radius: 30, color: isCrit ? '#ffd95e' : '#ffffff', age: 0, maxAge: 0.22 });
+              sim.vfx.push({ id: sim.nextId++, kind: 'slash', x: target.x, y: target.y, radius: 32, color: isCrit ? '#ffd95e' : '#ffffff', age: 0, maxAge: 0.22 });
               sim.floats.push({ id: sim.nextId++, x: target.x + (Math.random() - 0.5) * 18, y: target.y - 22, text: isCrit ? '치명 -' + dmg : '-' + dmg, color: isCrit ? '#ffd95e' : '#ffffff', size: isCrit ? 17 : 14, age: 0 });
             }
           }
@@ -489,19 +532,19 @@ export const TownView: React.FC<TownViewProps> = ({
       });
 
       sim.guards.forEach((g) => {
-        if (g.hp <= 0) { g.hp = g.maxHp; g.x = g.homeX; g.y = 26; }
+        if (g.hp <= 0) { g.hp = g.maxHp; g.x = g.homeX; g.y = 30; }
         if (g.swingAnim > 0) g.swingAnim = Math.max(0, g.swingAnim - dt);
         g.atkCd -= dt;
-        const range = g.kind === 'archer' ? 175 : 44;
+        const range = g.kind === 'archer' ? 180 : 46;
         if (sim.enemies.length > 0) {
           const target = sim.enemies.reduce((best, e) => Math.hypot(e.x - g.x, e.y - g.y) < Math.hypot(best.x - g.x, best.y - g.y) ? e : best);
           const d = Math.hypot(target.x - g.x, target.y - g.y);
-          if (d > range && g.kind === 'infantry' && target.y < H * 0.72) {
-            g.x += ((target.x - g.x) / d) * 80 * dt; g.y += ((target.y - g.y) / d) * 80 * dt;
+          if (d > range && g.kind === 'infantry' && target.y < H * 0.78) {
+            g.x += ((target.x - g.x) / d) * 86 * dt; g.y += ((target.y - g.y) / d) * 86 * dt;
           } else if (d <= range + 14 && g.atkCd <= 0) {
-            g.atkCd = 0.85; g.swingAnim = 0.2;
+            g.atkCd = 0.82; g.swingAnim = 0.2;
             if (g.kind === 'archer') {
-              sim.projectiles.push({ id: sim.nextId++, x: g.x, y: g.y, vx: ((target.x - g.x) / Math.max(1, d)) * 340, vy: ((target.y - g.y) / Math.max(1, d)) * 340, dmg: g.atk, color: '#fff4d4', life: 1.2 });
+              sim.projectiles.push({ id: sim.nextId++, x: g.x, y: g.y, vx: ((target.x - g.x) / Math.max(1, d)) * 350, vy: ((target.y - g.y) / Math.max(1, d)) * 350, dmg: g.atk, color: '#fff4d4', life: 1.2 });
             } else {
               target.hp -= g.atk; target.hitFlash = 0.12;
               if (target.kind === 'tiger') sim.tigerDamage += g.atk;
@@ -510,27 +553,31 @@ export const TownView: React.FC<TownViewProps> = ({
         }
       });
 
+      const defenseStopY = wallLv >= 1 ? 42 : 20;
       for (const e of sim.enemies) {
         if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
-        e.walkPhase += dt * 7; e.atkCd -= dt;
+        e.walkPhase += dt * 7.5; e.atkCd -= dt;
         if (e.aoeCd !== undefined) {
           e.aoeCd -= dt;
           if (e.aoeCd <= 0 && sim.heroes.length > 0) {
             e.aoeCd = 4.4;
             const lead = sim.heroes[0];
-            sim.vfx.push({ id: sim.nextId++, kind: 'boss_telegraph', x: lead.x, y: lead.y, radius: 56, color: '#e04338', age: 0, maxAge: 0.95, dmg: e.atk * 2, dmgApplied: false });
+            sim.vfx.push({ id: sim.nextId++, kind: 'boss_telegraph', x: lead.x, y: lead.y, radius: 74, color: '#ff4b3e', age: 0, maxAge: 1.25, dmg: Math.round(e.atk * 2.1) });
           }
         }
-        let blocker: { x: number; y: number; hp: number } | null = null; let bDist = 48;
-        for (const h of sim.heroes) { const d = Math.hypot(h.x - e.x, h.y - e.y); if (d < bDist) { bDist = d; blocker = h; } }
-        if (!blocker) { for (const g of sim.guards) { const d = Math.hypot(g.x - e.x, g.y - e.y); if (d < bDist) { bDist = d; blocker = g; } } }
-        if (blocker) {
-          if (e.atkCd <= 0) { e.atkCd = 0.95; blocker.hp = Math.max(0, blocker.hp - e.atk); }
-        } else if (e.y <= 32) {
-          if (e.atkCd <= 0) { e.atkCd = 1.0; sim.gateHp = Math.max(0, sim.gateHp - e.atk); sim.shake = 5; }
-        } else {
-          const d = Math.max(1, Math.hypot(W * 0.5 - e.x, 18 - e.y));
-          e.x += ((W * 0.5 - e.x) / d) * e.speed * dt; e.y += ((18 - e.y) / d) * e.speed * dt;
+        const nearHero = sim.heroes.find((h) => Math.hypot(h.x - e.x, h.y - e.y) <= e.radius + 32);
+        const nearGuard = sim.guards.find((g) => Math.hypot(g.x - e.x, g.y - e.y) <= e.radius + 26);
+        if (nearHero) {
+          if (e.atkCd <= 0) { e.atkCd = 1.05; nearHero.hp -= e.atk; }
+        } else if (nearGuard) {
+          if (e.atkCd <= 0) { e.atkCd = 1.05; nearGuard.hp -= e.atk; }
+        } else if (e.y > defenseStopY) {
+          // Buildable Palisade / Fortress Wall slows enemies approaching the choke point!
+          const slowMult = wallLv >= 3 && e.y < 150 ? 0.65 : wallLv >= 1 && e.y < 140 ? 0.75 : 1.0;
+          e.y -= e.speed * slowMult * dt;
+          e.x += (W * 0.5 - e.x) * 0.32 * dt;
+        } else if (e.atkCd <= 0) {
+          e.atkCd = 1.1; sim.gateHp = Math.max(0, sim.gateHp - e.atk); sim.shake = Math.max(sim.shake, 3);
         }
       }
 
@@ -551,13 +598,33 @@ export const TownView: React.FC<TownViewProps> = ({
       for (const e of sim.enemies) {
         if (e.hp <= 0) {
           sim.kills += 1;
+          sim.waveKills += 1;
           const isBig = e.kind === 'boss' || e.kind === 'tiger';
-          sim.loots.push({ id: sim.nextId++, x: e.x - 8, y: e.y, kind: 'rice', amount: isBig ? 180 : 32 + sim.waveNum * 6, age: 0 });
-          if (isBig || Math.random() < 0.45) sim.loots.push({ id: sim.nextId++, x: e.x + 10, y: e.y + 4, kind: 'eun', amount: isBig ? 45 : 6 + Math.floor(sim.waveNum * 1.5), age: 0 });
-          sim.vfx.push({ id: sim.nextId++, kind: 'explosion', x: e.x, y: e.y, radius: isBig ? 54 : 26, color: '#ffd95e', age: 0, maxAge: 0.35 });
+          sim.loots.push({ id: sim.nextId++, x: e.x - 10, y: e.y, kind: 'rice', amount: isBig ? 220 : 35 + sim.waveNum * 6, age: 0 });
+          if (isBig || Math.random() < 0.52) sim.loots.push({ id: sim.nextId++, x: e.x + 10, y: e.y + 4, kind: 'eun', amount: isBig ? 55 : 7 + Math.floor(sim.waveNum * 1.5), age: 0 });
+          sim.vfx.push({ id: sim.nextId++, kind: 'explosion', x: e.x, y: e.y, radius: isBig ? 58 : 28, color: '#ffd95e', age: 0, maxAge: 0.34 });
+          sim.vfx.push({ id: sim.nextId++, kind: 'smoke', x: e.x, y: e.y - 6, radius: isBig ? 42 : 22, color: '#f2e8d5', age: 0, maxAge: 0.45 });
         } else aliveEnemies.push(e);
       }
       sim.enemies = aliveEnemies;
+
+      // Seamless non-stop wave progression in standard mode (NEVER pauses spawning!)
+      if (sim.mode === 'standard' && sim.waveKills >= KILLS_PER_WAVE) {
+        const clearedWave = sim.waveNum;
+        sim.waveKills -= KILLS_PER_WAVE;
+        sim.waveNum += 1;
+        sound.victory();
+        callbacksRef.current.onWaveVictory(clearedWave, KILLS_PER_WAVE, sim.lootRice, sim.lootEun);
+        sim.lootRice = 0;
+        sim.lootEun = 0;
+        if (sim.waveNum % 5 === 0) {
+          const bossKind: LiveEnemy['kind'] = sim.waveNum % 10 === 0 ? 'tiger' : 'boss';
+          sim.enemies.push(makeEnemy(bossKind, sim.waveNum, W * 0.5, H - 10));
+          setBannerText('제 ' + sim.waveNum + ' 침공! 강적 보스 출현!');
+        } else {
+          setBannerText('제 ' + clearedWave + ' 침공 돌파! 적군이 계속 몰려옵니다!');
+        }
+      }
 
       const leader = sim.heroes[0];
       const nextLoots: LiveLoot[] = [];
@@ -565,8 +632,8 @@ export const TownView: React.FC<TownViewProps> = ({
         l.age += dt;
         if (leader) {
           const d = Math.hypot(leader.x - l.x, leader.y - l.y);
-          if (d < 120 || l.age > 1.8) { l.x += ((leader.x - l.x) / Math.max(1, d)) * 280 * dt; l.y += ((leader.y - l.y) / Math.max(1, d)) * 280 * dt; }
-          if (d < 22 || l.age > 3.2) {
+          if (d < 135 || l.age > 1.5) { l.x += ((leader.x - l.x) / Math.max(1, d)) * 310 * dt; l.y += ((leader.y - l.y) / Math.max(1, d)) * 310 * dt; }
+          if (d < 24 || l.age > 2.8) {
             if (l.kind === 'rice') sim.lootRice += l.amount; else sim.lootEun += l.amount;
             sim.floats.push({ id: sim.nextId++, x: l.x, y: l.y - 12, text: l.kind === 'rice' ? '+' + l.amount + ' 미곡' : '+' + l.amount + ' 은병', color: l.kind === 'rice' ? '#7bf28a' : '#ffd95e', size: 14, age: 0 });
             continue;
@@ -593,91 +660,45 @@ export const TownView: React.FC<TownViewProps> = ({
       sim.floats = sim.floats.filter((f) => f.age < 0.82);
 
       if (sim.gateHp <= 0) {
-        setBannerText('성문 긴급 수복! 다시 전열을 가다듬습니다');
-        initWave('standard', sim.waveNum);
-      } else if (sim.spawnQueue.length === 0 && sim.enemies.length === 0) {
-        if (sim.waveClearTimer === 0) {
-          sound.victory();
-          if (sim.mode === 'tiger') {
-            const totalDmg = Math.max(1800, sim.tigerDamage + sim.kills * 420);
-            callbacksRef.current.onTigerFinish(totalDmg);
-            setBannerText('백두산 대호 토벌 완료! 피해 ' + formatNum(totalDmg));
-            callbacksRef.current.onChangeCombatMode('standard');
-          } else if (sim.mode === 'waegu') {
-            callbacksRef.current.onWaeguVictory(sim.kills, sim.lootRice, sim.lootEun);
-            setBannerText('왜구의 보복 격퇴! 미곡 +' + sim.lootRice + ' 은병 +' + sim.lootEun);
-            callbacksRef.current.onChangeCombatMode('standard');
-          } else {
-            callbacksRef.current.onWaveVictory(sim.waveNum, sim.kills, sim.lootRice, sim.lootEun);
-            setBannerText('제 ' + sim.waveNum + ' 파도 격퇴! 미곡 +' + sim.lootRice + ' · 은병 +' + sim.lootEun);
-            if (sim.mode === 'boss') callbacksRef.current.onChangeCombatMode('standard');
-          }
+        setBannerText(wallLv > 0 ? '방벽 긴급 보수! 전열을 가다듬습니다' : '본진 방어선 재정비! 방벽을 세워 막으세요');
+        sim.gateHp = sim.gateMaxHp;
+      } else if (sim.mode !== 'standard' && sim.specialQueue.length === 0 && sim.enemies.length === 0) {
+        sound.victory();
+        if (sim.mode === 'tiger') {
+          const totalDmg = Math.max(1800, sim.tigerDamage + sim.kills * 420);
+          callbacksRef.current.onTigerFinish(totalDmg);
+          setBannerText('백두산 대호 토벌 완료! 피해 ' + formatNum(totalDmg));
+          callbacksRef.current.onChangeCombatMode('standard');
+        } else if (sim.mode === 'waegu') {
+          callbacksRef.current.onWaeguVictory(sim.kills, sim.lootRice, sim.lootEun);
+          setBannerText('왜구의 보복 격퇴! 미곡 +' + sim.lootRice + ' 은병 +' + sim.lootEun);
+          callbacksRef.current.onChangeCombatMode('standard');
         }
-        sim.waveClearTimer += rawDt;
-        if (sim.waveClearTimer >= 1.8) initWave('standard', stateRef.current.defenseWave);
       }
 
-      // RENDER 1080 x 600 SUNLIT KINGDOM RUSH APPROACH ROAD & MEADOW
+      // === TRANSPARENT CANVAS DRAW (Lush Kingdom Rush open-wilderness-valley shows right through!) ===
+      ctx.clearRect(0, 0, W, H);
       ctx.save();
       if (sim.shake > 0) ctx.translate((Math.random() - 0.5) * sim.shake, (Math.random() - 0.5) * sim.shake);
-      ctx.clearRect(0, 0, W, H);
-
-      const grassGrad = ctx.createLinearGradient(0, 0, 0, H);
-      grassGrad.addColorStop(0, '#6ba844'); grassGrad.addColorStop(0.5, '#78b84c'); grassGrad.addColorStop(1, '#589436');
-      ctx.fillStyle = grassGrad; ctx.fillRect(0, 0, W, H);
-
-      // Sunlit meadow hills & flanking pine trees
-      ctx.fillStyle = 'rgba(175, 228, 102, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(210, 220, 140, 68, -0.15, 0, Math.PI * 2);
-      ctx.ellipse(870, 320, 150, 74, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Cartoon pine trees along left & right outer borders
-      const trees = [[110, 110], [220, 170], [150, 330], [260, 460], [960, 120], [850, 190], [920, 350], [820, 480]];
-      for (const [tx, ty] of trees) {
-        ctx.fillStyle = 'rgba(28, 14, 4, 0.28)'; ctx.beginPath(); ctx.ellipse(tx, ty + 22, 24, 9, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#5c3a21'; ctx.fillRect(tx - 5, ty + 4, 10, 18);
-        ctx.fillStyle = '#2f6e28'; ctx.strokeStyle = '#1b3d16'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.moveTo(tx, ty - 34); ctx.lineTo(tx - 24, ty + 8); ctx.lineTo(tx + 24, ty + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#3f8c35';
-        ctx.beginPath(); ctx.moveTo(tx, ty - 42); ctx.lineTo(tx - 18, ty - 8); ctx.lineTo(tx + 18, ty - 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-
-      // Wide sunlit cobblestone approach road leading straight to Town Gate (x: 540)
-      ctx.fillStyle = '#9e7442';
-      ctx.beginPath();
-      ctx.moveTo(395, 0); ctx.lineTo(685, 0);
-      ctx.quadraticCurveTo(735, H * 0.5, 765, H);
-      ctx.lineTo(315, H); ctx.quadraticCurveTo(345, H * 0.5, 395, 0);
-      ctx.closePath(); ctx.fill();
-
-      ctx.fillStyle = '#d9b57c';
-      ctx.beginPath();
-      ctx.moveTo(418, 0); ctx.lineTo(662, 0);
-      ctx.quadraticCurveTo(705, H * 0.5, 732, H);
-      ctx.lineTo(348, H); ctx.quadraticCurveTo(375, H * 0.5, 418, 0);
-      ctx.closePath(); ctx.fill();
-
-      ctx.fillStyle = 'rgba(130, 92, 48, 0.25)';
-      for (let i = 0; i < 12; i++) {
-        ctx.beginPath(); ctx.ellipse(475 + (i % 3) * 65, 35 + i * 48, 16, 7, 0.1, 0, Math.PI * 2); ctx.fill();
-      }
 
       for (const v of sim.vfx) {
         const p = v.age / v.maxAge; ctx.save();
         if (v.kind === 'boss_telegraph') {
-          ctx.fillStyle = 'rgba(224, 67, 56, ' + (0.18 + p * 0.25) + ')'; ctx.strokeStyle = '#ff4b3e'; ctx.lineWidth = 3;
+          ctx.fillStyle = 'rgba(224, 67, 56, ' + (0.18 + p * 0.25) + ')'; ctx.strokeStyle = '#ff4b3e'; ctx.lineWidth = 3.5;
           ctx.beginPath(); ctx.arc(v.x, v.y, v.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           ctx.strokeStyle = '#ffd95e'; ctx.beginPath(); ctx.arc(v.x, v.y, v.radius * p, 0, Math.PI * 2); ctx.stroke();
         } else if (v.kind === 'ring' || v.kind === 'heal') {
-          ctx.strokeStyle = v.color; ctx.lineWidth = 5 * (1 - p); ctx.globalAlpha = 1 - p;
+          ctx.strokeStyle = v.color; ctx.lineWidth = 5.5 * (1 - p); ctx.globalAlpha = 1 - p;
           ctx.beginPath(); ctx.arc(v.x, v.y, v.radius * (0.3 + p * 0.7), 0, Math.PI * 2); ctx.stroke();
         } else if (v.kind === 'explosion') {
           ctx.fillStyle = v.color; ctx.globalAlpha = 1 - p;
           ctx.beginPath(); ctx.arc(v.x, v.y, v.radius * (0.4 + p * 0.7), 0, Math.PI * 2); ctx.fill();
+        } else if (v.kind === 'smoke') {
+          ctx.fillStyle = v.color; ctx.globalAlpha = (1 - p) * 0.65;
+          ctx.beginPath(); ctx.arc(v.x - 8 * p, v.y - 16 * p, v.radius * (0.45 + p * 0.65), 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(v.x + 10 * p, v.y - 10 * p, v.radius * (0.35 + p * 0.55), 0, Math.PI * 2); ctx.fill();
         } else if (v.kind === 'slash') {
-          ctx.strokeStyle = v.color; ctx.lineWidth = 4.5; ctx.globalAlpha = 1 - p;
+          ctx.strokeStyle = v.color; ctx.lineWidth = 5; ctx.globalAlpha = 1 - p;
           ctx.beginPath(); ctx.arc(v.x, v.y, v.radius, -0.7, 1.3); ctx.stroke();
         }
         ctx.restore();
@@ -690,57 +711,56 @@ export const TownView: React.FC<TownViewProps> = ({
       }
 
       for (const g of sim.guards) {
-        ctx.save(); ctx.fillStyle = 'rgba(30, 18, 6, 0.35)';
-        ctx.beginPath(); ctx.ellipse(g.x, g.y + 16, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.fillStyle = 'rgba(20, 12, 4, 0.38)';
+        ctx.beginPath(); ctx.ellipse(g.x, g.y + 18, 16, 6.5, 0, 0, Math.PI * 2); ctx.fill();
         const img = imgsRef.current[g.kind === 'archer' ? 'unit_archer' : 'unit_infantry'];
-        if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, g.x - 20, g.y - 20 - (g.swingAnim > 0 ? 4 : 0), 40, 40);
+        if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, g.x - 22, g.y - 22 - (g.swingAnim > 0 ? 4 : 0), 44, 44);
         ctx.restore();
       }
 
       for (const e of sim.enemies) {
         const bounce = Math.abs(Math.sin(e.walkPhase)) * 4.5;
-        ctx.save(); ctx.fillStyle = 'rgba(28, 14, 4, 0.42)';
-        ctx.beginPath(); ctx.ellipse(e.x, e.y + e.radius * 0.72, e.radius * 0.85, e.radius * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-        const img = imgsRef.current[e.assetKey]; const drawSz = e.radius * 2.5;
+        const sz = e.radius * 2.25;
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 12, 4, 0.42)';
+        ctx.beginPath(); ctx.ellipse(e.x, e.y + e.radius * 0.72, e.radius * 0.9, e.radius * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+        const img = imgsRef.current[e.assetKey];
         if (img && img.complete && img.naturalWidth > 0) {
-          if (e.hitFlash > 0) ctx.filter = 'brightness(2.1)';
-          ctx.drawImage(img, e.x - drawSz / 2, e.y - drawSz / 2 - bounce, drawSz, drawSz);
+          if (e.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+          ctx.drawImage(img, e.x - sz / 2, e.y - sz / 2 - bounce, sz, sz);
           ctx.filter = 'none';
         }
-        const bw = e.radius * 2, bx = e.x - bw / 2, by = e.y - e.radius - 12;
-        ctx.fillStyle = '#2b1506'; ctx.fillRect(bx - 1.5, by - 1.5, bw + 3, 8);
-        ctx.fillStyle = '#e04338'; ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 5);
+        const bw = e.radius * 1.9, bx = e.x - bw / 2, by = e.y - sz / 2 - 10;
+        ctx.fillStyle = '#2b1506'; ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        ctx.fillStyle = e.kind === 'boss' || e.kind === 'tiger' ? '#ff9d2e' : '#e8483c';
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 5);
         ctx.restore();
       }
 
       for (const h of sim.heroes) {
-        const spriteSz = h.isLeader ? 78 : 66;
+        const spriteSz = h.isLeader ? 78 : 68;
         const half = spriteSz / 2;
-        const walkBob = h.isMoving ? Math.abs(Math.sin(h.walkPhase)) * 5.5 : Math.sin(h.walkPhase) * 1.4;
-        const tilt = h.isMoving ? Math.sin(h.walkPhase) * 0.085 : 0;
+        const walkBounce = h.isMoving ? Math.abs(Math.sin(h.walkPhase)) * 5.5 : Math.sin(performance.now() * 0.004 + h.homeX) * 1.6;
+        const tilt = h.isMoving ? Math.sin(h.walkPhase) * 0.08 : 0;
         const swingAmt = h.swingAnim > 0 ? Math.sin((h.swingAnim / 0.25) * Math.PI) : 0;
-        const lungeMag = h.isRanged ? -swingAmt * 6 : swingAmt * 11;
-        const drawX = h.x + h.lungeDirX * lungeMag;
-        const drawY = h.y + h.lungeDirY * lungeMag - walkBob;
+        const drawX = h.x + h.lungeDirX * swingAmt * 11;
+        const drawY = h.y + h.lungeDirY * swingAmt * 9 - walkBounce;
         const footY = h.y + half * 0.56;
 
         ctx.save();
-        // Ground contact shadow underneath feet
-        ctx.fillStyle = 'rgba(26, 13, 4, 0.48)';
+        ctx.fillStyle = 'rgba(20, 11, 3, 0.44)';
         ctx.beginPath();
-        ctx.ellipse(drawX, footY, half * 0.58, 8.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(drawX, footY, half * 0.62, 9.5, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Leader golden command ring
         if (h.isLeader) {
-          ctx.strokeStyle = 'rgba(255, 224, 102, 0.92)';
-          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.ellipse(drawX, footY, half * 0.72, 11, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        // Glowing golden/celadon aura ring when active skill rage is 100%
         if (h.rage >= 100) {
           const pulse = Math.sin(performance.now() * 0.012) * 3;
           ctx.save();
@@ -754,7 +774,6 @@ export const TownView: React.FC<TownViewProps> = ({
           ctx.restore();
         }
 
-        // Full-body Kingdom Rush chibi hero sprite with smooth facing flip & lively walk tilt
         ctx.save();
         ctx.translate(drawX, drawY);
         ctx.rotate(tilt + (h.facingLeft ? -swingAmt * 0.14 : swingAmt * 0.14));
@@ -765,7 +784,6 @@ export const TownView: React.FC<TownViewProps> = ({
         }
         ctx.restore();
 
-        // Crisp outlined comic HP bar & tiny Korean name tag above head (never obscuring sprite)
         const bw = h.isLeader ? 52 : 44;
         const bx = drawX - bw / 2;
         const by = drawY - half * 1.06 - 9;
@@ -781,6 +799,7 @@ export const TownView: React.FC<TownViewProps> = ({
         ctx.strokeText(h.name, drawX, by - 5);
         ctx.fillStyle = h.isLeader ? '#ffe680' : '#fff7e0';
         ctx.fillText(h.name, drawX, by - 5);
+
         if (h.speech && h.speechTimer && h.speechTimer > 0) {
           const alpha = Math.min(1, h.speechTimer < 0.45 ? h.speechTimer / 0.45 : 1);
           ctx.save();
@@ -790,19 +809,12 @@ export const TownView: React.FC<TownViewProps> = ({
           const pw = tw + 18;
           const ph = 24;
           const px = h.x - pw / 2;
-          const py = by - ph - 26;
+          const py = by - ph - 24;
           ctx.fillStyle = '#fff9e6';
           ctx.strokeStyle = '#3b2008';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.roundRect(px, py, pw, ph, 10);
-          ctx.fill();
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(h.x - 5, py + ph - 1);
-          ctx.lineTo(h.x + 5, py + ph - 1);
-          ctx.lineTo(h.x, py + ph + 6);
-          ctx.closePath();
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#3b2008';
@@ -835,7 +847,7 @@ export const TownView: React.FC<TownViewProps> = ({
         hudTimer = 0;
         const boss = sim.enemies.find((e) => e.kind === 'boss' || e.kind === 'tiger');
         setHudSnap({
-          wave: sim.waveNum, remaining: sim.enemies.length + sim.spawnQueue.length,
+          wave: sim.waveNum, activeEnemies: sim.enemies.length, waveKills: sim.waveKills,
           gateHp: Math.round(sim.gateHp), gateMaxHp: Math.round(sim.gateMaxHp),
           bossHp: boss ? Math.max(0, Math.round(boss.hp)) : 0, bossMaxHp: boss ? boss.maxHp : 0, bossName: boss ? boss.name : '',
           kills: sim.kills,
@@ -916,22 +928,26 @@ export const TownView: React.FC<TownViewProps> = ({
 
   const currentQuest = useMemo(() => CHAPTER_QUESTS.find((q) => !state.completedQuests.includes(q.id)) || null, [state.completedQuests]);
   const questReady = currentQuest ? currentQuest.check(state) : false;
-  const activeUpgrades = useMemo(() => BUILDING_LIST.filter((b) => state.buildings[b.id].upgradeEndAt !== null), [state.buildings]);
+  const activeUpgrades = useMemo(() => BUILDING_LIST.filter((b) => state.buildings[b.id]?.upgradeEndAt !== null), [state.buildings]);
   const now = Date.now();
   const resIconMap: Record<Exclude<ResourceType, 'eunbyeong'>, string> = { rice: 'icon_rice', wood: 'icon_wood', stone: 'icon_stone', iron: 'icon_iron' };
 
   const triggerHarvest = (bId: BuildingId, pos: { x: number; y: number }, amount: number, resource: Exclude<ResourceType, 'eunbyeong'>) => {
-    onCollectBuilding(bId);
+    sound.coin(); onCollectBuilding(bId);
     const id = effectIdRef.current++;
     setHarvestEffects((prev) => [...prev, { id, x: pos.x, y: pos.y, amount, resource }]);
-    window.setTimeout(() => setHarvestEffects((prev) => prev.filter((item) => item.id !== id)), 900);
+    window.setTimeout(() => setHarvestEffects((prev) => prev.filter((e) => e.id !== id)), 900);
   };
 
-  const gatePct = Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100);
   const vw = viewportRef.current?.clientWidth || 390;
   const vh = viewportRef.current?.clientHeight || 620;
-  const worldTx = vw / 2 - cam.x * cam.zoom;
-  const worldTy = vh / 2 - cam.y * cam.zoom;
+  const tx = vw / 2 - cam.x * cam.zoom;
+  const ty = vh / 2 - cam.y * cam.zoom;
+  const wallState = state.buildings.wall;
+  const wallLv = wallState?.level ?? 0;
+  const wallUpgrading = Boolean(wallState?.upgradeEndAt && wallState.upgradeEndAt > now);
+  const wallLabel = wallLv >= 3 ? '석축 성벽' : wallLv >= 1 ? '목책 방벽' : '본진 방어';
+  const builtCount = getBuiltCount(state);
 
   return (
     <div
@@ -940,154 +956,117 @@ export const TownView: React.FC<TownViewProps> = ({
       onPointerMove={onMapPointerMove}
       onPointerUp={onMapPointerUp}
       onPointerCancel={onMapPointerUp}
-      className="relative w-full h-full overflow-hidden bg-[#558c34] touch-none cursor-grab active:cursor-grabbing"
+      onWheel={(e) => setCam((p) => clampCam(p.x, p.y, p.zoom * (e.deltaY > 0 ? 0.92 : 1.08)))}
+      className="relative w-full h-full overflow-hidden select-none touch-none bg-[#538436] cursor-grab active:cursor-grabbing"
     >
       {/* ============================================================
-          SPRAWLING 1080 x 1520 4-DIRECTIONAL PANNABLE & ZOOMABLE WORLD
+          SEAMLESS 1080 x 1520 4-DIRECTIONAL WILDERNESS VALLEY + LIVE COMBAT WORLD
          ============================================================ */}
       <div
         className="absolute top-0 left-0 origin-top-left will-change-transform"
         style={{
           width: WORLD_W,
           height: WORLD_H,
-          transform: 'translate3d(' + worldTx + 'px, ' + worldTy + 'px, 0) scale(' + cam.zoom + ')',
+          transform: 'translate3d(' + tx + 'px, ' + ty + 'px, 0) scale(' + cam.zoom + ')',
         }}
       >
-        {/* UPPER 1080 x 880: WILDERNESS-TO-TOWN PROGRESSION GROUNDS */}
-        <div className="relative w-full overflow-hidden" style={{ height: TOWN_H }}>
-          <AssetImg
-            assetKey="bg_wilderness_town"
-            alt="개경 황무지 개척지"
-            className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-          />
-          <AssetImg
-            assetKey="bg_town_map"
-            alt="개경 성채 영지"
-            className={
-              'absolute inset-0 w-full h-full object-cover object-center pointer-events-none transition-opacity duration-1000 ' +
-              (getBuiltCount(state) >= 6 ? 'opacity-100' : 'opacity-0')
-            }
-          />
-          <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#5c3a21]/80 to-transparent pointer-events-none" />
+        {/* UNIFIED SCENIC BACKGROUND: Pure wall-less Kingdom Rush pine valley covering BOTH town & battle! */}
+        <AssetImg
+          assetKey="bg_open_wilderness_valley"
+          alt="개경 순수 황무지 계곡"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+        />
 
-          {/* Walking Kingdom Rush Goryeo Villagers with Comic Speech Bubbles */}
+        {/* UPPER 1080 x 900: OPEN WILDERNESS TOWN CLEARING */}
+        <div className="relative w-full" style={{ height: TOWN_H }}>
+          {/* Walking Goryeo Villagers with Chibi Cartoon Sprites & Occasional Speech Bubbles */}
           {VILLAGER_ROUTES.map((v, idx) => {
-            const pos = sampleRoute(v.points, clock * v.speed + v.phase);
-            const bob = Math.abs(Math.sin(clock * 8 + v.id * 1.4)) * 3.5;
-            const cycleSlot = Math.floor(clock / 4.2);
-            const activeSpeakerA = cycleSlot % VILLAGER_ROUTES.length;
-            const activeSpeakerB = (cycleSlot + 3) % VILLAGER_ROUTES.length;
-            const showSpeech = idx === activeSpeakerA || idx === activeSpeakerB;
-            const quote = VILLAGER_QUOTES[(cycleSlot + idx) % VILLAGER_QUOTES.length];
+            const p = sampleRoute(v.points, clock * v.speed + v.phase);
+            const bob = Math.abs(Math.sin(clock * 7 + v.id)) * 3.5;
+            const quoteCycle = Math.floor((clock + idx * 3.7) / 8);
+            const quotePhase = (clock + idx * 3.7) % 8;
+            const showBubble = idx < 3 && quotePhase < 2.6;
+            const quoteText = VILLAGER_QUOTES[(quoteCycle + idx) % VILLAGER_QUOTES.length];
             return (
-              <div key={v.id} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: pos.x, top: pos.y, zIndex: Math.round(pos.y / 10) + 5 }}>
-                {showSpeech && (
-                  <div
-                    key={cycleSlot + '-' + v.id}
-                    className="absolute -top-9 left-1/2 animate-speech-fade whitespace-nowrap z-30"
-                  >
-                    <div className="relative px-2.5 py-0.5 rounded-xl bg-[#fff9e6] border-2 border-[#3b2008] text-[10px] font-black text-[#2d1b0e] shadow-md">
-                      {quote}
-                      <span className="absolute left-1/2 -bottom-1.5 -translate-x-1/2 w-2.5 h-2.5 bg-[#fff9e6] border-r-2 border-b-2 border-[#3b2008] rotate-45" />
-                    </div>
+              <div key={v.id} className="pointer-events-none absolute z-10" style={{ left: p.x, top: p.y, transform: 'translate(-50%, -85%)' }}>
+                {showBubble && (
+                  <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#fff9e6]/95 border-[1.5px] border-[#3b2008] text-[9.5px] font-black text-[#3b2008] whitespace-nowrap shadow-md">
+                    {quoteText}
+                    <span className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-2 h-2 bg-[#fff9e6] border-r-[1.5px] border-b-[1.5px] border-[#3b2008] rotate-45" />
                   </div>
                 )}
-                <div className="relative flex flex-col items-center" style={{ transform: 'translateY(' + -bob + 'px)' }}>
-                  <div className="w-7 h-2 rounded-full bg-[#241306]/35 blur-[1px] translate-y-10" />
-                  <AssetImg
-                    assetKey="unit_villager"
-                    alt="고려 백성"
-                    className="w-11 h-11 object-contain drop-shadow-[0_2px_2px_rgba(30,15,5,0.55)]"
-                    style={{ transform: 'scaleX(' + (pos.facingLeft ? -1 : 1) + ')' }}
-                  />
+                <div className="relative flex flex-col items-center">
+                  <div
+                    className="relative"
+                    style={{
+                      transform: `translateY(${-bob}px) scaleX(${p.facingLeft ? -1 : 1})`,
+                    }}
+                  >
+                    <AssetImg
+                      assetKey="unit_villager"
+                      alt="고려 백성"
+                      className="w-11 h-11 object-contain drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]"
+                    />
+                  </div>
+                  <div className="-mt-1.5 w-6 h-2 rounded-full bg-black/30" />
                 </div>
               </div>
             );
           })}
 
-          {/* 13 Interactive Goryeo Buildings & Wilderness Construction Plots */}
-          {BUILDING_LIST.map((b) => {
+          {/* 13 Town Buildings (excluding 'wall' which renders dynamically across the valley choke point below) */}
+          {BUILDING_LIST.filter((b) => b.id !== 'wall').map((b) => {
             const bs = state.buildings[b.id];
             const pos = TOWN_POSITIONS[b.id];
             const isUnbuilt = bs.level === 0;
             const isUnlocked = state.buildings.gwana.level >= b.unlockTownLevel;
-            const isUpgrading = bs.upgradeEndAt !== null;
-            const remainSec = isUpgrading ? Math.max(0, Math.ceil((bs.upgradeEndAt! - now) / 1000)) : 0;
-            const pct = isUpgrading ? Math.min(100, Math.max(6, Math.round(((bs.upgradeTotalSec - remainSec) / Math.max(1, bs.upgradeTotalSec)) * 100))) : 0;
-            const canCollect = !isUnbuilt && b.produces && bs.pendingCollect >= 15;
-            const sizePx = Math.round((isUnbuilt ? 86 : 108) * pos.scale);
+            const isUpgrading = Boolean(bs.upgradeEndAt && bs.upgradeEndAt > now);
+            const remSec = isUpgrading && bs.upgradeEndAt ? Math.ceil((bs.upgradeEndAt - now) / 1000) : 0;
+            const pct = isUpgrading && bs.upgradeTotalSec > 0 ? Math.min(100, Math.max(6, Math.round(((bs.upgradeTotalSec - remSec) / bs.upgradeTotalSec) * 100))) : 0;
+            const canCollect = !isUnbuilt && b.produces && bs.pendingCollect >= 12;
 
             return (
-              <div key={b.id} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: pos.x, top: pos.y, zIndex: Math.round(pos.y / 8) + 10 }}>
+              <div
+                key={b.id}
+                className="absolute -translate-x-1/2 -translate-y-1/2"
+                style={{ left: pos.x, top: pos.y, zIndex: Math.round(pos.y / 10) }}
+              >
                 {canCollect && b.produces && (
                   <button
                     onClick={(e) => { e.stopPropagation(); triggerHarvest(b.id, pos, Math.floor(bs.pendingCollect), b.produces!); }}
-                    className="mb-1 px-2.5 py-1 rounded-full ks-btn-gold text-xs font-black flex items-center gap-1 animate-float cursor-pointer z-20"
+                    className="absolute -top-9 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2.5 py-1 rounded-full ks-btn-gold text-xs font-black animate-comic-bounce cursor-pointer whitespace-nowrap"
                   >
                     <AssetImg assetKey={resIconMap[b.produces]} alt={b.produces} className="w-4 h-4 object-contain" />
-                    <span>+{formatNum(Math.floor(bs.pendingCollect))}</span>
+                    <span>+{formatNum(bs.pendingCollect)}</span>
                   </button>
                 )}
 
-                {isUnbuilt && !isUpgrading && isUnlocked && (
-                  <div className="pointer-events-none mb-0.5 px-2.5 py-0.5 rounded-full ks-btn-gold text-[10.5px] font-black text-[#361c04] shadow-md animate-bounce z-20">
-                    건설
-                  </div>
-                )}
-
                 <button
-                  onClick={(e) => { e.stopPropagation(); sound.tap(); onSelectBuilding(b.id); }}
-                  className="relative flex flex-col items-center active:scale-95 transition-transform cursor-pointer"
+                  onClick={() => { if (!panDragRef.current?.moved) { sound.tap(); onSelectBuilding(b.id); } }}
+                  className="group relative flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="relative flex items-center justify-center" style={{ width: sizePx, height: sizePx }}>
-                    {isUnbuilt && !isUpgrading && isUnlocked && (
-                      <div className="pointer-events-none absolute inset-x-1 bottom-0.5 h-8 rounded-full bg-[#ffd95e]/40 border-2 border-dashed border-[#ffe27a] blur-[0.5px] animate-pulse" />
-                    )}
-                    {!isUnbuilt && bs.level >= 5 && (
-                      <div
-                        className={
-                          'pointer-events-none absolute inset-2 rounded-full blur-md opacity-55 ' +
-                          (bs.level >= 10
-                            ? 'bg-radial from-[#ffd95e]/75 to-transparent'
-                            : 'bg-radial from-[#63e0b5]/65 to-transparent')
-                        }
-                      />
-                    )}
-                    {isUnbuilt && !isUpgrading ? (
-                      <AssetImg
-                        assetKey={isUnlocked ? 'ui_plot_signpost' : 'ui_plot_wilderness'}
-                        alt={isUnlocked ? b.name + ' 건설 부지' : '미개척 황무지'}
-                        className={
-                          'relative z-10 w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' +
-                          (isUnlocked ? '' : 'opacity-90 saturate-90')
-                        }
-                      />
+                  <div className="relative flex items-center justify-center" style={{ width: Math.round(114 * pos.scale), height: Math.round(114 * pos.scale) }}>
+                    {isUnbuilt ? (
+                      isUpgrading ? (
+                        <>
+                          <AssetImg assetKey="ui_plot_signpost" alt={b.name} className="w-4/5 h-4/5 object-contain opacity-85 drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)]" />
+                          <div className="pointer-events-none absolute inset-x-3 bottom-3 h-10 rounded-lg border-2 border-dashed border-[#ffd95e] bg-[#4a2b13]/45 flex items-center justify-center">
+                            <Hammer className="w-6 h-6 text-[#ffd95e] animate-bounce" />
+                          </div>
+                        </>
+                      ) : isUnlocked ? (
+                        <div className="relative w-full h-full flex items-center justify-center">
+                          <AssetImg assetKey="ui_plot_signpost" alt={b.name + ' 건설 부지'} className="w-[74%] h-[74%] object-contain drop-shadow-[0_6px_7px_rgba(0,0,0,0.45)] animate-comic-bounce" />
+                          <span className="absolute top-1.5 right-2.5 px-2 py-0.5 rounded-full ks-btn-gold text-[10px] font-black shadow">건설</span>
+                        </div>
+                      ) : (
+                        <AssetImg assetKey="ui_plot_wilderness" alt="미개척 황무지" className="w-[76%] h-[76%] object-contain opacity-90 drop-shadow-[0_5px_6px_rgba(0,0,0,0.4)]" />
+                      )
                     ) : (
-                      <AssetImg
-                        assetKey={b.assetKey}
-                        alt={b.name}
-                        className={
-                          'relative z-10 w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' +
-                          (isUpgrading && isUnbuilt ? 'opacity-75 brightness-95 ' : isUpgrading ? 'brightness-90 ' : '') +
-                          (bs.level >= 10 ? 'animate-tier-gold' : bs.level >= 5 ? 'animate-tier-celadon' : '')
-                        }
-                      />
+                      <AssetImg assetKey={b.assetKey} alt={b.name} className={'w-full h-full object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.5)] ' + (isUpgrading ? 'opacity-85' : '')} />
                     )}
-                    {!isUnbuilt && bs.level >= 5 && !isUpgrading && (
-                      <div
-                        className={
-                          'absolute -top-1 -left-1 z-20 px-1.5 py-0.5 rounded-full border-2 text-[9px] font-black shadow-md flex items-center gap-0.5 ' +
-                          (bs.level >= 10
-                            ? 'bg-gradient-to-b from-[#ffe27a] to-[#d4890d] border-[#4d2704] text-[#2e1603]'
-                            : 'bg-gradient-to-b from-[#7ce8c3] to-[#2e8f75] border-[#113d32] text-[#0b2922]')
-                        }
-                      >
-                        <Sparkles className="w-2.5 h-2.5" />
-                        <span>{bs.level >= 10 ? '황실' : '청자'}</span>
-                      </div>
-                    )}
-                    {isUpgrading && (
-                      <div className="absolute -top-1 -right-1 z-20 w-7 h-7 rounded-full bg-[#ffd95e] border-2 border-[#4d2d15] flex items-center justify-center animate-bounce shadow-md">
+                    {isUpgrading && !isUnbuilt && (
+                      <div className="absolute -top-2 -right-2 w-8 h-8 rounded-full ks-btn-gold flex items-center justify-center animate-bounce">
                         <Hammer className="w-4 h-4 text-[#361c04]" />
                       </div>
                     )}
@@ -1122,6 +1101,60 @@ export const TownView: React.FC<TownViewProps> = ({
             );
           })}
 
+          {/* BUILDABLE VALLEY WALL AT CHOKE POINT (y = 895):
+              Lv.0 = PURE OPEN WILDERNESS (no wall at all! just an off-road clickable signpost)
+              Lv.1-2 = Wooden Palisade Wall spanning the valley choke point
+              Lv.3+ = Grand Goryeo Stone Fortress Wall spanning the valley choke point */}
+          <div
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-[95]"
+            style={{ left: wallLv === 0 ? 650 : 540, top: 892 }}
+          >
+            <button
+              onClick={() => { if (!panDragRef.current?.moved) { sound.tap(); onSelectBuilding('wall'); } }}
+              className="group relative flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
+            >
+              {wallLv === 0 ? (
+                <>
+                  <div className="relative w-24 h-24 flex items-center justify-center">
+                    <AssetImg
+                      assetKey="ui_plot_signpost"
+                      alt="방벽 건설 부지"
+                      className="w-[78%] h-[78%] object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)] animate-comic-bounce"
+                    />
+                    <span className="absolute top-1 right-1 px-2 py-0.5 rounded-full ks-btn-gold text-[10px] font-black shadow">
+                      {wallUpgrading ? '축성중' : '방벽'}
+                    </span>
+                  </div>
+                  <div className="-mt-1 px-2.5 py-0.5 rounded-lg bg-[#2f5229]/92 border-2 border-[#ffd95e] shadow-md">
+                    <span className="text-[11px] font-black text-[#fff7dc] whitespace-nowrap">
+                      {wallUpgrading ? '목책 방벽 신축중...' : '방벽 건설 터'}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="relative flex items-center justify-center" style={{ width: wallLv >= 3 ? 620 : 540, height: wallLv >= 3 ? 132 : 112 }}>
+                    <AssetImg
+                      assetKey={wallLv >= 3 ? 'building_wall_fortress' : 'building_wall_palisade'}
+                      alt={wallLv >= 3 ? '개경 석축 성벽' : '목책 방벽'}
+                      className="w-full h-full object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.55)]"
+                    />
+                    {wallUpgrading && (
+                      <div className="absolute top-0 right-16 w-8 h-8 rounded-full ks-btn-gold flex items-center justify-center animate-bounce">
+                        <Hammer className="w-4 h-4 text-[#361c04]" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="-mt-3 px-3 py-0.5 rounded-full ks-ribbon text-[11px] font-black flex items-center gap-1.5 shadow-lg">
+                    <Shield className="w-3.5 h-3.5 text-[#ffd95e]" />
+                    <span>{wallLv >= 3 ? '개경 석축 성벽' : '목책 방벽'}</span>
+                    <span className="text-[#ffd95e]">Lv.{wallLv}</span>
+                  </div>
+                </>
+              )}
+            </button>
+          </div>
+
           {/* Golden Dust & Leaf Burst on Lv.0 -> Lv.1 New Construction Completion */}
           {buildBursts.map((bb) => (
             <div key={bb.id} className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-1/2" style={{ left: bb.x, top: bb.y }}>
@@ -1144,136 +1177,160 @@ export const TownView: React.FC<TownViewProps> = ({
           ))}
         </div>
 
-        {/* MIDDLE 1080 x 40: FORTIFIED GORYEO STONE CASTLE WALL & ARCHED GATE */}
-        <div className="relative w-full bg-gradient-to-b from-[#7a6b5b] via-[#5c4f41] to-[#3f342a] border-y-4 border-[#2b1a0d] flex items-center justify-center" style={{ height: WALL_H }}>
-          <div className="pointer-events-none absolute -top-3 inset-x-0 h-3" style={{ backgroundImage: 'repeating-linear-gradient(90deg, #877765 0 22px, transparent 22px 34px)' }} />
-          <div className="px-6 py-1 rounded-full ks-ribbon text-xs font-black tracking-wider">개경 남대문 · 성문 방어선</div>
-        </div>
-
-        {/* LOWER 1080 x 600: LIVE REAL-TIME SIEGE APPROACH ROAD CANVAS */}
+        {/* LOWER 1080 x 620: TRANSPARENT LIVE NON-STOP VALLEY COMBAT CANVAS */}
         <div className="relative w-full" style={{ height: BATTLE_H }}>
           <canvas ref={canvasRef} width={WORLD_W} height={BATTLE_H} className="w-full h-full block" />
         </div>
       </div>
 
       {/* ============================================================
-          FIXED VIEWPORT HUD OVERLAYS (ALWAYS CRISP & ACCESSIBLE)
+          CLEAN KINGSHOT-STYLE VIEWPORT HUD OVERLAYS
          ============================================================ */}
-            {/* Top-Left: Town Prosperity Pill */}
+      {/* Top-Left: Compact Wilderness Prosperity Pill */}
       <div className="absolute top-1.5 left-1.5 z-30">
-        <div className="px-2 py-1 rounded-xl bg-[#38210f]/92 border-2 border-[#d4a254] text-[9.5px] font-black text-[#fff3d1] flex items-center gap-1.5 shadow-md">
-          <AssetImg assetKey={getBuiltCount(state) >= 6 ? 'ui_nav_town' : 'ui_plot_signpost'} alt="개척도" className="w-4 h-4 object-contain shrink-0" />
-          <span>{getBuiltCount(state) >= 6 ? '고을 번영' : '황무지 개척'}</span>
-          <span className="text-[#ffd95e] tabular-nums">{getBuiltCount(state)}/13</span>
+        <div className="px-2 py-0.5 rounded-xl bg-[#38210f]/90 border-2 border-[#d4a254] text-[9.5px] font-black text-[#fff3d1] flex items-center gap-1 shadow-md">
+          <AssetImg assetKey={builtCount >= 6 ? 'ui_nav_town' : 'ui_plot_signpost'} alt="개척도" className="w-4 h-4 object-contain shrink-0" />
+          <span>{builtCount >= 6 ? '고을 번영' : '황무지'}</span>
+          <span className="text-[#ffd95e] tabular-nums">{builtCount}/{BUILDING_LIST.length}</span>
         </div>
       </div>
 
-      {/* Left Vertical Rail below Wave Bar: Illustrated Kingdom Rush Event & Edict Buttons */}
-      <div className="absolute top-[72px] left-1.5 z-30 flex flex-col gap-1">
-        <button onClick={() => { sound.tap(); onOpenEvents('tiger'); }} className="pl-1 pr-2 py-0.5 rounded-xl ks-btn-red text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <AssetImg assetKey="ui_event_tiger" alt="호랑이" className="w-5 h-5 object-contain shrink-0" /><span>대호 사냥</span>
-        </button>
-        <button onClick={() => { sound.tap(); onOpenEvents('waegu'); }} className="pl-1 pr-2 py-0.5 rounded-xl bg-[#4a2614]/92 border-2 border-[#d97742] text-[#fff2d6] text-[9.5px] font-black flex items-center gap-1 shadow-md cursor-pointer">
-          <AssetImg assetKey="ui_event_waegu" alt="왜구" className="w-5 h-5 object-contain shrink-0" /><span>왜구 보복</span>
-        </button>
-        <button onClick={() => { sound.tap(); onOpenEvents('calendar'); }} className="pl-1 pr-2 py-0.5 rounded-xl ks-btn-gold text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <AssetImg assetKey="ui_event_castle" alt="왕성전" className="w-5 h-5 object-contain shrink-0" /><span>왕성·일정</span>
-        </button>
-        <button onClick={() => { sound.tap(); onOpenEdicts(); }} className="pl-1 pr-2 py-0.5 rounded-xl ks-btn-celadon text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <AssetImg assetKey="ui_edict" alt="교서" className="w-5 h-5 object-contain shrink-0" /><span>조정 교서</span>
-        </button>
+      {/* Top-Center: Sleek Kingshot Non-Stop Wave & Defense HP Pill */}
+      <div className="pointer-events-none absolute top-1.5 left-[94px] right-[112px] z-30">
+        <div className="px-2 py-1 rounded-xl bg-[#38210f]/90 border-2 border-[#ffd95e]/90 shadow-lg">
+          <div className="flex items-center justify-between text-[9.5px] font-black text-[#fff5dc] game-outline-sm leading-none mb-1">
+            <span className="flex items-center gap-1 text-[#ffe478]">
+              <Swords className="w-3 h-3 text-[#ff8b5e]" />
+              제{hudSnap.wave}침공
+            </span>
+            <span className="text-[#7bf28a] tabular-nums">적 {hudSnap.activeEnemies} · {hudSnap.waveKills}/{KILLS_PER_WAVE}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="text-[8.5px] font-black text-[#ffd95e] whitespace-nowrap">{wallLabel}</span>
+            <div className="flex-1 h-2 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#38b853] to-[#7bf28a] transition-all"
+                style={{ width: Math.max(4, Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100)) + '%' }}
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Top-Right: Quest & Active Build Speedup */}
-      <div className="absolute top-1.5 right-1.5 z-30 flex flex-col items-end gap-1 max-w-[162px]">
-        {currentQuest && (
+      {/* Left Vertical Rail: Compact Illustrated Event & Edict Buttons (Zero overlap!) */}
+      <div className="absolute top-[52px] left-1.5 z-30 flex flex-col gap-1">
+        <button onClick={() => { sound.tap(); onOpenEvents('tiger'); }} className="pl-1 pr-1.5 py-0.5 rounded-xl ks-btn-red text-[9px] font-black flex items-center gap-1 cursor-pointer">
+          <AssetImg assetKey="ui_event_tiger" alt="대호" className="w-5 h-5 object-contain shrink-0 drop-shadow" /><span>대호</span>
+        </button>
+        <button onClick={() => { sound.tap(); onOpenEvents('waegu'); }} className="pl-1 pr-1.5 py-0.5 rounded-xl ks-btn-celadon text-[9px] font-black flex items-center gap-1 cursor-pointer">
+          <AssetImg assetKey="ui_event_waegu" alt="왜구" className="w-5 h-5 object-contain shrink-0 drop-shadow" /><span>왜구</span>
+        </button>
+        <button onClick={() => { sound.tap(); onOpenEdicts(); }} className="pl-1 pr-1.5 py-0.5 rounded-xl ks-btn-gold text-[9px] font-black flex items-center gap-1 cursor-pointer">
+          <AssetImg assetKey="ui_edict" alt="교서" className="w-5 h-5 object-contain shrink-0 drop-shadow" /><span>교서</span>
+        </button>
+        {wallLv === 0 && (
           <button
-            onClick={() => { sound.tap(); if (questReady) onClaimQuest(currentQuest.id); else if (currentQuest.focusBuilding) onSelectBuilding(currentQuest.focusBuilding); else if (currentQuest.focusTab) onSwitchTab(currentQuest.focusTab); }}
-            className={'px-2 py-1 rounded-xl border-2 text-left shadow-md cursor-pointer active:scale-95 ' + (questReady ? 'ks-btn-green' : 'bg-[#fbf3df]/95 border-[#5c3a21] text-[#2d1b0e]')}
+            onClick={() => { sound.tap(); jumpCamera(600, 880, 0.78); onSelectBuilding('wall'); }}
+            className="pl-1 pr-1.5 py-0.5 rounded-xl ks-btn-green text-[9px] font-black flex items-center gap-1 cursor-pointer animate-pulse"
           >
-            <div className="flex items-center gap-1">
-              {questReady ? <AssetImg assetKey="icon_chest" alt="보상" className="w-4 h-4 object-contain shrink-0 animate-bounce" /> : <AssetImg assetKey="icon_scroll" alt="임무" className="w-4 h-4 object-contain shrink-0" />}
-              <span className="text-[9.5px] font-black truncate max-w-[128px]">{questReady ? '보상: ' : ''}{currentQuest.title}</span>
-            </div>
+            <Shield className="w-3.5 h-3.5 shrink-0" /><span>방벽</span>
           </button>
         )}
-        {activeUpgrades.slice(0, 1).map((b) => {
-          const bs = state.buildings[b.id];
-          const rem = Math.max(0, Math.ceil((bs.upgradeEndAt! - now) / 1000));
-          return (
-            <button key={b.id} onClick={() => { sound.tap(); onSpeedupBuilding(b.id, 'item1m'); }} className="px-2 py-1 rounded-xl ks-btn-gold text-[9px] font-black flex items-center gap-1 cursor-pointer">
-              <Zap className="w-3 h-3" /><span>{b.name} {formatSec(rem)}</span>
-            </button>
-          );
-        })}
       </div>
 
-      {/* Compact Wave & Gate Status Strip */}
-      <div className="absolute top-10 left-1.5 z-30 flex items-center gap-1">
-        <div className="px-2 py-0.5 rounded-lg ks-ribbon text-[9.5px] font-black whitespace-nowrap flex items-center gap-1">
-          <Swords className="w-3 h-3 text-[#ffe078]" />
-          <span>{combatMode === 'tiger' ? '호랑이 토벌' : combatMode === 'waegu' ? '왜구 격퇴' : '제 ' + hudSnap.wave + ' 파도'}</span>
-          <span className="text-[#ffe27a]">· 적 {hudSnap.remaining}</span>
+      {/* Right Vertical Rail: Camera Quick-Jump + Zoom + Auto/2x Speed */}
+      <div className="absolute top-1.5 right-1.5 z-30 flex flex-col gap-1 items-end">
+        <div className="flex gap-1">
+          <button onClick={() => jumpCamera(540, 420, 0.68)} className="px-2 py-1 rounded-lg ks-btn-wood text-[9.5px] font-black flex items-center gap-1 cursor-pointer" title="관아 영지로 이동">
+            <Landmark className="w-3 h-3 text-[#ffd95e]" /><span>관아</span>
+          </button>
+          <button onClick={() => jumpCamera(540, 1140, 0.74)} className="px-2 py-1 rounded-lg ks-btn-red text-[9.5px] font-black flex items-center gap-1 cursor-pointer" title="실시간 계곡 전장으로 이동">
+            <Swords className="w-3 h-3" /><span>전장</span>
+          </button>
         </div>
-        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#2e1809]/90 border border-[#9e6e3e]">
-          <Shield className="w-3 h-3 text-[#54c4b4]" />
-          <span className="text-[9px] font-black text-[#7bf28a]">{gatePct}%</span>
-        </div>
-        <button onClick={() => { sound.tap(); setAutoSkill((v) => !v); }} className={'px-1.5 py-0.5 rounded-md text-[9px] font-black cursor-pointer ' + (autoSkill ? 'ks-btn-green' : 'ks-btn-wood')}>자동</button>
-        <button onClick={() => { sound.tap(); setSpeed2x((v) => !v); }} className={'px-1.5 py-0.5 rounded-md text-[9px] font-black cursor-pointer ' + (speed2x ? 'ks-btn-gold' : 'ks-btn-wood')}>{speed2x ? '2x' : '1x'}</button>
-        <button onClick={() => { sound.tap(); onChangeCombatMode(combatMode === 'standard' ? 'boss' : 'standard'); }} className="px-1.5 py-0.5 rounded-md ks-btn-red text-[9px] font-black flex items-center gap-0.5 cursor-pointer">
-          <Skull className="w-3 h-3" /><span>{combatMode === 'standard' ? '보스' : '일반'}</span>
-        </button>
-      </div>
-
-      {/* Right-Side Quick Camera Pills ("관아" / "성문 전투") + Zoom (+/-) */}
-      <div className="absolute right-1.5 bottom-16 z-30 flex flex-col items-end gap-1.5">
-        <button onClick={() => jumpCamera(WORLD_W * 0.5, 420, 0.72)} className="px-2.5 py-1 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md">
-          <Landmark className="w-3 h-3" /><span>관아</span>
-        </button>
-        <button onClick={() => jumpCamera(WORLD_W * 0.5, 1080, 0.74)} className="px-2.5 py-1 rounded-xl ks-btn-red text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md">
-          <Swords className="w-3 h-3" /><span>성문 전투</span>
-        </button>
-        <div className="flex flex-col gap-1">
-          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom + 0.16)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer" title="확대"><Plus className="w-4 h-4" /></button>
-          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom - 0.16)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer" title="축소"><Minus className="w-4 h-4" /></button>
+        <div className="flex gap-1">
+          <button onClick={() => setCam((p) => clampCam(p.x, p.y, p.zoom + 0.14))} className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer" title="확대"><Plus className="w-3.5 h-3.5" /></button>
+          <button onClick={() => setCam((p) => clampCam(p.x, p.y, p.zoom - 0.14))} className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer" title="축소"><Minus className="w-3.5 h-3.5" /></button>
+          <button onClick={() => setAutoSkill((v) => !v)} className={'px-1.5 h-6 rounded-lg text-[9px] font-black cursor-pointer ' + (autoSkill ? 'ks-btn-green' : 'ks-btn-wood')}>자동</button>
+          <button onClick={() => setSpeed2x((v) => !v)} className={'px-1.5 h-6 rounded-lg text-[9px] font-black cursor-pointer ' + (speed2x ? 'ks-btn-gold' : 'ks-btn-wood')}>2배</button>
         </div>
       </div>
 
-      {/* Dedicated Bottom-Left Virtual Joystick Pad (Moves Commander without panning map!) */}
+      {/* Compact Active Upgrade Queue Pill (Right-Middle) */}
+      {activeUpgrades.length > 0 && (
+        <div className="absolute top-[74px] right-1.5 z-30 flex flex-col gap-1">
+          {activeUpgrades.slice(0, 1).map((b) => {
+            const bs = state.buildings[b.id];
+            const rem = bs.upgradeEndAt ? Math.max(0, Math.ceil((bs.upgradeEndAt - now) / 1000)) : 0;
+            return (
+              <div key={b.id} className="px-2 py-1 rounded-xl ks-wood-bar flex items-center gap-1.5 text-[9.5px] font-black text-[#fff5dc]">
+                <Hammer className="w-3 h-3 text-[#ffd95e]" />
+                <span className="max-w-[60px] truncate">{b.name}</span>
+                <span className="text-[#ffd95e] tabular-nums">{formatSec(rem)}</span>
+                <button onClick={() => { sound.tap(); onSpeedupBuilding(b.id, 'item1m'); }} className="px-1.5 py-0.5 rounded-md ks-btn-gold text-[9px] flex items-center gap-0.5 cursor-pointer">
+                  <Zap className="w-2.5 h-2.5" />가속
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Compact Chapter Quest Pill (Bottom-Right above Hero Skill Bar) */}
+      {currentQuest && (
+        <button
+          onClick={() => {
+            sound.tap();
+            if (questReady) onClaimQuest(currentQuest.id);
+            else if (currentQuest.focusBuilding) {
+              const pos = TOWN_POSITIONS[currentQuest.focusBuilding];
+              jumpCamera(pos.x, pos.y, 0.78);
+              onSelectBuilding(currentQuest.focusBuilding);
+            } else if (currentQuest.focusTab) onSwitchTab(currentQuest.focusTab);
+          }}
+          className={'absolute right-2 bottom-[66px] z-30 max-w-[186px] px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-lg ' + (questReady ? 'ks-btn-green animate-comic-bounce' : 'ks-wood-bar border-[#ffd95e]/80')}
+        >
+          <CheckCircle2 className={'w-3.5 h-3.5 shrink-0 ' + (questReady ? 'text-white' : 'text-[#ffd95e]')} />
+          <span className="text-[10px] font-black text-[#fff5dc] truncate game-outline-sm">
+            {questReady ? '보상 수령: ' + currentQuest.title : currentQuest.title}
+          </span>
+        </button>
+      )}
+
+      {/* Dedicated Bottom-Left Commander Virtual Joystick */}
       <div
         onPointerDown={onJoyDown}
         onPointerMove={onJoyMove}
         onPointerUp={onJoyUp}
         onPointerCancel={onJoyUp}
-        className="absolute left-2.5 bottom-16 z-30 w-[72px] h-[72px] rounded-full bg-[#3e2412]/72 border-2 border-[#ffd95e]/85 shadow-xl flex items-center justify-center touch-none cursor-pointer"
+        className="absolute left-2 bottom-[64px] z-30 w-[66px] h-[66px] rounded-full bg-[#3e2412]/72 border-2 border-[#ffd95e]/85 shadow-xl flex items-center justify-center touch-none cursor-pointer"
         title="성주 직접 이동 조이스틱"
       >
         <div
-          className="w-8 h-8 rounded-full ks-btn-gold flex items-center justify-center pointer-events-none shadow-md"
-          style={{ transform: 'translate(' + (joyKnob.dx * 20) + 'px, ' + (joyKnob.dy * 20) + 'px)' }}
+          className="w-7 h-7 rounded-full ks-btn-gold flex items-center justify-center pointer-events-none shadow-md"
+          style={{ transform: 'translate(' + (joyKnob.dx * 18) + 'px, ' + (joyKnob.dy * 18) + 'px)' }}
         >
           <Swords className="w-3.5 h-3.5 text-[#361c04]" />
         </div>
-        <span className="pointer-events-none absolute -bottom-4 text-[8.5px] font-black text-[#fff5dc] game-outline-sm whitespace-nowrap">성주 조작</span>
+        <span className="pointer-events-none absolute -bottom-3.5 text-[8.5px] font-black text-[#fff5dc] game-outline-sm whitespace-nowrap">성주 조작</span>
       </div>
 
       {/* Boss HP Bar */}
       {hudSnap.bossMaxHp > 0 && (
-        <div className="pointer-events-none absolute top-[72px] left-1/2 -translate-x-1/2 w-[78%] z-30 px-2.5 py-1 rounded-xl ks-wood-bar border-[#ffd95e]">
-          <div className="flex items-center justify-between text-[10px] font-black text-[#ffe478] game-outline-sm mb-0.5">
+        <div className="pointer-events-none absolute top-[54px] left-1/2 -translate-x-1/2 w-[56%] z-30 px-2 py-1 rounded-xl ks-wood-bar border-[#ffd95e]">
+          <div className="flex items-center justify-between text-[9.5px] font-black text-[#ffe478] game-outline-sm mb-0.5">
             <span className="flex items-center gap-1"><Skull className="w-3 h-3 text-[#ff6b5e]" />{hudSnap.bossName}</span>
-            <span>{formatNum(hudSnap.bossHp)} / {formatNum(hudSnap.bossMaxHp)}</span>
+            <span>{formatNum(hudSnap.bossHp)}</span>
           </div>
-          <div className="w-full h-2.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
             <div className="h-full bg-gradient-to-r from-[#e04338] via-[#ff7b29] to-[#ffd95e]" style={{ width: Math.round((hudSnap.bossHp / hudSnap.bossMaxHp) * 100) + '%' }} />
           </div>
         </div>
       )}
 
-      {/* Wave Victory / Event Arrival Banner */}
+      {/* Non-Blocking Golden Horn Wave / Boss Toast */}
       {bannerText && (
-        <div className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full ks-ribbon text-[11px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
+        <div className="pointer-events-none absolute top-[84px] left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 rounded-full ks-ribbon text-[10.5px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
           <span className="game-outline-sm">{bannerText}</span>
         </div>
       )}
