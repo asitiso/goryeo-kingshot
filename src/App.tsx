@@ -522,6 +522,13 @@ export default function App() {
                 onClaimRoyalOffice={game.claimRoyalOffice}
                 onClaimCastleChest={game.claimCastleChest}
                 onClaimKvkReward={game.claimKvkReward}
+                onJumpToManwoldae={() => {
+                  setShowCastleBattle(false);
+                  setActiveTab('world');
+                  window.setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent('goryeo:world-jump-manwoldae'));
+                  }, 60);
+                }}
               />
             )}
 
@@ -590,6 +597,7 @@ export default function App() {
                   setShowProfile(false);
                   setShowTruegold(true);
                 }}
+                onClaimDailySupply={game.claimVipDailyChest}
                 onUnlockOrEquipCastleSkin={game.unlockOrEquipCastleSkin}
               />
             )}

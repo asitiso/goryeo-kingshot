@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Backpack, Building2, Mail, Music, RotateCcw, Shield, Smile, TrendingUp, Volume2, VolumeX, X } from 'lucide-react';
-import { BUILDING_LIST, formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice, getTruegoldBonuses } from '../data/gameData';
+import { Backpack, Building2, HeartPulse, Mail, Music, RotateCcw, ScrollText, Shield, Smile, TrendingUp, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { BUILDING_LIST, EDICTS, formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice, getTruegoldBonuses } from '../data/gameData';
 import type { BuildingId, GameState, ResourceType } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -85,6 +85,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   const [now, setNow] = useState(Date.now());
   const [poppedRes, setPoppedRes] = useState<Record<string, number>>({});
   const [activeResKey, setActiveResKey] = useState<ResourceType | null>(null);
+  const [moraleOpen, setMoraleOpen] = useState(false);
   const prevResRef = useRef({
     rice: state.resources.rice,
     wood: state.resources.wood,
@@ -127,10 +128,10 @@ export const TopHud: React.FC<TopHudProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!state.pets?.activeSkill) return;
+    if (!state.pets?.activeSkill && !moraleOpen) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
-  }, [state.pets?.activeSkill]);
+  }, [state.pets?.activeSkill, moraleOpen]);
   const activePet = getActivePetSkill(state, now);
   const petCountdown = activePet
     ? String(Math.floor(activePet.remainingSec / 3600)).padStart(2, '0') +
@@ -145,6 +146,9 @@ export const TopHud: React.FC<TopHudProps> = ({
   const unreadMailCount = (state.mails || []).filter((m) => !m.read || (!m.claimed && m.rewards)).length;
   const moraleColor =
     state.morale >= 75 ? 'text-[#7bf28a]' : state.morale >= 45 ? 'text-[#ffd95e]' : 'text-[#ff786e]';
+  const moraleLabel = state.morale >= 75 ? '태평성대' : state.morale >= 45 ? '민심 안정' : '민심 불안';
+  const activeDecrees = EDICTS.filter((ed) => ed.durationSec > 0 && (state.activeBuffs[ed.buffType] || 0) > now);
+  const readyDecreeCount = EDICTS.filter((ed) => (state.edictCooldowns[ed.id] || 0) <= now).length;
 
   // Compute real hourly production & warehouse protection for resource popover
   const getResourceStats = (key: ResourceType) => {
@@ -182,16 +186,29 @@ export const TopHud: React.FC<TopHudProps> = ({
       style={{ paddingTop: 'calc(var(--sat) + 3px)' }}
     >
       {/* Row 1: Lord Avatar + Combat Power + Morale + Controls */}
-      <div className="flex items-center justify-between gap-1 mb-1">
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className="relative z-50 flex items-center justify-between gap-1 mb-1">
+        <div
+          className="flex items-center gap-1.5 min-w-0"
+          data-testid="tophud-governor-btn"
+          onClick={() => {
+            sound.tap();
+            setActiveResKey(null);
+            setMoraleOpen(false);
+            onOpenProfile();
+          }}
+        >
           <button
-            onClick={() => {
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
               sound.tap();
+              setActiveResKey(null);
+              setMoraleOpen(false);
               onOpenProfile();
             }}
             data-testid="governor-profile-btn"
             className="relative w-9 h-9 rounded-xl overflow-hidden border-2 border-[#ffd95e] shadow-[0_2px_0_#3a1c06] shrink-0 active:scale-95 bg-[#4a2b13] cursor-pointer"
-            title="성주 프로필 & 성주 장비"
+            title="성주 프로필 · 종합 전투력 상세"
           >
             <AssetImg assetKey="hero_gang_gamchan" alt="성주" className="w-full h-full object-cover" />
             <span className="absolute -bottom-0.5 right-0 px-1 py-0 bg-[#3a1d08] text-[9px] font-black text-[#ffe078] rounded-tl-md border-t border-l border-[#ffd95e]">
@@ -212,8 +229,11 @@ export const TopHud: React.FC<TopHudProps> = ({
                 {state.lordName}
               </button>
               <button
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   sound.tap();
+                  setActiveResKey(null);
+                  setMoraleOpen(false);
                   onOpenVip();
                 }}
                 data-testid="vip-badge-btn"
@@ -226,7 +246,8 @@ export const TopHud: React.FC<TopHudProps> = ({
                 <button
                   type="button"
                   data-testid="tophud-truegold-badge"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     sound.tap();
                     onOpenTruegold?.();
                   }}
@@ -254,7 +275,8 @@ export const TopHud: React.FC<TopHudProps> = ({
                 <button
                   type="button"
                   data-testid="tophud-pet-buff-pill"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     sound.tap();
                     onOpenPets?.();
                   }}
@@ -270,13 +292,15 @@ export const TopHud: React.FC<TopHudProps> = ({
 
         <div className="flex items-center gap-1 shrink-0">
           <button
+            type="button"
             onClick={() => {
               sound.tap();
-              onOpenEdicts();
+              setActiveResKey(null);
+              setMoraleOpen((prev) => !prev);
             }}
             data-testid="tophud-morale-btn"
-            className="flex items-center gap-1 px-1.5 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer"
-            title="백성 생존 & 민심 현황"
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer transition-all ${moraleOpen ? 'ring-2 ring-[#ffe478] border-[#ffe478]' : ''}`}
+            title="고을 민심 · 주민 현황 보기"
           >
             <Smile className={`w-3.5 h-3.5 ${moraleColor}`} />
             <span className={`text-[10px] font-black leading-none ${moraleColor}`}>{state.morale}%</span>
@@ -334,7 +358,7 @@ export const TopHud: React.FC<TopHudProps> = ({
       </div>
 
       {/* Row 2: 5 Tappable Kingshot Resource Pills (min-h 36px thumb-friendly) */}
-      <div className="grid grid-cols-5 gap-1">
+      <div className="relative z-50 grid grid-cols-5 gap-1">
         {(['rice', 'wood', 'stone', 'iron', 'eunbyeong'] as const).map((key) => (
           <ResourcePill
             key={key}
@@ -347,11 +371,157 @@ export const TopHud: React.FC<TopHudProps> = ({
             popKey={poppedRes[key]}
             onClick={() => {
               sound.tap();
+              setMoraleOpen(false);
               setActiveResKey((cur) => (cur === key ? null : key));
             }}
           />
         ))}
       </div>
+
+
+      {/* v38 1-Tap Morale & Villager Status Popover */}
+      {moraleOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setMoraleOpen(false)}
+          />
+          <div
+            data-testid="tophud-morale-popover"
+            className="absolute left-2 right-2 top-full mt-1.5 z-50 ks-panel rounded-2xl p-3 shadow-2xl animate-ks-modal-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] flex items-center justify-center shrink-0 shadow">
+                  <Smile className={`w-5 h-5 ${moraleColor}`} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h4 className="text-[13px] font-black text-[#2d1b0e]">고을 민심 · 주민 현황</h4>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-black ${
+                        state.morale >= 75
+                          ? 'bg-[#248732] text-[#fffdf2]'
+                          : state.morale >= 45
+                          ? 'bg-[#b56a0e] text-[#fffdf2]'
+                          : 'bg-[#b52a20] text-[#fffdf2]'
+                      }`}
+                    >
+                      {moraleLabel}
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-semibold text-[#6e4d2e] truncate">
+                    민심이 높을수록 고을 생산량과 세수 효율이 상승합니다
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="닫기"
+                onClick={() => {
+                  sound.tap();
+                  setMoraleOpen(false);
+                }}
+                className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4 text-[#ffe478]" />
+              </button>
+            </div>
+
+            {/* 3 Stat Cards: 민심 %, 건강도 %, 주민 수 */}
+            <div className="grid grid-cols-3 gap-1.5 mb-2.5 text-center">
+              <div className="ks-card-inset rounded-xl py-2 px-1.5">
+                <div className="text-[9px] font-bold text-[#6e4d2e] flex items-center justify-center gap-0.5">
+                  <Smile className="w-3 h-3 text-[#248732]" />
+                  <span>고을 민심</span>
+                </div>
+                <div className="text-[13px] font-black text-[#1d6b2b] tabular-nums mt-0.5">
+                  {state.morale}%
+                </div>
+                <div className="h-1.5 mt-1 rounded-full bg-[#dcc8a1] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#2ea33f] to-[#6ee07c]"
+                    style={{ width: `${Math.min(100, Math.max(4, state.morale))}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="ks-card-inset rounded-xl py-2 px-1.5">
+                <div className="text-[9px] font-bold text-[#6e4d2e] flex items-center justify-center gap-0.5">
+                  <HeartPulse className="w-3 h-3 text-[#c9382b]" />
+                  <span>주민 건강도</span>
+                </div>
+                <div className="text-[13px] font-black text-[#8f291e] tabular-nums mt-0.5">
+                  {state.health}%
+                </div>
+                <div className="h-1.5 mt-1 rounded-full bg-[#dcc8a1] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#d94d3d] to-[#f78e69]"
+                    style={{ width: `${Math.min(100, Math.max(4, state.health))}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="ks-card-inset rounded-xl py-2 px-1.5">
+                <div className="text-[9px] font-bold text-[#6e4d2e] flex items-center justify-center gap-0.5">
+                  <Users className="w-3 h-3 text-[#8a4706]" />
+                  <span>고을 주민 수</span>
+                </div>
+                <div className="text-[13px] font-black text-[#2d1b0e] tabular-nums mt-0.5">
+                  {state.totalVillagers}명
+                </div>
+                <div className="text-[8.5px] font-bold text-[#7d5125] mt-0.5">
+                  {(state.sickVillagers || 0) > 0 ? `환자 ${state.sickVillagers}명` : '전원 건강'}
+                </div>
+              </div>
+            </div>
+
+            {/* Active Decree Status Strip */}
+            <div className="rounded-xl bg-[#efe0be] border border-[#c8a873] px-2.5 py-2 mb-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ScrollText className="w-4 h-4 text-[#8a4706] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[10px] font-black text-[#4a2b13] truncate">
+                    {activeDecrees.length > 0
+                      ? `발령 중: ${activeDecrees.map((d) => d.name).join(' · ')}`
+                      : '발령 중인 영지 교서 없음'}
+                  </div>
+                  <div className="text-[9px] font-bold text-[#755336] truncate">
+                    {activeDecrees.length > 0
+                      ? `영지 생산·건설·민심 교서 효과 적용 중`
+                      : `즉시 발령 가능한 칙령 ${readyDecreeCount}종 대기 중`}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                  activeDecrees.length > 0
+                    ? 'bg-[#248732] text-[#fffdf2]'
+                    : 'bg-[#4a2b13] text-[#ffe478]'
+                }`}
+              >
+                {activeDecrees.length > 0 ? `발령 중 ${activeDecrees.length}` : `대기 ${readyDecreeCount}종`}
+              </span>
+            </div>
+
+            {/* 44px 1-Tap Shortcut to 영지 교서 */}
+            <button
+              type="button"
+              data-testid="tophud-open-edicts-btn"
+              onClick={() => {
+                sound.tap();
+                setMoraleOpen(false);
+                onOpenEdicts();
+              }}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl ks-btn-gold text-[#361c04] text-[12px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+            >
+              <ScrollText className="w-4 h-4 text-[#4a2604] shrink-0" />
+              <span>영지 교서 열기 (5대 칙령 발령)</span>
+            </button>
+          </div>
+        </>
+      )}
 
       {/* v30 1-Tap Resource Production & Warehouse Popover */}
       {activeResKey && activeMeta && activeStats && (

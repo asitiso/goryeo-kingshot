@@ -254,6 +254,17 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     }
   }, [bookmarks]);
 
+  useEffect(() => {
+    const onJumpManwoldae = () => {
+      panToSmooth(320, 320, 0.62);
+      setBookmarkPulse({ id: Date.now(), x: 320, y: 320, name: '만월대 왕성' });
+      if (bmPulseTimerRef.current) window.clearTimeout(bmPulseTimerRef.current);
+      bmPulseTimerRef.current = window.setTimeout(() => setBookmarkPulse(null), 2400);
+    };
+    window.addEventListener('goryeo:world-jump-manwoldae', onJumpManwoldae);
+    return () => window.removeEventListener('goryeo:world-jump-manwoldae', onJumpManwoldae);
+  }, []);
+
   const jumpToBookmark = (bm: WorldBookmark) => {
     sound.tap();
     setShowBookmarksModal(false);
@@ -1200,6 +1211,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           {unreadCount > 0 && <span className="px-1.5 rounded-full bg-[#e04338] text-white text-[9px]">{unreadCount}</span>}
         </button>
         <button
+          data-testid="world-kingcastle-btn"
           onClick={() => { sound.tap(); onOpenCastleBattle(); }}
           className="min-w-[82px] min-h-[34px] px-2.5 py-1.5 rounded-xl ks-btn-red text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shadow-md active:scale-95 transition-transform"
         >

@@ -6,6 +6,7 @@ import {
   Flame,
   Gift,
   Mail,
+  Navigation,
   Shield,
   Sparkles,
   Swords,
@@ -48,6 +49,7 @@ interface CastleBattleModalProps {
   onClaimRoyalOffice: (officeId: RoyalOfficeId) => void;
   onClaimCastleChest: (kind: 'participation' | 'ruler', threshold?: number) => void;
   onClaimKvkReward: (milestone: number) => void;
+  onJumpToManwoldae?: () => void;
 }
 
 const PARTICIPATION_CHESTS = [
@@ -63,6 +65,7 @@ export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
   onAttackSanctuary,
   onClaimRoyalOffice,
   onClaimCastleChest,
+  onJumpToManwoldae,
 }) => {
   const [subTab, setSubTab] = useState<'castle' | 'sanctuary' | 'offices'>('castle');
   const [selectedTarget, setSelectedTarget] = useState<'throne' | 'east' | 'west' | 'south' | 'north'>('throne');
@@ -150,6 +153,7 @@ export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
       data-testid="castle-battle-modal"
     >
       <div
+        data-testid="kingcastle-modal"
         className="w-full max-w-[408px] max-h-[90dvh] ks-panel rounded-2xl overflow-hidden flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -161,7 +165,7 @@ export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="font-serif-kr text-[14px] font-black text-[#fff6df] game-outline-sm truncate">
-                개경 황성 · 성역 쟁탈전
+                만월대 왕성전 · 4대 포탑 현황
               </h2>
               <div className="text-[9.5px] font-bold text-[#f3dfb8] truncate">
                 만월대 옥좌 2시간 30분 점령 · 고려 4대 관직 임명
@@ -198,7 +202,7 @@ export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
                   setSubTab(t.id);
                 }}
                 className={[
-                  'py-1.5 px-1.5 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all',
+                  'min-h-[44px] py-1.5 px-1.5 rounded-xl text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95',
                   active
                     ? 'ks-btn-gold text-[#2d1604]'
                     : 'bg-[#f6ead0] border border-[#c8a873] text-[#5c3a1e]',
@@ -243,9 +247,29 @@ export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
                     />
                   </div>
                   <div className="flex justify-between text-[9.5px] font-bold text-[#5c3a1e]">
-                    <span>4대 포탑 점령: {capturedCount}/4기</span>
-                    <span>내 공헌 점수: {formatNum(cb.myContribution)}점</span>
+                    <span>연맹 점령률 {cb.captureProgress}% · 포탑 {capturedCount}/4기</span>
+                    <span>내 공헌 {formatNum(cb.myContribution)}점</span>
                   </div>
+                </div>
+
+                {/* v38 4대 포탑 상태 요약 칩 */}
+                <div className="grid grid-cols-4 gap-1 pt-0.5">
+                  {cb.turrets.map((turret) => (
+                    <div
+                      key={turret.id}
+                      className={[
+                        'rounded-lg px-1.5 py-1 border text-center',
+                        turret.captured
+                          ? 'bg-[#e6f5e0] border-[#4ca13d] text-[#1c5924]'
+                          : 'bg-[#fceae6] border-[#d6493d] text-[#8f1b13]',
+                      ].join(' ')}
+                    >
+                      <div className="text-[9px] font-black truncate">{turret.name.replace(' 망루', '')}</div>
+                      <div className="text-[8.5px] font-extrabold leading-tight">
+                        {turret.captured ? '아군 점령' : '적군 점령'}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {hostileTurrets.length > 0 && (
@@ -370,22 +394,38 @@ export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        data-testid="kingcastle-jump-btn"
+                        onClick={() => {
+                          sound.tap();
+                          onJumpToManwoldae?.();
+                        }}
+                        className="min-h-[44px] py-2 px-2.5 rounded-xl ks-btn-gold text-[#361c04] text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                      >
+                        <Navigation className="w-4 h-4 shrink-0" />
+                        <span>만월대로 이동</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="castle-rally-attack-btn"
+                        onClick={() => launchAction(selectedTarget, 'rally')}
+                        className="min-h-[44px] py-2 px-2.5 rounded-xl ks-btn-red text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                      >
+                        <Swords className="w-4 h-4 shrink-0" />
+                        <span>왕성 집결 출정</span>
+                      </button>
+                    </div>
                     <button
-                      data-testid="castle-rally-attack-btn"
-                      onClick={() => launchAction(selectedTarget, 'rally')}
-                      className="py-2.5 rounded-xl ks-btn-red text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Swords className="w-4 h-4" />
-                      <span>집결 공격</span>
-                    </button>
-                    <button
+                      type="button"
                       data-testid="castle-garrison-btn"
                       onClick={() => launchAction(selectedTarget, 'garrison')}
-                      className="py-2.5 rounded-xl ks-btn-green text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full min-h-[44px] py-2 px-3 rounded-xl ks-btn-green text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
                     >
-                      <Shield className="w-4 h-4" />
-                      <span>주둔 지원</span>
+                      <Shield className="w-4 h-4 shrink-0" />
+                      <span>만월대 주둔 지원군 파견</span>
                     </button>
                   </div>
                 )}

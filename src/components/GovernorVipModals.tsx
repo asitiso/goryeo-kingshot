@@ -11,6 +11,7 @@ import {
   getBuiltCount,
   getGovernorCharmCost,
   getGovernorGearTierInfo,
+  getTotalPetPower,
 } from '../data/gameData';
 import type { CastleSkinId, GameState, GovernorGearSlot } from '../types';
 import { AssetImg } from './AssetImg';
@@ -33,14 +34,27 @@ export const GovernorProfileModal: React.FC<{
   onOpenVip: () => void;
   onOpenRankings: () => void;
   onOpenTruegold?: () => void;
+  onClaimDailySupply?: () => void;
   onUnlockOrEquipCastleSkin: (skinId: CastleSkinId) => void;
-}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings, onOpenTruegold, onUnlockOrEquipCastleSkin }) => {
+}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings, onOpenTruegold, onClaimDailySupply, onUnlockOrEquipCastleSkin }) => {
+  const [supplyFlashKey, setSupplyFlashKey] = useState(0);
+  const [supplyClaimedLocal, setSupplyClaimedLocal] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'gear' | 'skins'>('gear');
   const [selectedSlot, setSelectedSlot] = useState<GovernorGearSlot>('armor');
   const unlockedSkins = state.unlockedCastleSkins || ['manwoldae'];
   const activeSkinId = state.activeCastleSkin || 'manwoldae';
   const pb = computePowerBreakdown(state);
-  const maxBar = Math.max(1, pb.buildings, pb.heroes, pb.troops, pb.tech, pb.gear);
+  const petPower = getTotalPetPower(state);
+  const curVipTier = VIP_TIERS.find((t) => t.level === state.vipLevel) || VIP_TIERS[0];
+  const isSupplyClaimed = !!state.vipDailyChestClaimed || supplyClaimedLocal;
+  const powerPillars = [
+    { id: 'buildings', label: '건물', value: pb.buildings, color: 'from-[#e69a28] to-[#f7cf54]', dot: 'bg-[#f5b427]' },
+    { id: 'heroes', label: '영웅', value: pb.heroes, color: 'from-[#d94538] to-[#f5785e]', dot: 'bg-[#e64c3c]' },
+    { id: 'troops', label: '병력', value: pb.troops, color: 'from-[#2c75c4] to-[#5ea8f5]', dot: 'bg-[#3b8ce0]' },
+    { id: 'tech', label: '연맹 과학', value: pb.tech, color: 'from-[#248732] to-[#5bd96e]', dot: 'bg-[#34ad45]' },
+    { id: 'pets', label: '고려 영수', value: petPower > 0 ? petPower : pb.gear, color: 'from-[#7d3cb5] to-[#b573eb]', dot: 'bg-[#934cd1]' },
+  ];
+  const maxBar = Math.max(1, ...powerPillars.map((p) => p.value));
   const gearMap = state.governorGear || { helm: 2, necklace: 1, ring: 1, sword: 2, armor: 3, belt: 1 };
   const charmsMap = state.governorCharms || {
     helm: [1, 1, 1],
@@ -73,13 +87,16 @@ export const GovernorProfileModal: React.FC<{
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[388px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[89dvh]">
+      <div
+        data-testid="governor-profile-modal"
+        className="w-full max-w-[388px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[89dvh]"
+      >
         {/* Carved Oak Modal Header */}
         <div className="ks-wood-header px-3.5 py-2.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <Shield className="w-5 h-5 text-[#ffd95e]" />
             <span className="font-serif-kr text-[14.5px] font-black text-[#fff6df] game-outline-sm">
-              성주 프로필 · 성주 장비
+              성주 프로필 · 종합 전투력 상세
             </span>
           </div>
           <button
@@ -153,6 +170,112 @@ export const GovernorProfileModal: React.FC<{
                 )}
               </div>
             </div>
+          </div>
+
+          {/* v38 5-Pillar Combat Power Breakdown Card */}
+          <div data-testid="governor-power-breakdown" className="ks-card rounded-2xl p-3 space-y-2 border-2 border-[#c8a873]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11.5px] font-black text-[#7d3f04] flex items-center gap-1.5">
+                <Swords className="w-4 h-4 text-[#b56a0e]" />
+                <span>종합 전투력 5대 구성</span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#4a2b13] text-[#ffe478] text-[10px] font-black tabular-nums">
+                총 {formatNum(pb.total)}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {powerPillars.map((row) => {
+                const pct = pb.total > 0 ? Math.round((row.value / pb.total) * 100) : 0;
+                return (
+                  <div key={row.id} className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px] font-extrabold text-[#4a2b13]">
+                      <span className="flex items-center gap-1.5">
+                        <span className={'w-2 h-2 rounded-full ' + row.dot} />
+                        <span>{row.label}</span>
+                      </span>
+                      <span className="tabular-nums">
+                        {formatNum(row.value)}{' '}
+                        <span className="text-[9px] font-bold text-[#7d5125]">({pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full ks-card-inset overflow-hidden p-[1px]">
+                      <div
+                        className={'h-full rounded-full bg-gradient-to-r transition-all duration-300 ' + row.color}
+                        style={{ width: Math.max(8, Math.round((row.value / maxBar) * 100)) + '%' }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* v38 Active Lord Benefit Summary + 1-Tap 44px+ Daily Supply */}
+          <div
+            key={supplyFlashKey}
+            data-testid="governor-daily-supply-card"
+            className={[
+              'ks-card rounded-2xl p-3 border-2 space-y-2 transition-all',
+              supplyFlashKey > 0 ? 'animate-ks-forge-flash border-[#ffd95e] ring-2 ring-[#ffe478]' : 'border-[#c8a873]',
+            ].join(' ')}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#ffd95e] to-[#c47a0b] border-2 border-[#fff3bd] flex items-center justify-center shrink-0 shadow">
+                  <Crown className="w-4.5 h-4.5 text-[#3a1d06]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-black text-[#2d1b0e] truncate">
+                    왕실 성주 특전 · VIP {state.vipLevel}
+                  </div>
+                  <div className="text-[9.5px] font-bold text-[#63452a] truncate">
+                    건설 가속 +{curVipTier.buildSpeedPct}% · 부대 공격 +{curVipTier.combatAtkPct}% · 일일 왕실 보급
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  onOpenVip();
+                }}
+                className="px-2 py-1 rounded-lg ks-btn-wood text-[9.5px] font-black text-[#ffe478] shrink-0 cursor-pointer"
+              >
+                특전 상세
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="governor-daily-supply-btn"
+              disabled={isSupplyClaimed}
+              onClick={() => {
+                if (isSupplyClaimed) return;
+                sound.upgrade();
+                onClaimDailySupply?.();
+                setSupplyClaimedLocal(true);
+                setSupplyFlashKey((k) => k + 1);
+              }}
+              className={[
+                'w-full min-h-[44px] px-3 py-2 rounded-xl text-[12px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform',
+                isSupplyClaimed
+                  ? 'ks-card-inset text-[#248732] border border-[#88c990]'
+                  : 'ks-btn-gold text-[#361c04]',
+              ].join(' ')}
+            >
+              {isSupplyClaimed ? (
+                <>
+                  <Check className="w-4 h-4 text-[#248732] shrink-0" />
+                  <span>오늘의 일일 성주 보급 수령 완료!</span>
+                </>
+              ) : (
+                <>
+                  <Gift className="w-4 h-4 text-[#4a2604] shrink-0" />
+                  <span>일일 성주 보급 수령 (은병 · 가속령 · 자원)</span>
+                </>
+              )}
+            </button>
           </div>
 
           {/* v20 2-Tab Switch: 성주 장비 | 성채 외형 */}
@@ -496,33 +619,6 @@ export const GovernorProfileModal: React.FC<{
             </div>
           </div>
 
-          {/* Total Power Breakdown Bars */}
-          <div className="ks-card rounded-2xl p-2.5 space-y-1.5">
-            <div className="text-[11px] font-black text-[#7d3f04] flex items-center gap-1">
-              <Swords className="w-3.5 h-3.5 text-[#b56a0e]" />
-              <span>성주 전투력 세부 내역</span>
-            </div>
-            {[
-              { label: '건설 전투력', value: pb.buildings, color: 'from-[#e69a28] to-[#f5c84c]' },
-              { label: '영웅 전투력', value: pb.heroes, color: 'from-[#d94538] to-[#f5785e]' },
-              { label: '병력 전투력', value: pb.troops, color: 'from-[#34ad45] to-[#6be078]' },
-              { label: '연구 전투력', value: pb.tech, color: 'from-[#36998b] to-[#63d4c4]' },
-              { label: '성주 장비·보석', value: pb.gear, color: 'from-[#944d06] to-[#d4890d]' },
-            ].map((row) => (
-              <div key={row.label} className="space-y-0.5">
-                <div className="flex justify-between text-[9.5px] font-extrabold text-[#4a2b13]">
-                  <span>{row.label}</span>
-                  <span className="tabular-nums">{formatNum(row.value)}</span>
-                </div>
-                <div className="h-1.5 rounded-full ks-card-inset overflow-hidden">
-                  <div
-                    className={'h-full rounded-full bg-gradient-to-r ' + row.color}
-                    style={{ width: Math.max(6, Math.round((row.value / maxBar) * 100)) + '%' }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
             </>
           )}
         </div>
