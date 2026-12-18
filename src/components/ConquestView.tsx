@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Award, Check, Shield, Sparkles, Swords, Trophy } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Award, Check, Clock, Gift, Shield, Skull, Sparkles, Swords, Trophy, X } from 'lucide-react';
 import { getCanvasImage, getHeroBattleSpriteKey, preloadBattleAssets } from '../assets';
 import { ARENA_RIVALS, CONQUEST_STAGES, HEROES, HERO_LIST, formatNum, getHeroStats } from '../data/gameData';
 import type { GameState } from '../types';
@@ -11,14 +11,264 @@ interface ConquestViewProps {
   onToggleSquad: (heroId: string) => void;
   onStageWin: (stageId: number, rewardRice: number, rewardXp: number, rewardEun: number) => void;
   onArenaWin: (newRank: number, rewardEun: number, points: number) => void;
+  onClaimIdle?: (rice: number, wood: number, xpBooks: number, eunbyeong: number) => void;
 }
 
 interface BattleRequest {
   mode: 'stage' | 'arena';
+  stageNum?: number;
   title: string;
   enemyName: string;
   enemyPower: number;
   onWin: () => void;
+}
+
+interface ArcProj {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  p: number;
+  speed: number;
+  arcH: number;
+  color: string;
+  fromAlly: boolean;
+}
+
+interface HitSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  color: string;
+  size: number;
+}
+
+interface FloatDmg {
+  x: number;
+  y: number;
+  text: string;
+  crit: boolean;
+  age: number;
+  maxAge: number;
+}
+
+const KR_ENEMY_FORMATION: {
+  key: string;
+  label: string;
+  x: number;
+  y: number;
+  boss: boolean;
+  size: number;
+}[] = [
+  { key: 'enemy_khitan_infantry', label: '거란 보병', x: 238, y: 86, boss: false, size: 54 },
+  { key: 'enemy_wokou_raider', label: '왜구 해적', x: 236, y: 150, boss: false, size: 54 },
+  { key: 'enemy_khitan_archer', label: '여진 궁수', x: 304, y: 66, boss: false, size: 52 },
+  { key: 'enemy_khitan_boss', label: '거란 대장군', x: 304, y: 118, boss: true, size: 68 },
+  { key: 'enemy_red_turban', label: '홍건 정예', x: 302, y: 168, boss: false, size: 54 },
+];
+
+const ALLY_FORMATION = [
+  { x: 118, y: 86 },
+  { x: 118, y: 150 },
+  { x: 54, y: 66 },
+  { x: 56, y: 118 },
+  { x: 54, y: 168 },
+];
+
+function drawBattleFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t: number,
+  squadIds: string[],
+  rage: number,
+  flash: number,
+  ended: boolean,
+  projs: ArcProj[],
+  sparks: HitSpark[],
+  dmgs: FloatDmg[],
+  bossLabel: string,
+) {
+  const bg = getCanvasImage('bg_conquest_valley');
+  if (bg) ctx.drawImage(bg, 0, 0, W, H);
+  else {
+    ctx.fillStyle = '#2d4726';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Subtle golden sunbeam vignette for Kingshot warmth
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(32, 18, 6, 0.28)');
+  grad.addColorStop(0.25, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(0.85, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(1, 'rgba(28, 15, 5, 0.36)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255, 224, 130, ${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Draw Allies on Left (5 full-body Kingdom Rush Goryeo heroes)
+  squadIds.slice(0, 5).forEach((hid, idx) => {
+    const p = ALLY_FORMATION[idx];
+    const h = HEROES[hid];
+    if (!p || !h) return;
+    const spriteKey = getHeroBattleSpriteKey(hid);
+    const img = getCanvasImage(spriteKey);
+    const phase = t * 7.2 + idx * 1.15;
+    const walkBob = Math.abs(Math.sin(phase)) * 4;
+    const lunge = !ended ? Math.max(0, Math.sin(t * 4.8 + idx * 0.95)) * 7 : 0;
+    const tilt = Math.sin(phase) * 0.055;
+    const drawX = p.x + lunge;
+    const drawY = p.y - walkBob;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(26, 14, 5, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(drawX, p.y + 22, 18, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (rage >= 100) {
+      ctx.strokeStyle = 'rgba(255, 217, 94, 0.92)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(drawX, p.y + 22, 22 + Math.sin(t * 10) * 2, 8.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.translate(drawX, drawY);
+    ctx.rotate(tilt);
+    if (img) ctx.drawImage(img, -28, -32, 56, 56);
+    ctx.restore();
+
+    // Crisp hero name pill
+    ctx.save();
+    ctx.font = '900 8.5px "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#241205';
+    ctx.strokeText(h.name, drawX, drawY - 30);
+    ctx.fillStyle = '#fff5dc';
+    ctx.fillText(h.name, drawX, drawY - 30);
+    ctx.restore();
+  });
+
+  // Draw 5 real Kingdom Rush full-body enemy sprites on Right
+  KR_ENEMY_FORMATION.forEach((e, idx) => {
+    const img = getCanvasImage(e.key);
+    const phase = t * 6.8 + idx * 1.3;
+    const walkBob = Math.abs(Math.sin(phase)) * 3.8;
+    const lunge = !ended ? Math.max(0, Math.sin(t * 4.5 + idx * 1.1)) * 6 : 0;
+    const tilt = -Math.sin(phase) * 0.05;
+    const drawX = e.x - lunge;
+    const drawY = e.y - walkBob;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(26, 14, 5, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(drawX, e.y + (e.boss ? 26 : 21), e.boss ? 24 : 17, e.boss ? 8 : 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boss crimson command ring
+    if (e.boss) {
+      ctx.strokeStyle = 'rgba(244, 63, 52, 0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(drawX, e.y + 26, 27 + Math.sin(t * 6) * 2.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.translate(drawX, drawY);
+    ctx.rotate(tilt);
+    if (img) {
+      ctx.drawImage(img, -e.size / 2, -e.size / 2 - 4, e.size, e.size);
+    }
+    ctx.restore();
+
+    // Enemy mini HP bar & boss tag
+    const barW = e.boss ? 42 : 28;
+    const hpRatio = 0.35 + 0.65 * Math.abs(Math.cos(t * 0.45 + idx * 0.7));
+    ctx.fillStyle = 'rgba(26, 12, 4, 0.85)';
+    ctx.fillRect(drawX - barW / 2, drawY - (e.boss ? 40 : 32), barW, 4);
+    ctx.fillStyle = e.boss ? '#ff4d3d' : '#f97316';
+    ctx.fillRect(drawX - barW / 2 + 0.5, drawY - (e.boss ? 39.5 : 31.5), (barW - 1) * hpRatio, 3);
+
+    if (e.boss) {
+      ctx.save();
+      ctx.font = '900 8.5px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#241205';
+      ctx.strokeText(bossLabel, drawX, drawY - 44);
+      ctx.fillStyle = '#ffd95e';
+      ctx.fillText(bossLabel, drawX, drawY - 44);
+      ctx.restore();
+    }
+  });
+
+  // Crisp Parabolic Projectile Arcs
+  for (const pr of projs) {
+    const p = pr.p;
+    const prevP = Math.max(0, p - 0.14);
+    const curX = pr.sx + (pr.tx - pr.sx) * p;
+    const curY = pr.sy + (pr.ty - pr.sy) * p - Math.sin(p * Math.PI) * pr.arcH;
+    const oldX = pr.sx + (pr.tx - pr.sx) * prevP;
+    const oldY = pr.sy + (pr.ty - pr.sy) * prevP - Math.sin(prevP * Math.PI) * pr.arcH;
+
+    ctx.save();
+    ctx.strokeStyle = pr.color;
+    ctx.lineWidth = pr.fromAlly ? 2.6 : 2.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(oldX, oldY);
+    ctx.lineTo(curX, curY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath();
+    ctx.arc(curX, curY, pr.fromAlly ? 2.6 : 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Hit Sparks
+  for (const sp of sparks) {
+    const alpha = Math.max(0, 1 - sp.age / sp.maxAge);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = sp.color;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.size * (0.4 + alpha * 0.6), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Floating Damage Numbers
+  for (const dm of dmgs) {
+    const alpha = Math.max(0, 1 - dm.age / dm.maxAge);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = dm.crit ? '900 11px "Noto Sans KR", sans-serif' : '800 9.5px "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#241205';
+    ctx.strokeText(dm.text, dm.x, dm.y);
+    ctx.fillStyle = dm.crit ? '#ffe45e' : '#ffffff';
+    ctx.fillText(dm.text, dm.x, dm.y);
+    ctx.restore();
+  }
+}
+
+function formatIdleTime(totalSec: number): string {
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export const ConquestView: React.FC<ConquestViewProps> = ({
@@ -26,6 +276,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   onToggleSquad,
   onStageWin,
   onArenaWin,
+  onClaimIdle,
 }) => {
   const [subTab, setSubTab] = useState<'stages' | 'arena'>('stages');
   const [activeBattle, setActiveBattle] = useState<BattleRequest | null>(null);
@@ -33,9 +284,178 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   const [allyPct, setAllyPct] = useState(100);
   const [enemyPct, setEnemyPct] = useState(100);
   const [rage, setRage] = useState(0);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const modalCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Idle Loot Chest state (starts partially filled so player can feel Kingshot idle reward immediately!)
+  const [idleSec, setIdleSec] = useState(10340); // 02:52:20 accumulated
+  const [showIdleModal, setShowIdleModal] = useState(false);
+  const [idleBurstToast, setIdleBurstToast] = useState<string | null>(null);
 
   const squadPower = state.squad.reduce((acc, id) => acc + getHeroStats(id, state).power, 0);
+  const nextStage = useMemo(
+    () => CONQUEST_STAGES.find((s) => s.id === state.conquestStage + 1) || CONQUEST_STAGES[CONQUEST_STAGES.length - 1],
+    [state.conquestStage],
+  );
+
+  // Idle timer ticks every second (max 6 hours = 21600s for 100%)
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setIdleSec((s) => Math.min(21600, s + 12));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const idleFillPct = Math.min(100, Math.round((idleSec / 21600) * 100));
+  const idleRewards = useMemo(() => {
+    const stageMult = 1 + state.conquestStage * 0.25;
+    const ratio = Math.max(0.08, idleSec / 21600);
+    return {
+      rice: Math.round(1800 * stageMult * ratio),
+      wood: Math.round(1500 * stageMult * ratio),
+      xpBooks: Math.max(1, Math.round(8 * stageMult * ratio)),
+      eunbyeong: Math.max(15, Math.round(160 * stageMult * ratio)),
+    };
+  }, [idleSec, state.conquestStage]);
+
+  const handleClaimIdle = () => {
+    if (idleSec < 60) return;
+    const r = idleRewards;
+    if (onClaimIdle) {
+      onClaimIdle(r.rice, r.wood, r.xpBooks, r.eunbyeong);
+    } else {
+      sound.coin();
+    }
+    setShowIdleModal(false);
+    setIdleSec(180); // restart accumulating
+    setIdleBurstToast(`미곡 +${formatNum(r.rice)} · 서책 +${r.xpBooks} · 은병 +${r.eunbyeong}`);
+    window.setTimeout(() => setIdleBurstToast(null), 2600);
+  };
+
+  // Always-live background Conquest Valley auto-skirmish (shows all 5 KR full-body enemies + 5 heroes + arcs/sparks)
+  useEffect(() => {
+    preloadBattleAssets();
+    let animId = 0;
+    let last = performance.now();
+    let t = 0;
+    let shotCd = 0.2;
+    const projs: ArcProj[] = [];
+    const sparks: HitSpark[] = [];
+    const dmgs: FloatDmg[] = [];
+
+    const loop = (ts: number) => {
+      const dt = Math.min(0.05, (ts - last) / 1000);
+      last = ts;
+      t += dt;
+
+      shotCd -= dt;
+      if (shotCd <= 0) {
+        shotCd = 0.36;
+        const fromAlly = Math.random() < 0.62;
+        if (fromAlly) {
+          const a = ALLY_FORMATION[Math.floor(Math.random() * Math.min(5, Math.max(1, state.squad.length)))];
+          const e = KR_ENEMY_FORMATION[Math.floor(Math.random() * KR_ENEMY_FORMATION.length)];
+          projs.push({
+            sx: a.x + 12,
+            sy: a.y - 8,
+            tx: e.x,
+            ty: e.y - 4,
+            p: 0,
+            speed: 1.9 + Math.random() * 0.5,
+            arcH: 26 + Math.random() * 18,
+            color: Math.random() < 0.45 ? '#ffe066' : '#7bf2ff',
+            fromAlly: true,
+          });
+        } else {
+          const e = KR_ENEMY_FORMATION[Math.floor(Math.random() * KR_ENEMY_FORMATION.length)];
+          const a = ALLY_FORMATION[Math.floor(Math.random() * Math.min(5, Math.max(1, state.squad.length)))];
+          projs.push({
+            sx: e.x - 12,
+            sy: e.y - 8,
+            tx: a.x,
+            ty: a.y - 4,
+            p: 0,
+            speed: 1.7 + Math.random() * 0.4,
+            arcH: 22 + Math.random() * 16,
+            color: '#ff6b5e',
+            fromAlly: false,
+          });
+        }
+      }
+
+      for (let i = projs.length - 1; i >= 0; i--) {
+        const pr = projs[i];
+        pr.p += pr.speed * dt;
+        if (pr.p >= 1) {
+          for (let s = 0; s < 6; s++) {
+            const ang = (Math.PI * 2 * s) / 6 + Math.random() * 0.4;
+            const spd = 35 + Math.random() * 55;
+            sparks.push({
+              x: pr.tx,
+              y: pr.ty,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              age: 0,
+              maxAge: 0.34,
+              color: pr.fromAlly ? '#ffd95e' : '#ff6b5e',
+              size: 2.8,
+            });
+          }
+          if (pr.fromAlly) {
+            const crit = Math.random() < 0.28;
+            const val = Math.round((240 + Math.random() * 220) * (crit ? 1.8 : 1));
+            dmgs.push({
+              x: pr.tx + (Math.random() - 0.5) * 14,
+              y: pr.ty - 14,
+              text: crit ? `치명 -${val}` : `-${val}`,
+              crit,
+              age: 0,
+              maxAge: 0.72,
+            });
+          }
+          projs.splice(i, 1);
+        }
+      }
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.age += dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        if (sp.age >= sp.maxAge) sparks.splice(i, 1);
+      }
+      for (let i = dmgs.length - 1; i >= 0; i--) {
+        const dm = dmgs[i];
+        dm.age += dt;
+        dm.y -= 24 * dt;
+        if (dm.age >= dm.maxAge) dmgs.splice(i, 1);
+      }
+
+      const c = liveCanvasRef.current;
+      if (c) {
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          drawBattleFrame(
+            ctx,
+            c.width,
+            c.height,
+            t,
+            state.squad,
+            60,
+            0,
+            false,
+            projs,
+            sparks,
+            dmgs,
+            nextStage.enemyName.split(' ')[0] || '거란 대장군',
+          );
+        }
+      }
+      animId = requestAnimationFrame(loop);
+    };
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [state.squad, nextStage.enemyName]);
 
   const battleSimRef = useRef({
     allyHp: 1000,
@@ -52,12 +472,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
     const sim = battleSimRef.current;
     if (sim.ended || sim.rage < 100) return;
     sim.rage = 0;
-    sim.flash = 0.35;
-    const burst = Math.round(squadPower * 0.42);
+    sim.flash = 0.42;
+    const burst = Math.round(squadPower * 0.45);
     sim.enemyHp = Math.max(0, sim.enemyHp - burst);
     sound.cannon();
   };
 
+  // Active 5v5 Stage / Arena Boss Battle Modal Loop
   useEffect(() => {
     if (!activeBattle) return;
     preloadBattleAssets();
@@ -81,6 +502,10 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
     let animId = 0;
     let last = performance.now();
     let syncAcc = 0;
+    let shotCd = 0.15;
+    const projs: ArcProj[] = [];
+    const sparks: HitSpark[] = [];
+    const dmgs: FloatDmg[] = [];
 
     const loop = (ts: number) => {
       const dt = Math.min(0.05, (ts - last) / 1000);
@@ -89,10 +514,29 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
       sim.t += dt;
 
       if (!sim.ended) {
-        sim.rage = Math.min(100, sim.rage + dt * 22);
+        sim.rage = Math.min(100, sim.rage + dt * 24);
         sim.enemyHp = Math.max(0, sim.enemyHp - squadPower * 0.28 * dt);
         sim.allyHp = Math.max(0, sim.allyHp - activeBattle.enemyPower * 0.23 * dt);
         if (sim.flash > 0) sim.flash = Math.max(0, sim.flash - dt);
+
+        shotCd -= dt;
+        if (shotCd <= 0) {
+          shotCd = 0.26;
+          const fromAlly = Math.random() < 0.6;
+          const a = ALLY_FORMATION[Math.floor(Math.random() * Math.min(5, Math.max(1, state.squad.length)))];
+          const e = KR_ENEMY_FORMATION[Math.floor(Math.random() * KR_ENEMY_FORMATION.length)];
+          projs.push({
+            sx: fromAlly ? a.x + 12 : e.x - 12,
+            sy: (fromAlly ? a.y : e.y) - 8,
+            tx: fromAlly ? e.x : a.x,
+            ty: (fromAlly ? e.y : a.y) - 4,
+            p: 0,
+            speed: 2.1,
+            arcH: 28,
+            color: fromAlly ? '#ffe066' : '#ff6b5e',
+            fromAlly,
+          });
+        }
 
         if (sim.enemyHp <= 0) {
           sim.ended = true;
@@ -113,107 +557,65 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
         }
       }
 
-      // Draw 5v5 Battle Canvas
-      const c = canvasRef.current;
+      for (let i = projs.length - 1; i >= 0; i--) {
+        const pr = projs[i];
+        pr.p += pr.speed * dt;
+        if (pr.p >= 1) {
+          for (let s = 0; s < 7; s++) {
+            const ang = (Math.PI * 2 * s) / 7;
+            sparks.push({
+              x: pr.tx,
+              y: pr.ty,
+              vx: Math.cos(ang) * 58,
+              vy: Math.sin(ang) * 58,
+              age: 0,
+              maxAge: 0.34,
+              color: pr.fromAlly ? '#ffd95e' : '#ff6b5e',
+              size: 3,
+            });
+          }
+          const crit = Math.random() < 0.3;
+          dmgs.push({
+            x: pr.tx,
+            y: pr.ty - 14,
+            text: crit ? `치명 -${Math.round(squadPower * 0.09)}` : `-${Math.round(squadPower * 0.05)}`,
+            crit,
+            age: 0,
+            maxAge: 0.7,
+          });
+          projs.splice(i, 1);
+        }
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        sparks[i].age += dt;
+        sparks[i].x += sparks[i].vx * dt;
+        sparks[i].y += sparks[i].vy * dt;
+        if (sparks[i].age >= sparks[i].maxAge) sparks.splice(i, 1);
+      }
+      for (let i = dmgs.length - 1; i >= 0; i--) {
+        dmgs[i].age += dt;
+        dmgs[i].y -= 24 * dt;
+        if (dmgs[i].age >= dmgs[i].maxAge) dmgs.splice(i, 1);
+      }
+
+      const c = modalCanvasRef.current;
       if (c) {
         const ctx = c.getContext('2d');
         if (ctx) {
-          const W = c.width;
-          const H = c.height;
-          const bg = getCanvasImage('bg_conquest_valley');
-          if (bg) ctx.drawImage(bg, 0, 0, W, H);
-          else {
-            ctx.fillStyle = '#1b1510';
-            ctx.fillRect(0, 0, W, H);
-          }
-
-          if (sim.flash > 0) {
-            ctx.fillStyle = `rgba(255, 224, 130, ${sim.flash})`;
-            ctx.fillRect(0, 0, W, H);
-          }
-
-          const bob = Math.sin(sim.t * 8) * 3;
-          // Draw Allies on Left (2 front, 3 back) as full-body Kingdom Rush chibi battle hero sprites!
-          const allyCoords = [
-            { x: 122, y: 88 },
-            { x: 122, y: 154 },
-            { x: 58, y: 66 },
-            { x: 58, y: 120 },
-            { x: 58, y: 174 },
-          ];
-          state.squad.slice(0, 5).forEach((hid, idx) => {
-            const p = allyCoords[idx];
-            const h = HEROES[hid];
-            if (!h) return;
-            const spriteKey = getHeroBattleSpriteKey(hid);
-            const img = getCanvasImage(spriteKey);
-            const phase = sim.t * 7.5 + idx * 1.1;
-            const walkBob = Math.abs(Math.sin(phase)) * 4;
-            const lunge = !sim.ended ? Math.max(0, Math.sin(sim.t * 5 + idx * 0.9)) * 6 : 0;
-            const tilt = Math.sin(phase) * 0.06;
-            const drawX = p.x + lunge;
-            const drawY = p.y - walkBob;
-
-            ctx.save();
-            // Ground contact shadow
-            ctx.fillStyle = 'rgba(26, 14, 5, 0.42)';
-            ctx.beginPath();
-            ctx.ellipse(drawX, p.y + 22, 18, 6.5, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Golden rage aura when squad burst is ready
-            if (sim.rage >= 100) {
-              ctx.strokeStyle = 'rgba(255, 217, 94, 0.92)';
-              ctx.lineWidth = 2.5;
-              ctx.beginPath();
-              ctx.ellipse(drawX, p.y + 22, 22 + Math.sin(sim.t * 10) * 2, 8.5, 0, 0, Math.PI * 2);
-              ctx.stroke();
-            }
-
-            ctx.translate(drawX, drawY);
-            ctx.rotate(tilt);
-            if (img) {
-              ctx.drawImage(img, -28, -32, 56, 56);
-            }
-            ctx.restore();
-
-            // Tiny crisp Korean name tag above hero head
-            ctx.save();
-            ctx.font = '900 9px "Noto Sans KR", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = '#241205';
-            ctx.strokeText(h.name, drawX, drawY - 32);
-            ctx.fillStyle = '#fff5dc';
-            ctx.fillText(h.name, drawX, drawY - 32);
-            ctx.restore();
-          });
-
-          // Draw Enemies on Right
-          const enemyImg = getCanvasImage('unit_enemy_khitan');
-          const bossImg = getCanvasImage('unit_enemy_boss');
-          const enemyCoords = [
-            { x: 242, y: 85, boss: false },
-            { x: 242, y: 150, boss: false },
-            { x: 300, y: 68, boss: false },
-            { x: 304, y: 120, boss: true },
-            { x: 300, y: 170, boss: false },
-          ];
-          enemyCoords.forEach((p) => {
-            const img = p.boss ? bossImg : enemyImg;
-            const sz = p.boss ? 62 : 46;
-            if (img) ctx.drawImage(img, p.x - sz / 2, p.y - sz / 2 - bob, sz, sz);
-          });
-
-          // Clash sparks in center
-          if (!sim.ended) {
-            ctx.strokeStyle = '#ffcf54';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(145, 118 + Math.sin(sim.t * 16) * 20);
-            ctx.lineTo(215, 118 - Math.cos(sim.t * 16) * 20);
-            ctx.stroke();
-          }
+          drawBattleFrame(
+            ctx,
+            c.width,
+            c.height,
+            sim.t,
+            state.squad,
+            sim.rage,
+            sim.flash,
+            sim.ended,
+            projs,
+            sparks,
+            dmgs,
+            activeBattle.enemyName,
+          );
         }
       }
 
@@ -222,31 +624,101 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
 
     animId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animId);
-  }, [activeBattle]);
+  }, [activeBattle, squadPower, state.squad]);
 
   return (
-    <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden">
+    <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden relative">
+      {/* ============================================================
+          KINGSHOT 1:1 LIVE CONQUEST VALLEY BATTLEFIELD + IDLE CHEST
+         ============================================================ */}
+      <div className="relative w-full h-[212px] shrink-0 overflow-hidden border-b-[3px] border-[#4a2b12] bg-[#2a4021] shadow-md">
+        <canvas ref={liveCanvasRef} width={360} height={212} className="w-full h-full object-cover block" />
+
+        {/* Boss Stage Indicator Ribbon */}
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-gradient-to-b from-[#6e1c17] to-[#420e0b] border-2 border-[#ffd95e] shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+          <Skull className="w-3.5 h-3.5 text-[#ffd95e]" />
+          <span className="text-[10.5px] font-black text-[#fff5dc] game-outline-sm">
+            제 {nextStage.id} 관문 · {nextStage.enemyName} 출현
+          </span>
+        </div>
+
+        {/* Golden Bouncing Idle Loot Chest (방치 보상 상자) */}
+        <button
+          onClick={() => {
+            sound.tap();
+            setShowIdleModal(true);
+          }}
+          className="absolute left-2.5 bottom-2 z-20 flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-2xl bg-gradient-to-b from-[#6a3e1a]/95 to-[#3d210b]/95 border-2 border-[#ffd95e] shadow-[0_4px_12px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition-transform"
+        >
+          <div className="relative w-10 h-10 rounded-xl bg-gradient-to-b from-[#ffe785] to-[#c97a0c] border-2 border-[#fff5c0] flex items-center justify-center shadow-inner animate-chest-bounce">
+            <AssetImg assetKey="ui_harvest_crate" alt="방치 보상 상자" className="w-8 h-8 object-contain drop-shadow" />
+            <span className="absolute -top-1.5 -right-1.5 px-1 rounded-full bg-[#e04338] border border-[#fff5dc] text-[8px] font-black text-white leading-tight">
+              {idleFillPct}%
+            </span>
+          </div>
+          <div className="text-left leading-tight">
+            <div className="text-[10px] font-black text-[#ffe478] game-outline-sm flex items-center gap-1">
+              <Gift className="w-3 h-3 text-[#ffd95e]" />
+              방치 보상 상자
+            </div>
+            <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-[#f5e2bf] tabular-nums">
+              <Clock className="w-2.5 h-2.5 text-[#7bf28a]" />
+              <span>{formatIdleTime(idleSec)}</span>
+            </div>
+            <div className="mt-0.5 w-16 h-1.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
+              <div className="h-full bg-gradient-to-r from-[#56e86b] to-[#ffd95e]" style={{ width: `${idleFillPct}%` }} />
+            </div>
+          </div>
+        </button>
+
+        {/* Quick Boss Challenge CTA (Bottom-Right) */}
+        <button
+          onClick={() => {
+            sound.drum();
+            setActiveBattle({
+              mode: 'stage',
+              stageNum: nextStage.id,
+              title: `제 ${nextStage.id} 관문 · ${nextStage.name}`,
+              enemyName: nextStage.enemyName,
+              enemyPower: nextStage.power,
+              onWin: () => onStageWin(nextStage.id, nextStage.rewardRice, nextStage.rewardXp, nextStage.rewardEun),
+            });
+          }}
+          className="absolute right-2.5 bottom-2 z-20 px-3 py-2 rounded-2xl ks-btn-red text-[11px] font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+        >
+          <Swords className="w-3.5 h-3.5 text-[#ffe478]" />
+          <span>관문 도전</span>
+        </button>
+
+        {/* Instant Reward Burst Toast */}
+        {idleBurstToast && (
+          <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 rounded-full ks-btn-gold text-[10.5px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
+            ✨ {idleBurstToast}
+          </div>
+        )}
+      </div>
+
       {/* Sub-navigation: 정벌 vs 경기장 */}
-      <div className="px-3 pt-2.5 pb-2 border-b border-[#c8a873] flex items-center justify-between gap-2">
+      <div className="px-3 pt-2 pb-1.5 border-b border-[#c8a873] flex items-center justify-between gap-2 shrink-0">
         <div className="flex gap-1.5 flex-1">
           <button
             onClick={() => {
               sound.tap();
               setSubTab('stages');
             }}
-            className={`flex-1 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
+            className={`flex-1 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
               subTab === 'stages' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
-            정벌 (제1~5장)
+            정벌 관문 ({state.conquestStage}/{CONQUEST_STAGES.length})
           </button>
           <button
             onClick={() => {
               sound.tap();
               setSubTab('arena');
             }}
-            className={`flex-1 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
+            className={`flex-1 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
               subTab === 'arena' ? 'ks-btn-celadon' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
             }`}
           >
@@ -257,13 +729,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
       </div>
 
       {/* 5-Hero Squad Formation Bar */}
-      <div className="px-3 py-2 bg-[#ecdbb7] border-b border-[#c8a873]">
-        <div className="flex items-center justify-between text-[11px] mb-1.5">
+      <div className="px-3 py-1.5 bg-[#ecdbb7] border-b border-[#c8a873] shrink-0">
+        <div className="flex items-center justify-between text-[10.5px] mb-1">
           <span className="font-black text-[#7d3f04] flex items-center gap-1">
             <Shield className="w-3.5 h-3.5 text-[#1b6e5e]" />
             출전 편성 (전열 2 · 후열 3)
           </span>
-          <span className="text-[11px] font-black text-[#8f4c06]">부대 전투력 {formatNum(squadPower)}</span>
+          <span className="text-[10.5px] font-black text-[#8f4c06]">부대 전투력 {formatNum(squadPower)}</span>
         </div>
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked).map((h) => {
@@ -272,14 +744,14 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               <button
                 key={h.id}
                 onClick={() => onToggleSquad(h.id)}
-                className={`relative w-12 shrink-0 rounded-lg p-0.5 border-2 transition-all cursor-pointer ${
-                  inSquad ? 'border-[#f0c96e] bg-[#3a2810]' : 'border-[#4a3c2c] bg-[#e7d4ad] opacity-55'
+                className={`relative w-11 shrink-0 rounded-lg p-0.5 border-2 transition-all cursor-pointer ${
+                  inSquad ? 'border-[#f0c96e] bg-[#3a2810]' : 'border-[#8f7450] bg-[#e7d4ad] opacity-60'
                 }`}
               >
                 <AssetImg assetKey={h.assetKey} className="w-full aspect-square object-cover rounded" />
                 <div className="text-[8px] font-black text-center text-white truncate mt-0.5">{h.name}</div>
                 {inSquad && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#5ca490] text-white flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#38b849] text-white flex items-center justify-center border border-white">
                     <Check className="w-2.5 h-2.5" />
                   </span>
                 )}
@@ -290,7 +762,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
       </div>
 
       {/* Stage List or Arena Ladder */}
-      <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2">
+      <div className="flex-1 overflow-y-auto no-scrollbar p-2.5 space-y-2">
         {subTab === 'stages'
           ? CONQUEST_STAGES.map((st) => {
               const cleared = state.conquestStage >= st.id;
@@ -298,19 +770,22 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               return (
                 <div
                   key={st.id}
-                  className={`rounded-xl p-3 border flex items-center justify-between gap-2 ${
+                  className={`rounded-xl p-2.5 border flex items-center justify-between gap-2 ${
                     cleared
-                      ? 'bg-[#19241e]/80 border-[#5ca490]/45'
+                      ? 'bg-[#e3edd8] border-[#4b9468]'
                       : unlocked
-                      ? 'ks-panel border-[#e6b85c]/60'
-                      : 'bg-[#ecdbb7] border-[#3d3327] opacity-60'
+                      ? 'ks-panel border-[#d4962a]'
+                      : 'bg-[#ecdbb7] border-[#b59763] opacity-65'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-[#1b6e5e]">{st.chapter}</div>
+                    <div className="text-[9.5px] font-black text-[#1b6e5e] flex items-center gap-1">
+                      <span>{st.chapter}</span>
+                      <span>· 제 {st.id} 관문</span>
+                    </div>
                     <div className="text-xs font-black text-[#2d1b0e] truncate">{st.name}</div>
-                    <div className="text-[10px] text-[#63452a] mt-0.5">
-                      적장: {st.enemyName} · 권장 전투력 {formatNum(st.power)}
+                    <div className="text-[10px] font-semibold text-[#63452a] mt-0.5">
+                      보스: {st.enemyName} · 권장 전투력 {formatNum(st.power)}
                     </div>
                   </div>
                   <button
@@ -319,7 +794,8 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                       sound.drum();
                       setActiveBattle({
                         mode: 'stage',
-                        title: st.name,
+                        stageNum: st.id,
+                        title: `제 ${st.id} 관문 · ${st.name}`,
                         enemyName: st.enemyName,
                         enemyPower: st.power,
                         onWin: () => onStageWin(st.id, st.rewardRice, st.rewardXp, st.rewardEun),
@@ -327,10 +803,10 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                     }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-black shrink-0 cursor-pointer ${
                       cleared
-                        ? 'bg-[#2a4a3d] text-[#a9eedb] border border-[#6bb9a4]/50'
+                        ? 'ks-btn-celadon'
                         : unlocked
                         ? 'ks-btn-red'
-                        : 'bg-[#e7d4ad] text-[#6e6251]'
+                        : 'bg-[#d8c49e] text-[#7a6445] border border-[#b59763]'
                     }`}
                   >
                     {cleared ? '재도전' : unlocked ? '출정!' : '잠김'}
@@ -341,10 +817,10 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
           : ARENA_RIVALS.map((rv) => (
               <div
                 key={rv.id}
-                className="ks-panel rounded-xl p-3 flex items-center justify-between gap-2"
+                className="ks-panel rounded-xl p-2.5 flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#2c1e15] border border-[#e6b85c]/50 flex items-center justify-center font-black text-xs text-[#7d3f04] shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#4a2b12] border-2 border-[#e6b85c] flex items-center justify-center font-black text-xs text-[#ffe478] shrink-0">
                     #{rv.rank}
                   </div>
                   <div className="min-w-0">
@@ -372,28 +848,110 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
             ))}
       </div>
 
-      {/* Live 5v5 Battle Modal */}
+      {/* Idle Loot Chest Reward Modal */}
+      {showIdleModal && (
+        <div
+          className="absolute inset-0 z-50 bg-[#1f1005]/75 flex items-center justify-center p-4"
+          onClick={() => setShowIdleModal(false)}
+        >
+          <div
+            className="w-full max-w-[330px] ks-panel rounded-2xl p-4 animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#ffe785] to-[#c97a0c] border-2 border-[#fff5c0] flex items-center justify-center">
+                  <AssetImg assetKey="ui_harvest_crate" alt="방치 상자" className="w-7 h-7 object-contain" />
+                </div>
+                <div>
+                  <h3 className="font-serif-kr text-sm font-black text-[#2d1b0e]">정벌 방치 보상 상자</h3>
+                  <p className="text-[10px] font-bold text-[#63452a]">
+                    누적 시간 {formatIdleTime(idleSec)} · 적재율 {idleFillPct}%
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowIdleModal(false)}
+                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
+                <AssetImg assetKey="icon_rice" className="w-7 h-7 object-contain" />
+                <div>
+                  <div className="text-[9.5px] font-bold text-[#63452a]">미곡</div>
+                  <div className="text-xs font-black text-[#2d1b0e]">+{formatNum(idleRewards.rice)}</div>
+                </div>
+              </div>
+              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
+                <AssetImg assetKey="icon_wood" className="w-7 h-7 object-contain" />
+                <div>
+                  <div className="text-[9.5px] font-bold text-[#63452a]">목재</div>
+                  <div className="text-xs font-black text-[#2d1b0e]">+{formatNum(idleRewards.wood)}</div>
+                </div>
+              </div>
+              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
+                <AssetImg assetKey="ui_quest_scroll" className="w-7 h-7 object-contain" />
+                <div>
+                  <div className="text-[9.5px] font-bold text-[#63452a]">병법 서책</div>
+                  <div className="text-xs font-black text-[#1b6e5e]">+{idleRewards.xpBooks}권</div>
+                </div>
+              </div>
+              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
+                <AssetImg assetKey="icon_eunbyeong" className="w-7 h-7 object-contain" />
+                <div>
+                  <div className="text-[9.5px] font-bold text-[#63452a]">은병</div>
+                  <div className="text-xs font-black text-[#8f4c06]">+{formatNum(idleRewards.eunbyeong)}</div>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleClaimIdle}
+              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Gift className="w-4 h-4" />
+              <span>방치 전리품 모두 수령</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Live 5v5 Boss Battle Modal */}
       {activeBattle && (
         <div className="absolute inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
           <div className="w-full max-w-[390px] ks-panel rounded-2xl overflow-hidden animate-fade-up">
-            <div className="px-3.5 py-2.5 bg-[#e7d4ad] border-b border-[#e6b85c]/40 flex items-center justify-between">
-              <span className="text-xs font-black text-[#7d3f04] truncate">{activeBattle.title}</span>
-              <span className="text-[10px] font-bold text-[#ff978c]">VS {activeBattle.enemyName}</span>
+            <div className="px-3.5 py-2 ks-wood-header flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-[#ffe478] game-outline-sm truncate flex items-center gap-1">
+                <Skull className="w-3.5 h-3.5 text-[#ff8a7a]" />
+                {activeBattle.stageNum
+                  ? `제 ${activeBattle.stageNum} 관문 · ${activeBattle.enemyName} 출현`
+                  : activeBattle.title}
+              </span>
+              <button
+                onClick={() => setActiveBattle(null)}
+                className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             <div className="relative">
-              <canvas ref={canvasRef} width={360} height={225} className="w-full h-[210px] object-cover" />
+              <canvas ref={modalCanvasRef} width={360} height={225} className="w-full h-[215px] object-cover block" />
               {/* HP Bars */}
               <div className="absolute top-2 inset-x-3 flex justify-between gap-3 text-[10px] font-black">
                 <div className="flex-1">
-                  <div className="text-[#1b6e5e] mb-0.5">아군 {allyPct}%</div>
-                  <div className="h-2 rounded-full bg-[#261408]/70 overflow-hidden">
-                    <div className="h-full bg-[#5ca490]" style={{ width: `${allyPct}%` }} />
+                  <div className="text-[#7bf28a] game-outline-sm mb-0.5">고려군 {allyPct}%</div>
+                  <div className="h-2 rounded-full bg-[#261408]/80 border border-[#ffd95e]/60 overflow-hidden">
+                    <div className="h-full bg-[#38b849]" style={{ width: `${allyPct}%` }} />
                   </div>
                 </div>
                 <div className="flex-1 text-right">
-                  <div className="text-[#ff8f8f] mb-0.5">적군 {enemyPct}%</div>
-                  <div className="h-2 rounded-full bg-[#261408]/70 overflow-hidden">
+                  <div className="text-[#ff8f8f] game-outline-sm mb-0.5">{activeBattle.enemyName} {enemyPct}%</div>
+                  <div className="h-2 rounded-full bg-[#261408]/80 border border-[#ff8f8f]/60 overflow-hidden">
                     <div className="h-full bg-[#ef4444] ml-auto" style={{ width: `${enemyPct}%` }} />
                   </div>
                 </div>
@@ -406,7 +964,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   onClick={triggerSquadBurst}
                   disabled={rage < 100}
                   className={`w-full py-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
-                    rage >= 100 ? 'ks-btn-gold animate-pulse-ring' : 'bg-[#e7d4ad] text-[#9b8d77] border border-[#524636]'
+                    rage >= 100 ? 'ks-btn-gold animate-pulse-ring' : 'bg-[#e7d4ad] text-[#8a7558] border border-[#b59763]'
                   }`}
                 >
                   <Sparkles className="w-4 h-4" />

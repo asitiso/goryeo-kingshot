@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CloudFog, Compass, Crown, Flag, Home, Lock, Minus, Plus, ScrollText, ShieldAlert, Sparkles, Swords, Trophy, X,
+  CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, X,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
@@ -29,20 +29,53 @@ const CLOUD_CLUSTERS = [
   { x: 32, y: 66, r: 135, zone: 2 }, { x: 68, y: 66, r: 135, zone: 2 },
 ];
 
+type SearchTargetId = 'khitan' | 'bandit' | 'mongol' | 'boss' | 'wood' | 'iron' | 'rice' | 'stone';
+
+const ENEMY_SEARCH_CARDS: { id: SearchTargetId; label: string; sub: string; assetKey: string; tileTypes: WorldTile['type'][] }[] = [
+  { id: 'khitan', label: '거란 순찰대', sub: '기병 · 보병 토벌', assetKey: 'enemy_khitan_infantry', tileTypes: ['khitan'] },
+  { id: 'bandit', label: '왜구 약탈단', sub: '해적 · 도적 소굴', assetKey: 'enemy_wokou_raider', tileTypes: ['bandit'] },
+  { id: 'mongol', label: '홍건 · 몽골 척후', sub: '정예 기마대', assetKey: 'enemy_red_turban', tileTypes: ['mongol'] },
+  { id: 'boss', label: '거란 대군 보스', sub: '연맹 집결 목표', assetKey: 'enemy_khitan_boss', tileTypes: ['boss'] },
+];
+
+const RESOURCE_SEARCH_CARDS: { id: SearchTargetId; label: string; sub: string; assetKey: string; tileTypes: WorldTile['type'][] }[] = [
+  { id: 'wood', label: '벌목지', sub: '송악산 적송림', assetKey: 'icon_wood', tileTypes: ['wood'] },
+  { id: 'iron', label: '철광맥', sub: '황해도 · 태백 철산', assetKey: 'icon_iron', tileTypes: ['iron'] },
+  { id: 'rice', label: '미곡 평야', sub: '예성강 비옥 농토', assetKey: 'icon_rice', tileTypes: ['rice'] },
+  { id: 'stone', label: '화강암 채석지', sub: '석재 채굴지', assetKey: 'icon_stone', tileTypes: ['stone'] },
+];
+
+function getRegionName(cx: number, cy: number): string {
+  const dist = Math.hypot(cx - 1000, cy - 1000);
+  if (dist < 260) return '개경 외곽';
+  if (cx < 600 && cy < 600) return '만월대 방면';
+  if (cy < 650) return '북계 국경';
+  if (cy > 1350) return '남해 연안';
+  if (cx < 650) return '서해도 평야';
+  return '동계 산맥';
+}
+
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
   state, onDispatchMarch, onMarkReportsRead, onOpenCastleBattle, onExpandZone,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState({ x: MAP_SIZE * 0.5, y: MAP_SIZE * 0.5, zoom: 0.56 });
+  const [smoothPan, setSmoothPan] = useState(false);
   const [selectedTile, setSelectedTile] = useState<WorldTile | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [activeReport, setActiveReport] = useState<MarchReport | null>(null);
   const [showReportsDrawer, setShowReportsDrawer] = useState(false);
+  const [showSearchDrawer, setShowSearchDrawer] = useState(false);
+  const [searchTab, setSearchTab] = useState<'enemies' | 'resources'>('enemies');
+  const [searchTarget, setSearchTarget] = useState<SearchTargetId>('khitan');
+  const [searchLevel, setSearchLevel] = useState<number>(3);
+  const [searchPingTileId, setSearchPingTileId] = useState<string | null>(null);
   const [revealFlash, setRevealFlash] = useState(false);
   const lastSeenReportIdRef = useRef<string | null>(state.marchReports?.[0]?.id || null);
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const dragRef = useRef<{ sx: number; sy: number; cx: number; cy: number; moved: boolean } | null>(null);
   const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const smoothTimerRef = useRef<number | null>(null);
 
   // Progressive unlocked zone: advances automatically with 관아 level / wave clears OR manual scout expansion
   const unlockedZone = useMemo(() => {
@@ -87,8 +120,16 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     };
   };
 
+  const panToSmooth = (x: number, y: number, zoom?: number) => {
+    setSmoothPan(true);
+    setCam((p) => clampCam(x, y, zoom ?? p.zoom));
+    if (smoothTimerRef.current) window.clearTimeout(smoothTimerRef.current);
+    smoothTimerRef.current = window.setTimeout(() => setSmoothPan(false), 520);
+  };
+
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
+    setSmoothPan(false);
     e.currentTarget.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointersRef.current.size === 1) {
@@ -126,6 +167,35 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     window.setTimeout(() => setRevealFlash(false), 750);
   };
 
+  const handleExecuteSearch = () => {
+    const cards = searchTab === 'enemies' ? ENEMY_SEARCH_CARDS : RESOURCE_SEARCH_CARDS;
+    const card = cards.find((c) => c.id === searchTarget) || cards[0];
+    const candidates = WORLD_TILES.filter((t) => card.tileTypes.includes(t.type));
+    const pool = candidates.length > 0 ? candidates : WORLD_TILES;
+    // Prefer unlocked tiles first, then closest to chosen searchLevel, then closest to home (50,50)
+    const sorted = [...pool].sort((a, b) => {
+      const aUnl = (a.zone || 1) <= unlockedZone ? 0 : 1;
+      const bUnl = (b.zone || 1) <= unlockedZone ? 0 : 1;
+      if (aUnl !== bUnl) return aUnl - bUnl;
+      const aLvDiff = Math.abs(a.level - searchLevel);
+      const bLvDiff = Math.abs(b.level - searchLevel);
+      if (aLvDiff !== bLvDiff) return aLvDiff - bLvDiff;
+      const aDist = Math.hypot(a.x - 50, a.y - 50);
+      const bDist = Math.hypot(b.x - 50, b.y - 50);
+      return aDist - bDist;
+    });
+    const best = sorted[0];
+    if (!best) return;
+    sound.tap();
+    setShowSearchDrawer(false);
+    setSearchPingTileId(best.id);
+    panToSmooth(best.x * 20, best.y * 20, 0.74);
+    window.setTimeout(() => {
+      setSelectedTile(best);
+    }, 320);
+    window.setTimeout(() => setSearchPingTileId(null), 2400);
+  };
+
   const getTileAsset = (t: WorldTile): string => {
     if (t.type === 'capital') return 'building_royal_palace';
     if (t.type === 'fortress') return 'building_watchtower';
@@ -133,15 +203,22 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     if (t.type === 'wood') return 'icon_wood';
     if (t.type === 'stone') return 'icon_stone';
     if (t.type === 'iron') return 'icon_iron';
-    if (t.type === 'boss') return 'unit_enemy_boss';
-    if (t.type === 'mongol') return 'unit_enemy_mongol';
-    return 'unit_enemy_khitan';
+    if (t.type === 'boss') return 'enemy_khitan_boss';
+    if (t.type === 'mongol') return 'enemy_red_turban';
+    if (t.type === 'bandit') return 'enemy_wokou_raider';
+    return 'enemy_khitan_infantry';
   };
 
   const vw = viewportRef.current?.clientWidth || 390;
   const vh = viewportRef.current?.clientHeight || 620;
   const tx = vw / 2 - cam.x * cam.zoom;
   const ty = vh / 2 - cam.y * cam.zoom;
+
+  // Kingshot-style live coordinates centered at X:420 Y:618 when cam is at (1000, 1000)
+  const coordX = Math.max(1, Math.min(999, Math.round(420 + (cam.x - 1000) * 0.25)));
+  const coordY = Math.max(1, Math.min(999, Math.round(618 - (cam.y - 1000) * 0.25)));
+  const regionName = getRegionName(cam.x, cam.y);
+  const leadHero = HEROES[state.squad[0]] || HEROES.gang_gamchan;
 
   return (
     <div
@@ -156,12 +233,12 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           2000 x 2000 4-DIRECTIONAL PANNABLE & ZOOMABLE 4X WORLD MAP
          ============================================================ */}
       <div
-        className="absolute top-0 left-0 origin-top-left will-change-transform"
+        className={'absolute top-0 left-0 origin-top-left will-change-transform ' + (smoothPan ? 'transition-transform duration-500 ease-out' : '')}
         style={{ width: MAP_SIZE, height: MAP_SIZE, transform: 'translate3d(' + tx + 'px, ' + ty + 'px, 0) scale(' + cam.zoom + ')' }}
       >
         <AssetImg assetKey="bg_world_map" alt="고려 5도 양계 월드맵" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
 
-        {/* Expansion Territory Ring Guides + Active Marches SVG */}
+        {/* Expansion Territory Ring Guides + Animated Dotted March Lines SVG */}
         <svg className="absolute inset-0 w-full h-full pointer-events-none z-10" viewBox="0 0 2000 2000">
           {/* Golden Dashed Current Unlocked Frontier */}
           <circle
@@ -175,25 +252,39 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               fill="none" stroke="rgba(255,244,212,0.45)" strokeWidth="4" strokeDasharray="12 14"
             />
           )}
-          {/* Active March Lines from Center 개경 영지 (1000,1000) */}
+          {/* Animated Dotted March Lines from Center 개경 성채 (1000,1000) */}
           {state.marches.map((m) => {
             const tile = WORLD_TILES.find((t) => t.id === m.tileId);
             if (!tile) return null;
+            const x1 = m.status === 'marching' ? 1000 : tile.x * 20;
+            const y1 = m.status === 'marching' ? 1000 : tile.y * 20;
+            const x2 = m.status === 'marching' ? tile.x * 20 : 1000;
+            const y2 = m.status === 'marching' ? tile.y * 20 : 1000;
+            const strokeColor = m.status === 'marching' ? '#ffd95e' : '#54e0c8';
             return (
-              <line
-                key={m.id} x1="1000" y1="1000" x2={tile.x * 20} y2={tile.y * 20}
-                stroke={m.status === 'marching' ? '#ffd95e' : '#54c4b4'} strokeWidth="6" strokeDasharray="14 10"
-              />
+              <g key={m.id}>
+                <line
+                  x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke={m.status === 'marching' ? 'rgba(255, 196, 46, 0.35)' : 'rgba(84, 224, 200, 0.35)'}
+                  strokeWidth="14" strokeLinecap="round"
+                />
+                <line
+                  x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke={strokeColor} strokeWidth="6.5" strokeDasharray="14 10" strokeLinecap="round"
+                  className="animate-march-dash"
+                />
+                <circle cx={x2} cy={y2} r="12" fill={strokeColor} opacity="0.85" />
+              </g>
             );
           })}
         </svg>
 
-        {/* Center Player Home Citadel (개경 내 영지) */}
+        {/* Center Player Home Citadel (개경 성채) */}
         <div className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center pointer-events-none" style={{ left: 1000, top: 1000 }}>
           <div className="w-24 h-24 rounded-full bg-[#38b849]/25 border-4 border-[#ffd95e] flex items-center justify-center shadow-xl">
             <AssetImg assetKey="building_town_center" alt="내 영지" className="w-20 h-20 object-contain drop-shadow-lg" />
           </div>
-          <div className="-mt-1 px-3 py-0.5 rounded-full ks-btn-green text-xs font-black whitespace-nowrap">내 개경 영지 Lv.{state.buildings.gwana.level}</div>
+          <div className="-mt-1 px-3 py-0.5 rounded-full ks-btn-green text-xs font-black whitespace-nowrap">내 개경 성채 Lv.{state.buildings.gwana.level}</div>
         </div>
 
         {/* 20 World Map Tiles across 5 Progressive Rings */}
@@ -202,6 +293,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           const isUnlocked = tileZone <= unlockedZone;
           const isCapital = tile.type === 'capital';
           const isEnemy = tile.type === 'bandit' || tile.type === 'khitan' || tile.type === 'mongol' || tile.type === 'boss';
+          const isPinged = searchPingTileId === tile.id;
           return (
             <button
               key={tile.id}
@@ -217,10 +309,10 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               <div
                 className={'relative flex items-center justify-center rounded-full shadow-lg ' + (
                   isCapital ? 'w-28 h-28 bg-[#ffd95e]/30 border-4 border-[#ffd95e]'
-                    : isEnemy ? 'w-20 h-20 bg-[#3e2412]/85 border-4 border-[#e04338]'
-                    : tile.type === 'fortress' ? 'w-22 h-22 bg-[#3e2412]/85 border-4 border-[#54c4b4]'
-                    : 'w-16 h-16 bg-[#3e2412]/85 border-3 border-[#ffd95e]'
-                )}
+                    : isEnemy ? 'w-20 h-20 bg-[#3e2412]/88 border-4 border-[#e04338]'
+                    : tile.type === 'fortress' ? 'w-22 h-22 bg-[#3e2412]/88 border-4 border-[#54c4b4]'
+                    : 'w-16 h-16 bg-[#3e2412]/88 border-3 border-[#ffd95e]'
+                ) + (isPinged ? ' ring-8 ring-[#56e86b] animate-pulse' : '')}
               >
                 <AssetImg assetKey={getTileAsset(tile)} alt={tile.name} className={(isCapital ? 'w-24 h-24' : 'w-14 h-14') + ' object-contain drop-shadow-md'} />
                 {!isUnlocked && (
@@ -236,7 +328,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           );
         })}
 
-        {/* Animated Real-Time Marching Unit Sprites */}
+        {/* Animated Real-Time Marching Hero & Troop Emblem Badges */}
         {state.marches.map((m) => {
           const tile = WORLD_TILES.find((t) => t.id === m.tileId);
           if (!tile) return null;
@@ -249,10 +341,21 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           const ey = m.status === 'marching' ? tile.y * 20 : 1000;
           const mx = sx + (ex - sx) * frac;
           const my = sy + (ey - sy) * frac;
+          const marchHero = HEROES[m.heroes?.[0]] || leadHero;
+          const rem = Math.max(0, Math.ceil(((m.status === 'marching' ? m.arriveAt : m.returnAt) - nowMs) / 1000));
           return (
             <div key={m.id} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-30 flex flex-col items-center" style={{ left: mx, top: my }}>
-              <AssetImg assetKey="unit_cavalry" alt="행군 부대" className="w-16 h-16 object-contain drop-shadow-lg animate-bounce" />
-              <span className="px-2 py-0.5 rounded-full ks-btn-gold text-[10px] font-black">{m.status === 'marching' ? '출정' : '귀환'}</span>
+              <div className="relative flex items-center justify-center">
+                <div className="w-16 h-16 rounded-full border-4 border-[#ffd95e] bg-[#3e2412] overflow-hidden shadow-2xl animate-bounce">
+                  <AssetImg assetKey={marchHero.assetKey} alt={marchHero.name} className="w-full h-full object-cover" />
+                </div>
+                <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#e04338] border-2 border-[#fff5dc] flex items-center justify-center shadow">
+                  <Swords className="w-3.5 h-3.5 text-[#ffe478]" />
+                </span>
+              </div>
+              <span className={'mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-black whitespace-nowrap shadow-md ' + (m.status === 'marching' ? 'ks-btn-gold' : 'ks-btn-celadon')}>
+                {m.status === 'marching' ? '출정' : '귀환'} {formatSec(rem)}
+              </span>
             </div>
           );
         })}
@@ -285,10 +388,10 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       {revealFlash && <div className="pointer-events-none absolute inset-0 z-40 bg-[#ffd95e]/35 animate-pulse" />}
 
       {/* ============================================================
-          FIXED VIEWPORT WORLD MAP HUD
+          FIXED VIEWPORT KINGSHOT 4X WORLD MAP HUD
          ============================================================ */}
       {/* Top-Left: Territory Expansion Progress & Scout Fog-Clear CTA */}
-      <div className="absolute top-2 left-2 z-30 flex flex-col gap-1.5 max-w-[235px]">
+      <div className="absolute top-2 left-2 z-30 flex flex-col gap-1.5 max-w-[225px]">
         <div className="px-2.5 py-1.5 rounded-xl ks-wood-bar flex items-center gap-1.5">
           <Compass className="w-4 h-4 text-[#ffd95e] shrink-0" />
           <div className="min-w-0">
@@ -337,23 +440,9 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         </button>
       </div>
 
-      {/* Bottom-Right: Quick Camera Jump (내 영지 / 왕성) + Zoom (+/-) */}
-      <div className="absolute right-2 bottom-3 z-30 flex flex-col items-end gap-1.5">
-        <button onClick={() => { sound.tap(); setCam((p) => clampCam(1000, 1000, 0.58)); }} className="px-2.5 py-1 rounded-xl ks-btn-celadon text-[10px] font-black flex items-center gap-1 cursor-pointer">
-          <Home className="w-3 h-3" /><span>내 영지</span>
-        </button>
-        <button onClick={() => { sound.tap(); setCam((p) => clampCam(320, 320, 0.62)); }} className="px-2.5 py-1 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer">
-          <Crown className="w-3 h-3" /><span>만월대</span>
-        </button>
-        <div className="flex gap-1">
-          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom + 0.14)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
-          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom - 0.14)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
-        </div>
-      </div>
-
-      {/* Active March Tracker (Bottom-Left) */}
+      {/* Active March Tracker (Above Bottom-Left Search Button) */}
       {state.marches.length > 0 && (
-        <div className="absolute left-2 bottom-3 z-30 space-y-1 max-w-[205px]">
+        <div className="absolute left-2 bottom-[78px] z-30 space-y-1 max-w-[185px]">
           {state.marches.map((m) => {
             const targetTs = m.status === 'marching' ? m.arriveAt : m.returnAt;
             const rem = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
@@ -362,11 +451,175 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 <div className="font-black text-[#ffe478] truncate">{m.tileName}</div>
                 <div className="flex justify-between text-[9px] text-[#f5e2bf]">
                   <span>{m.status === 'marching' ? '출정 중' : '귀환 중'}</span>
-                  <span className="font-black text-[#7bf28a]">{formatSec(rem)}</span>
+                  <span className="font-black text-[#7bf28a] tabular-nums">{formatSec(rem)}</span>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Bottom-Left: Kingshot Iconic Target Search Button (🔍 탐색) */}
+      <button
+        onClick={() => {
+          sound.tap();
+          setShowSearchDrawer(true);
+        }}
+        className="absolute left-2.5 bottom-3 z-30 flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
+      >
+        <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#ffe478] via-[#e5a220] to-[#9b5b08] border-[3px] border-[#fff5d1] shadow-[0_4px_0_#4a2806,0_6px_14px_rgba(0,0,0,0.5)] flex items-center justify-center">
+          <Search className="w-5 h-5 text-[#361c04] stroke-[2.8]" />
+        </div>
+        <span className="-mt-2 px-2.5 py-0.5 rounded-full bg-[#3e2412] border border-[#ffd95e] text-[9.5px] font-black text-[#ffe478] shadow">
+          🔍 탐색
+        </span>
+      </button>
+
+      {/* Bottom-Center: Kingshot Iconic Coordinate Pill (X:420 Y:618 · 개경 외곽) */}
+      <button
+        onClick={() => {
+          sound.tap();
+          panToSmooth(1000, 1000, 0.58);
+        }}
+        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] shadow-xl flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
+        title="개경 성채로 복귀"
+      >
+        <MapPin className="w-3.5 h-3.5 text-[#ffd95e] shrink-0" />
+        <span className="text-[10.5px] font-black text-[#fff5dc] game-outline-sm tabular-nums">
+          X:{coordX} Y:{coordY}
+        </span>
+        <span className="text-[10px] font-bold text-[#ffe478]">· {regionName}</span>
+      </button>
+
+      {/* Bottom-Right: Quick Camera Jump (내 영지 / 만월대) + Zoom (+/-) */}
+      <div className="absolute right-2 bottom-3 z-30 flex flex-col items-end gap-1.5">
+        <button onClick={() => { sound.tap(); panToSmooth(1000, 1000, 0.58); }} className="px-2.5 py-1 rounded-xl ks-btn-celadon text-[10px] font-black flex items-center gap-1 cursor-pointer">
+          <Home className="w-3 h-3" /><span>내 영지</span>
+        </button>
+        <button onClick={() => { sound.tap(); panToSmooth(320, 320, 0.62); }} className="px-2.5 py-1 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer">
+          <Crown className="w-3 h-3" /><span>만월대</span>
+        </button>
+        <div className="flex gap-1">
+          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom + 0.14)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
+          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom - 0.14)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
+        </div>
+      </div>
+
+      {/* ============================================================
+          KINGSHOT WARM PARCHMENT TARGET SEARCH DRAWER (탐색)
+         ============================================================ */}
+      {showSearchDrawer && (
+        <div
+          className="absolute inset-0 z-50 bg-[#261408]/65 flex items-end justify-center p-2.5"
+          onClick={() => setShowSearchDrawer(false)}
+        >
+          <div
+            className="w-full ks-panel rounded-2xl p-3 animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header + Tabs */}
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="flex gap-1.5 flex-1">
+                <button
+                  onClick={() => {
+                    sound.tap();
+                    setSearchTab('enemies');
+                    setSearchTarget('khitan');
+                  }}
+                  className={'flex-1 py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer ' + (searchTab === 'enemies' ? 'ks-btn-red' : 'bg-[#e7d4ad] text-[#63452a] border border-[#c8a873]')}
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  야수 / 적군
+                </button>
+                <button
+                  onClick={() => {
+                    sound.tap();
+                    setSearchTab('resources');
+                    setSearchTarget('wood');
+                  }}
+                  className={'flex-1 py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer ' + (searchTab === 'resources' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#63452a] border border-[#c8a873]')}
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  자원지
+                </button>
+              </div>
+              <button
+                onClick={() => setShowSearchDrawer(false)}
+                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Target Type Cards */}
+            <div className="grid grid-cols-4 gap-1.5 mb-3">
+              {(searchTab === 'enemies' ? ENEMY_SEARCH_CARDS : RESOURCE_SEARCH_CARDS).map((card) => {
+                const active = searchTarget === card.id;
+                return (
+                  <button
+                    key={card.id}
+                    onClick={() => {
+                      sound.tap();
+                      setSearchTarget(card.id);
+                    }}
+                    className={
+                      'rounded-xl p-1.5 flex flex-col items-center text-center border-2 transition-all cursor-pointer ' +
+                      (active
+                        ? 'bg-[#fff7e2] border-[#e59a0c] ring-2 ring-[#ffd95e] shadow-md scale-[1.02]'
+                        : 'bg-[#ecdbb7] border-[#c8a873] opacity-85')
+                    }
+                  >
+                    <div className="w-11 h-11 rounded-lg bg-[#3e2412]/15 flex items-center justify-center p-0.5">
+                      <AssetImg assetKey={card.assetKey} alt={card.label} className="w-10 h-10 object-contain drop-shadow" />
+                    </div>
+                    <span className="mt-1 text-[9.5px] font-black text-[#2d1b0e] leading-tight line-clamp-1">{card.label}</span>
+                    <span className="text-[8px] font-semibold text-[#63452a] leading-tight line-clamp-1">{card.sub}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Level Selector (Lv.1 ~ Lv.15) */}
+            <div className="ks-card-inset rounded-xl px-3 py-2 mb-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[10.5px] font-black text-[#4a2e16]">탐색 목표 레벨</span>
+                <span className="px-2 py-0.5 rounded-full bg-[#4a2b12] text-[#ffe478] text-[10.5px] font-black tabular-nums">
+                  Lv.{searchLevel}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => { sound.tap(); setSearchLevel((l) => Math.max(1, l - 1)); }}
+                  className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="range"
+                  min={1}
+                  max={15}
+                  value={searchLevel}
+                  onChange={(e) => setSearchLevel(Number(e.target.value))}
+                  className="flex-1 accent-[#38b849] cursor-pointer"
+                />
+                <button
+                  onClick={() => { sound.tap(); setSearchLevel((l) => Math.min(15, l + 1)); }}
+                  className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Chunky Emerald 탐색 이동 Button */}
+            <button
+              onClick={handleExecuteSearch}
+              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+            >
+              <Search className="w-4 h-4" />
+              <span>탐색 이동</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -414,14 +667,9 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               <span className="flex items-center gap-1.5 text-sm font-black text-[#8f4c06]"><Trophy className="w-4 h-4 text-[#d4880c]" />원정 보고서</span>
               <button onClick={() => setActiveReport(null)} className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"><X className="w-3.5 h-3.5" /></button>
             </div>
-            <div className="ks-card rounded-xl p-2.5 mb-3">
-              <div className="text-xs font-black text-[#2d1b0e]">{activeReport.tileName}</div>
-              <div className="text-[11px] font-bold text-[#63452a] mt-1">파견 병력 {activeReport.troopsSent}명 · 출전 영웅 {activeReport.heroes.map((id) => HEROES[id]?.name || id).join(', ')}</div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {Object.entries(activeReport.rewards).map(([k, v]) => (
-                  <span key={k} className="px-2 py-0.5 rounded-full ks-btn-gold text-[10px] font-black">{k} +{formatNum(v || 0)}</span>
-                ))}
-              </div>
+            <div className="text-xs font-black text-[#2d1b0e] mb-1">{activeReport.tileName}</div>
+            <div className="text-[11px] font-semibold text-[#63452a] mb-3">
+              출정 병력 {activeReport.troopsSent}명 · 획득 보상 합계 {formatNum(Object.values(activeReport.rewards).reduce((a, b) => a + (b || 0), 0))}
             </div>
             <button onClick={() => setActiveReport(null)} className="w-full py-2 rounded-xl ks-btn-green text-xs cursor-pointer">확인</button>
           </div>

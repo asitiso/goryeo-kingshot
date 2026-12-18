@@ -49,10 +49,10 @@ const TOWN_POSITIONS: Record<BuildingId, { x: number; y: number; scale: number }
   gwana:      { x: 540, y: 385, scale: 1.46 },
   farm:       { x: 185, y: 405, scale: 1.10 },
   gukjagam:   { x: 875, y: 400, scale: 1.12 },
-  barracks:   { x: 325, y: 565, scale: 1.14 },
+  barracks:   { x: 392, y: 565, scale: 1.14 },
   archery:    { x: 755, y: 565, scale: 1.14 },
   sawmill:    { x: 150, y: 675, scale: 1.02 },
-  stables:    { x: 375, y: 745, scale: 1.06 },
+  stables:    { x: 408, y: 745, scale: 1.06 },
   mine:       { x: 685, y: 745, scale: 1.06 },
   quarry:     { x: 925, y: 675, scale: 1.02 },
   watchtower: { x: 815, y: 790, scale: 1.22 },
@@ -172,7 +172,7 @@ export const TownView: React.FC<TownViewProps> = ({
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   // Start camera showing BOTH upper open wilderness town clearing + valley choke + live non-stop battle!
-  const [cam, setCam] = useState({ x: WORLD_W * 0.5, y: 860, zoom: 0.66 });
+  const [cam, setCam] = useState({ x: WORLD_W * 0.5, y: 905, zoom: 0.62 });
   const [smoothCam, setSmoothCam] = useState(false);
   const [highlightBuildingId, setHighlightBuildingId] = useState<BuildingId | null>(null);
   const [clock, setClock] = useState(() => performance.now() / 1000);
@@ -361,7 +361,7 @@ export const TownView: React.FC<TownViewProps> = ({
     const squadIds = (st.squad.length > 0 ? st.squad : ['gang_gamchan', 'yang_gyu', 'cheok_jungyeong'])
       .filter((id) => st.heroes[id]?.unlocked).slice(0, 4);
     const spreadX = [0.50, 0.41, 0.59, 0.48];
-    const spreadY = [0.32, 0.24, 0.24, 0.17];
+    const spreadY = [0.29, 0.22, 0.22, 0.15];
 
     sim.heroes = squadIds.map((id, idx) => {
       const def = HEROES[id];
@@ -409,7 +409,7 @@ export const TownView: React.FC<TownViewProps> = ({
           ? 'waegu'
           : starterMix[v % starterMix.length];
       const laneX = W * (0.39 + (v % 3) * 0.11 + (Math.random() - 0.5) * 0.04);
-      const startY = 175 + v * 48;
+      const startY = 152 + v * 32;
       sim.enemies.push(makeEnemy(k, waveNum, laneX, startY));
     }
   };
@@ -556,11 +556,11 @@ export const TownView: React.FC<TownViewProps> = ({
       sim.spawnTimer -= dt;
       if (sim.mode === 'standard') {
         if (sim.spawnTimer <= 0 && sim.enemies.length < 14) {
-          const burst = sim.enemies.length < 5 ? 2 : 1;
+          const burst = sim.enemies.length < 6 ? 2 : 1;
           for (let b = 0; b < burst; b++) {
             const kind = pickStandardEnemyKind(sim.waveNum);
             const laneX = W * (0.36 + Math.random() * 0.28);
-            sim.enemies.push(makeEnemy(kind, sim.waveNum, laneX, H - 6 - b * 24));
+            sim.enemies.push(makeEnemy(kind, sim.waveNum, laneX, H - 120 - b * 22));
           }
           sim.spawnTimer = sim.enemies.length < 6 ? 0.52 : 0.88 + Math.random() * 0.42;
         }

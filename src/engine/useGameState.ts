@@ -820,6 +820,24 @@ export function useGameState() {
     }));
   }, []);
 
+  const claimConquestIdle = useCallback((rice: number, wood: number, xpBooks: number, eunbyeong: number) => {
+    setState((prev) => ({
+      ...prev,
+      resources: {
+        ...prev.resources,
+        rice: prev.resources.rice + rice,
+        wood: prev.resources.wood + wood,
+        eunbyeong: prev.resources.eunbyeong + eunbyeong,
+      },
+      bag: {
+        ...prev.bag,
+        xp_book: (prev.bag.xp_book || 0) + xpBooks,
+      },
+    }));
+    sound.coin();
+    showToast(`방치 보상 수령! 미곡 +${rice} · 서책 +${xpBooks} · 은병 +${eunbyeong}`);
+  }, [showToast]);
+
   const recordArenaVictory = useCallback((newRank: number, rewardEun: number, points: number) => {
     setState((prev) => ({
       ...prev,
@@ -1232,6 +1250,7 @@ export function useGameState() {
     claimQuest,
     recordWaveVictory,
     recordConquestVictory,
+    claimConquestIdle,
     recordArenaVictory,
     useBagItem,
     buyShopItem,

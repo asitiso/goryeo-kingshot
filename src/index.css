@@ -462,3 +462,31 @@ body,
 .ks-ult-ready {
   animation: ultFlamePulse 0.95s ease-in-out infinite;
 }
+
+/* ============================================
+   v9 Kingshot March Lines, Idle Chest & Hero Pedestal
+   ============================================ */
+@keyframes marchDash {
+  0% { stroke-dashoffset: 48; }
+  100% { stroke-dashoffset: 0; }
+}
+.animate-march-dash {
+  animation: marchDash 1.15s linear infinite;
+}
+
+@keyframes chestBounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  35% { transform: translateY(-5px) scale(0.96, 1.05); }
+  60% { transform: translateY(0) scale(1.04, 0.96); }
+}
+.animate-chest-bounce {
+  animation: chestBounce 1.7s ease-in-out infinite;
+}
+
+@keyframes pedestalFloat {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-4px) scale(1.02); }
+}
+.animate-pedestal-float {
+  animation: pedestalFloat 2.3s ease-in-out infinite;
+}

@@ -14,7 +14,6 @@ import {
   ShopView,
 } from './components/BagShopAllianceEvents';
 import { CastleBattleModal } from './components/CastleBattleModal';
-import { GuidedOnboarding } from './components/GuidedOnboarding';
 import { useGameState } from './engine/useGameState';
 import { sound } from './engine/sound';
 import { computeTotalPower, formatNum } from './data/gameData';
@@ -160,6 +159,7 @@ export default function App() {
                   onToggleSquad={game.toggleSquadHero}
                   onStageWin={game.recordConquestVictory}
                   onArenaWin={game.recordArenaVictory}
+                  onClaimIdle={game.claimConquestIdle}
                 />
               )}
 
@@ -189,15 +189,6 @@ export default function App() {
                 <ShopView state={game.state} onBuy={game.buyShopItem} />
               )}
             </main>
-
-            {/* Compact Guided Onboarding */}
-            <GuidedOnboarding
-              state={game.state}
-              activeTab={activeTab}
-              onSelectBuilding={setSelectedBuilding}
-              onStartDefense={() => launchUnifiedBattle('boss')}
-              onSwitchTab={setActiveTab}
-            />
 
             {/* Bottom 6-Button Kingshot Wood Navigation */}
             <BottomNav
