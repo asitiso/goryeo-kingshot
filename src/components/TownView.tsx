@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
 } from 'lucide-react';
 import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -17,8 +17,9 @@ interface TownViewProps {
   onSelectBuilding: (id: BuildingId) => void;
   onCollectBuilding: (id: BuildingId) => void;
   onClaimQuest: (questId: string) => void;
-  onOpenEvents: (tab?: 'tiger' | 'waegu' | 'login' | 'calendar') => void;
+  onOpenEvents: (tab?: 'tiger' | 'waegu' | 'growth') => void;
   onOpenEdicts: () => void;
+  onOpenChat: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
@@ -168,7 +169,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenEvents, onOpenEdicts, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenEvents, onOpenEdicts, onOpenChat, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -2757,6 +2758,18 @@ export const TownView: React.FC<TownViewProps> = ({
               자동
             </button>
           </div>
+
+          <button
+            onClick={() => { sound.tap(); onOpenChat(); }}
+            data-testid="chat-open-btn"
+            className="relative w-[34px] h-[34px] rounded-full ks-btn-wood border-2 border-[#d4a254] flex items-center justify-center cursor-pointer active:scale-95 shadow-lg"
+            title="고려 대화창 (전체 · 맹약)"
+          >
+            <MessageCircle className="w-4 h-4 text-[#ffe699] drop-shadow" />
+            {(state.chatUnread || 0) > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ff3b30] border border-[#fff5dc] shadow" />
+            )}
+          </button>
 
           <button
             onClick={() => { sound.tap(); onOpenEdicts(); }}

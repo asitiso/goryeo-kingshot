@@ -1,5 +1,5 @@
 import React from 'react';
-import { Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
+import { Mail, Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
 import { formatNum, computeTotalPower } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
@@ -13,6 +13,7 @@ interface TopHudProps {
   onOpenEdicts: () => void;
   onOpenProfile: () => void;
   onOpenVip: () => void;
+  onOpenMail: () => void;
   onReset: () => void;
 }
 
@@ -24,9 +25,11 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenEdicts,
   onOpenProfile,
   onOpenVip,
+  onOpenMail,
   onReset,
 }) => {
   const gwanaLv = state.buildings.gwana.level;
+  const unreadMailCount = (state.mails || []).filter((m) => !m.read || (!m.claimed && m.rewards)).length;
   const moraleColor =
     state.morale >= 75 ? 'text-[#7bf28a]' : state.morale >= 45 ? 'text-[#ffd95e]' : 'text-[#ff786e]';
 
@@ -99,6 +102,23 @@ export const TopHud: React.FC<TopHudProps> = ({
             <span className={`text-[10.5px] font-black game-outline-sm ${moraleColor}`}>
               {Math.round(state.morale)}%
             </span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.tap();
+              onOpenMail();
+            }}
+            data-testid="mail-btn"
+            className="relative w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer active:scale-95"
+            title="서신함 · 전투 보고서"
+          >
+            <Mail className="w-3.5 h-3.5 text-[#ffd95e]" />
+            {unreadMailCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#ff3b30] border border-[#fff5dc] text-[8.5px] font-black text-white flex items-center justify-center leading-none shadow">
+                {unreadMailCount > 9 ? '9+' : unreadMailCount}
+              </span>
+            )}
           </button>
 
           <button

@@ -14,7 +14,7 @@ import {
   createInitialGameState,
   getBuildingUpgradeCost,
 } from '../data/gameData';
-import type { BuildingId, GameState, GovernorGearSlot, MarchReport, Resources, TroopClass, WorldTile } from '../types';
+import type { BuildingId, ChatChannel, EventCenterId, GameState, GovernorGearSlot, MailEntry, MailReward, MarchReport, Resources, TroopClass, WorldTile } from '../types';
 import { sound } from './sound';
 
 const STORAGE_KEY = 'goryeo_kingshot_save_v7';
@@ -51,7 +51,24 @@ function loadSavedState(): GameState {
         turrets: parsed.castleBattle?.turrets?.length === 4 ? parsed.castleBattle.turrets : initial.castleBattle.turrets,
         claimedRewards: Array.isArray(parsed.castleBattle?.claimedRewards) ? parsed.castleBattle.claimedRewards : [],
       },
-      events: { ...initial.events, ...(parsed.events || {}) },
+      events: {
+        ...initial.events,
+        ...(parsed.events || {}),
+        eventScores: {
+          ...(initial.events.eventScores || { tiger: 340, waegu: 220, growth: 380 }),
+          ...(parsed.events?.eventScores || {}),
+        },
+        claimedMilestones: {
+          ...(initial.events.claimedMilestones || { tiger: [], waegu: [], growth: [] }),
+          ...(parsed.events?.claimedMilestones || {}),
+        },
+        growthMissionsClaimed: Array.isArray(parsed.events?.growthMissionsClaimed)
+          ? parsed.events.growthMissionsClaimed
+          : initial.events.growthMissionsClaimed || [],
+      },
+      mails: Array.isArray(parsed.mails) && parsed.mails.length > 0 ? parsed.mails : initial.mails,
+      chatMessages: Array.isArray(parsed.chatMessages) && parsed.chatMessages.length > 0 ? parsed.chatMessages : initial.chatMessages,
+      chatUnread: typeof parsed.chatUnread === 'number' ? parsed.chatUnread : initial.chatUnread ?? 2,
       stats: { ...initial.stats, ...(parsed.stats || {}) },
       marchReports: Array.isArray(parsed.marchReports) ? parsed.marchReports : [],
     };
@@ -808,6 +825,27 @@ export function useGameState() {
           ...prev.bag,
           xp_book: (prev.bag.xp_book || 0) + 3,
         },
+        mails: [
+          {
+            id: `mail_wave_${Date.now()}`,
+            category: 'battle' as const,
+            title: `개경 계곡 침공 ${waveNum}파 격퇴!`,
+            sender: '선봉장 척준경',
+            body: `개경 남쪽 계곡으로 진격한 적군 ${kills}명을 섬멸하고 전리품을 확보했습니다.`,
+            createdAt: Date.now(),
+            read: false,
+            claimed: true,
+            rewards: { rice, wood, iron, eunbyeong: eun, xpBooks: 3 },
+            battle: {
+              result: 'victory' as const,
+              location: '개경 계곡 관문',
+              enemiesKilled: kills,
+              heroes: prev.squad.slice(0, 4),
+              waveOrStage: `침공 ${waveNum}파`,
+            },
+          },
+          ...(prev.mails || []),
+        ].slice(0, 30),
         stats: {
           ...prev.stats,
           enemiesDefeated: prev.stats.enemiesDefeated + kills,
@@ -830,6 +868,27 @@ export function useGameState() {
         ...prev.bag,
         xp_book: (prev.bag.xp_book || 0) + rewardXp,
       },
+      mails: [
+        {
+          id: `mail_conq_${Date.now()}`,
+          category: 'battle' as const,
+          title: `정벌 ${stageId}관문 승리 보고`,
+          sender: '원수 강감찬',
+          body: `정벌 계곡 ${stageId}관문에서 적 정예 부대를 격파했습니다. 전리품이 창고에 입고되었습니다.`,
+          createdAt: Date.now(),
+          read: false,
+          claimed: true,
+          rewards: { rice: rewardRice, xpBooks: rewardXp, eunbyeong: rewardEun },
+          battle: {
+            result: 'victory' as const,
+            location: `정벌 계곡 ${stageId}관문`,
+            enemiesKilled: 8,
+            heroes: prev.squad.slice(0, 4),
+            waveOrStage: `정벌 ${stageId}장`,
+          },
+        },
+        ...(prev.mails || []),
+      ].slice(0, 30),
       stats: { ...prev.stats, enemiesDefeated: prev.stats.enemiesDefeated + 8 },
     }));
   }, []);
@@ -1354,7 +1413,33 @@ export function useGameState() {
           ...prev.events,
           tigerBossDamage: prev.events.tigerBossDamage + damage,
           tigerAttemptsLeft: prev.events.tigerAttemptsLeft - 1,
+          eventScores: {
+            tiger: (prev.events.eventScores?.tiger ?? 340) + 220,
+            waegu: prev.events.eventScores?.waegu ?? 220,
+            growth: prev.events.eventScores?.growth ?? 380,
+          },
         },
+        mails: [
+          {
+            id: `mail_tiger_${Date.now()}`,
+            category: 'battle' as const,
+            title: '백두산 대호 집결 토벌 보고',
+            sender: '사냥대장 양규',
+            body: `백두산 대호에게 ${damage.toLocaleString()}의 강력한 피해를 입히고 이벤트 점수 +220점을 획득했습니다!`,
+            createdAt: Date.now(),
+            read: false,
+            claimed: true,
+            rewards: { rice: 800, eunbyeong: 80 },
+            battle: {
+              result: 'victory' as const,
+              location: '백두산 대호 서식지',
+              enemiesKilled: 1,
+              heroes: prev.squad.slice(0, 4),
+              waveOrStage: '대호 집결',
+            },
+          },
+          ...(prev.mails || []),
+        ].slice(0, 30),
       };
     });
   }, [showToast]);
@@ -1377,7 +1462,33 @@ export function useGameState() {
         events: {
           ...prev.events,
           waeguWaveCleared: prev.events.waeguWaveCleared + 1,
+          eventScores: {
+            tiger: prev.events.eventScores?.tiger ?? 340,
+            waegu: (prev.events.eventScores?.waegu ?? 220) + 250,
+            growth: prev.events.eventScores?.growth ?? 380,
+          },
         },
+        mails: [
+          {
+            id: `mail_waegu_${Date.now()}`,
+            category: 'battle' as const,
+            title: `왜구 토벌 ${prev.events.waeguWaveCleared + 1}웨이브 방어 성공`,
+            sender: '수군 도통사',
+            body: `왜구 약탈선 ${kills}명을 격퇴하여 해안을 수호하고 이벤트 점수 +250점을 얻었습니다.`,
+            createdAt: Date.now(),
+            read: false,
+            claimed: true,
+            rewards: { rice, iron, eunbyeong: eun },
+            battle: {
+              result: 'victory' as const,
+              location: '예성강 연안 방어선',
+              enemiesKilled: kills,
+              heroes: prev.squad.slice(0, 4),
+              waveOrStage: `왜구 ${prev.events.waeguWaveCleared + 1}파`,
+            },
+          },
+          ...(prev.mails || []),
+        ].slice(0, 30),
         stats: {
           ...prev.stats,
           enemiesDefeated: prev.stats.enemiesDefeated + kills,
@@ -1584,6 +1695,215 @@ export function useGameState() {
     });
   }, [showToast]);
 
+
+  const applyMailReward = (prev: GameState, rw: MailReward): GameState => {
+    const nextHeroes = { ...prev.heroes };
+    if (rw.heroShards && nextHeroes[rw.heroShards.heroId]) {
+      const h = nextHeroes[rw.heroShards.heroId];
+      nextHeroes[rw.heroShards.heroId] = { ...h, shards: h.shards + rw.heroShards.count };
+    }
+    const nextVipPts = (prev.vipPoints || 0) + (rw.vipPoints || 0);
+    let nextVipLv = prev.vipLevel;
+    for (const t of VIP_TIERS) {
+      if (nextVipPts >= t.reqPoints && t.level > nextVipLv) nextVipLv = t.level;
+    }
+    return {
+      ...prev,
+      vipLevel: nextVipLv,
+      vipPoints: nextVipPts,
+      heroes: nextHeroes,
+      resources: {
+        rice: prev.resources.rice + (rw.rice || 0),
+        wood: prev.resources.wood + (rw.wood || 0),
+        stone: prev.resources.stone + (rw.stone || 0),
+        iron: prev.resources.iron + (rw.iron || 0),
+        eunbyeong: prev.resources.eunbyeong + (rw.eunbyeong || 0),
+      },
+      bag: {
+        ...prev.bag,
+        speedup_1m: (prev.bag.speedup_1m || 0) + (rw.speedups || 0),
+        xp_book: (prev.bag.xp_book || 0) + (rw.xpBooks || 0),
+        recruit_token: (prev.bag.recruit_token || 0) + (rw.recruitTokens || 0),
+      },
+      alliance: {
+        ...prev.alliance,
+        points: prev.alliance.points + (rw.alliancePoints || 0),
+      },
+    };
+  };
+
+  const claimEventMilestone = useCallback((eventId: EventCenterId, milestone: number) => {
+    setState((prev) => {
+      const scores = prev.events.eventScores || { tiger: 340, waegu: 220, growth: 380 };
+      const claimedMap = prev.events.claimedMilestones || { tiger: [], waegu: [], growth: [] };
+      const curScore = scores[eventId] || 0;
+      const already = claimedMap[eventId] || [];
+      if (curScore < milestone || already.includes(milestone)) return prev;
+
+      const rewardTable: Record<number, MailReward> = {
+        100: { rice: 1200, wood: 1000, eunbyeong: 80, speedups: 2 },
+        300: { stone: 1000, iron: 900, eunbyeong: 140, speedups: 4, heroShards: { heroId: 'yang_gyu', count: 5 } },
+        600: { rice: 2400, iron: 1400, eunbyeong: 220, speedups: 6, heroShards: { heroId: 'cheok_jungyeong', count: 8 } },
+        1000: { rice: 4000, wood: 3500, eunbyeong: 400, recruitTokens: 3, heroShards: { heroId: 'gang_gamchan', count: 12 } },
+      };
+      const rw = rewardTable[milestone] || rewardTable[100];
+      const next = applyMailReward(prev, rw);
+      sound.victory();
+      showToast(`${milestone}점 보물상자 수령! 은병 +${rw.eunbyeong || 0}${rw.heroShards ? ` · 영웅 조각 +${rw.heroShards.count}` : ''}`);
+      return {
+        ...next,
+        events: {
+          ...next.events,
+          claimedMilestones: {
+            ...claimedMap,
+            [eventId]: [...already, milestone],
+          },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimGrowthMission = useCallback((missionId: string, points: number, eun: number, rice: number) => {
+    setState((prev) => {
+      const done = prev.events.growthMissionsClaimed || [];
+      if (done.includes(missionId)) return prev;
+      const scores = prev.events.eventScores || { tiger: 340, waegu: 220, growth: 380 };
+      sound.coin();
+      showToast(`성장의 길 임무 수령! +${points}점 · 은병 +${eun} · 미곡 +${rice}`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice + rice,
+          eunbyeong: prev.resources.eunbyeong + eun,
+        },
+        bag: {
+          ...prev.bag,
+          speedup_1m: (prev.bag.speedup_1m || 0) + 2,
+        },
+        events: {
+          ...prev.events,
+          eventScores: {
+            ...scores,
+            growth: (scores.growth || 0) + points,
+          },
+          growthMissionsClaimed: [...done, missionId],
+        },
+      };
+    });
+  }, [showToast]);
+
+  const markMailRead = useCallback((mailId: string) => {
+    setState((prev) => ({
+      ...prev,
+      mails: (prev.mails || []).map((m) => (m.id === mailId ? { ...m, read: true } : m)),
+    }));
+  }, []);
+
+  const claimMail = useCallback((mailId: string) => {
+    setState((prev) => {
+      const mails = prev.mails || [];
+      const target = mails.find((m) => m.id === mailId);
+      if (!target || target.claimed || !target.rewards) return prev;
+      const next = applyMailReward(prev, target.rewards);
+      sound.coin();
+      showToast(`서신 보상 수령 완료! (${target.title})`);
+      return {
+        ...next,
+        mails: mails.map((m) => (m.id === mailId ? { ...m, read: true, claimed: true } : m)),
+      };
+    });
+  }, [showToast]);
+
+  const claimAllMails = useCallback(() => {
+    setState((prev) => {
+      const mails = prev.mails || [];
+      const claimables = mails.filter((m) => !m.claimed && m.rewards);
+      if (claimables.length === 0) {
+        const hasUnread = mails.some((m) => !m.read);
+        if (hasUnread) {
+          sound.tap();
+          showToast('모든 서신을 읽음 처리했습니다.');
+          return { ...prev, mails: mails.map((m) => ({ ...m, read: true })) };
+        }
+        showToast('수령할 서신 보상이 없습니다.');
+        return prev;
+      }
+      let next = prev;
+      let totalEun = 0;
+      for (const m of claimables) {
+        if (m.rewards) {
+          next = applyMailReward(next, m.rewards);
+          totalEun += m.rewards.eunbyeong || 0;
+        }
+      }
+      sound.victory();
+      showToast(`서신 ${claimables.length}건 일괄 수령 완료!${totalEun > 0 ? ` (은병 +${totalEun})` : ''}`);
+      return {
+        ...next,
+        mails: mails.map((m) => ({ ...m, read: true, claimed: m.rewards ? true : m.claimed })),
+      };
+    });
+  }, [showToast]);
+
+  const sendChatMessage = useCallback((channel: ChatChannel, text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    setState((prev) => {
+      sound.tap();
+      const myMsg = {
+        id: `chat_me_${Date.now()}`,
+        channel,
+        sender: prev.lordName,
+        allianceTag: prev.alliance.tag,
+        avatarKey: 'hero_gang_gamchan',
+        isSelf: true,
+        text: clean,
+        timestamp: Date.now(),
+      };
+      return {
+        ...prev,
+        chatUnread: 0,
+        chatMessages: [...(prev.chatMessages || []), myMsg].slice(-40),
+      };
+    });
+  }, []);
+
+  const joinChatRally = useCallback((messageId: string) => {
+    setState((prev) => {
+      const msgs = prev.chatMessages || [];
+      const target = msgs.find((m) => m.id === messageId && m.rally);
+      if (!target || !target.rally) return prev;
+      if (target.rally.joined) {
+        showToast('이미 참여 중인 집결입니다.');
+        return prev;
+      }
+      sound.victory();
+      showToast(`${target.rally.target} 집결 합류 완료! 연맹 주화 +100 · 은병 +40`);
+      return {
+        ...prev,
+        resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + 40 },
+        alliance: { ...prev.alliance, points: prev.alliance.points + 100 },
+        chatMessages: msgs.map((m) =>
+          m.id === messageId && m.rally
+            ? {
+                ...m,
+                rally: {
+                  ...m.rally,
+                  joined: true,
+                  currentMembers: Math.min(m.rally.maxMembers, m.rally.currentMembers + 1),
+                },
+              }
+            : m
+        ),
+      };
+    });
+  }, [showToast]);
+
+  const markChatRead = useCallback(() => {
+    setState((prev) => (prev.chatUnread ? { ...prev, chatUnread: 0 } : prev));
+  }, []);
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -1629,6 +1949,14 @@ export function useGameState() {
     attackCastleBattle,
     claimKvkReward,
     claimLoginDay,
+    claimEventMilestone,
+    claimGrowthMission,
+    markMailRead,
+    claimMail,
+    claimAllMails,
+    sendChatMessage,
+    joinChatRally,
+    markChatRead,
     expandWorldZone,
     toggleSound,
     resetGame,

@@ -7,7 +7,9 @@ import { BuildingModal } from './components/BuildingModal';
 import { ConquestView } from './components/ConquestView';
 import { HeroesView } from './components/HeroesView';
 import { WorldMapView } from './components/WorldMapView';
-import { EventsModal } from './components/BagShopAllianceEvents';
+import { EventsModal } from './components/EventsModal';
+import { MailModal } from './components/MailModal';
+import { ChatDrawer } from './components/ChatDrawer';
 import { AllianceView } from './components/AllianceView';
 import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
@@ -17,7 +19,7 @@ import { useGameState } from './engine/useGameState';
 import { sound } from './engine/sound';
 import { computeTotalPower, formatNum } from './data/gameData';
 import { AssetImg } from './components/AssetImg';
-import type { BuildingId, MainTab } from './types';
+import type { BuildingId, EventCenterId, MainTab } from './types';
 
 export default function App() {
   const game = useGameState();
@@ -32,10 +34,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('town');
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingId | null>(null);
   const [combatMode, setCombatMode] = useState<UnifiedCombatMode>('standard');
-  const [eventsTab, setEventsTab] = useState<'tiger' | 'waegu' | 'login' | 'calendar' | null>(null);
+  const [eventsTab, setEventsTab] = useState<EventCenterId | null>(null);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showVip, setShowVip] = useState(false);
+  const [showMail, setShowMail] = useState(false);
+  const [showChat, setShowChat] = useState(false);
 
   useEffect(() => {
     sound.setEnabled(game.state.soundEnabled);
@@ -123,6 +127,7 @@ export default function App() {
               onOpenEdicts={() => setSelectedBuilding('gwana')}
               onOpenProfile={() => setShowProfile(true)}
               onOpenVip={() => setShowVip(true)}
+              onOpenMail={() => setShowMail(true)}
               onReset={game.resetGame}
             />
 
@@ -138,6 +143,7 @@ export default function App() {
                   onClaimQuest={game.claimQuest}
                   onOpenEvents={(t) => setEventsTab(t || 'tiger')}
                   onOpenEdicts={() => setSelectedBuilding('gwana')}
+                  onOpenChat={() => { game.markChatRead(); setShowChat(true); }}
                   onUpgradeBuilding={game.startBuildingUpgrade}
                   onSpeedupBuilding={game.speedupBuilding}
                   onSwitchTab={setActiveTab}
@@ -230,7 +236,7 @@ export default function App() {
               />
             )}
 
-            {/* Events Modal — launches Tiger & Waegu right onto the unified Town Gate! */}
+            {/* v13 Kingshot Event Center Modal (대호 / 왜구 / 7일 성장의 길) */}
             {eventsTab && (
               <EventsModal
                 state={game.state}
@@ -238,10 +244,31 @@ export default function App() {
                 onClose={() => setEventsTab(null)}
                 onAttackTiger={game.attackTigerBoss}
                 onStartTigerDefense={() => launchUnifiedBattle('tiger')}
+                onRecordWaegu={game.recordWaeguVictory}
                 onStartWaeguDefense={() => launchUnifiedBattle('waegu')}
-                onClaimLogin={game.claimLoginDay}
-                onOpenCastleBattle={() => setShowCastleBattle(true)}
-                onOpenAlliance={() => setActiveTab('alliance')}
+                onClaimMilestone={game.claimEventMilestone}
+                onClaimGrowthMission={game.claimGrowthMission}
+              />
+            )}
+
+            {/* v13 Kingshot Mail & Battle Reports Drawer (서신함 · 전투 보고서) */}
+            {showMail && (
+              <MailModal
+                state={game.state}
+                onClose={() => setShowMail(false)}
+                onMarkRead={game.markMailRead}
+                onClaimMail={game.claimMail}
+                onClaimAll={game.claimAllMails}
+              />
+            )}
+
+            {/* v13 Kingshot Non-Intrusive Collapsible World/Alliance Chat (대화창) */}
+            {showChat && (
+              <ChatDrawer
+                state={game.state}
+                onClose={() => setShowChat(false)}
+                onSendMessage={game.sendChatMessage}
+                onJoinRally={game.joinChatRally}
               />
             )}
 

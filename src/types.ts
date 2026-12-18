@@ -238,6 +238,68 @@ export interface CastleBattleState {
   claimedRewards: number[];
 }
 
+export type EventCenterId = 'tiger' | 'waegu' | 'growth';
+
+export type MailCategory = 'system' | 'battle' | 'alliance';
+
+export interface MailReward {
+  rice?: number;
+  wood?: number;
+  stone?: number;
+  iron?: number;
+  eunbyeong?: number;
+  speedups?: number;
+  xpBooks?: number;
+  recruitTokens?: number;
+  vipPoints?: number;
+  alliancePoints?: number;
+  heroShards?: { heroId: string; count: number };
+}
+
+export interface MailEntry {
+  id: string;
+  category: MailCategory;
+  title: string;
+  sender: string;
+  body: string;
+  createdAt: number;
+  read: boolean;
+  claimed: boolean;
+  rewards?: MailReward;
+  battle?: {
+    result: 'victory' | 'defeat';
+    location: string;
+    enemiesKilled: number;
+    heroes: string[];
+    waveOrStage?: string;
+  };
+}
+
+export type ChatChannel = 'world' | 'alliance';
+
+export interface ChatRallyCard {
+  id: string;
+  target: string;
+  level: number;
+  leader: string;
+  currentMembers: number;
+  maxMembers: number;
+  power: number;
+  joined: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  channel: ChatChannel;
+  sender: string;
+  allianceTag?: string;
+  avatarKey: string;
+  isSelf?: boolean;
+  text: string;
+  timestamp: number;
+  rally?: ChatRallyCard;
+}
+
 export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
 
 export interface GameState {
@@ -276,7 +338,13 @@ export interface GameState {
     waeguWaveCleared: number;
     loginDayClaimed: number; // 1..7
     dailyQuestsClaimed: string[];
+    eventScores?: Record<EventCenterId, number>;
+    claimedMilestones?: Record<EventCenterId, number[]>;
+    growthMissionsClaimed?: string[];
   };
+  mails?: MailEntry[];
+  chatMessages?: ChatMessage[];
+  chatUnread?: number;
   stats: {
     enemiesDefeated: number;
     wavesCleared: number;
