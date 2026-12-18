@@ -1,4 +1,4 @@
-import type {
+import type { GovernorGearSlot,
   BuildingDef,
   BuildingId,
   EdictDef,
@@ -1113,6 +1113,65 @@ export const BAG_ITEM_DEFS: Record<
   },
 };
 
+export interface AllianceTechDef {
+  id: string;
+  name: string;
+  desc: string;
+  effectPerLv: string;
+  icon: string;
+}
+
+export const ALLIANCE_TECH_DEFS: AllianceTechDef[] = [
+  { id: 'al_build', name: '연맹 건설 가속', desc: '연맹원 전체 건물 건설·증축 시간을 단축합니다.', effectPerLv: '건설 속도 +2%/Lv', icon: '🏗️' },
+  { id: 'al_gather', name: '채집 효율', desc: '월드맵 자원지 채집 속도와 적재량을 높입니다.', effectPerLv: '채집 효율 +5%/Lv', icon: '🌾' },
+  { id: 'al_atk', name: '병력 공격력', desc: '전 병종(신보·신기·궁병·항마군) 공격력을 강화합니다.', effectPerLv: '공격력 +3%/Lv', icon: '⚔️' },
+  { id: 'al_rally', name: '집결 규모', desc: '연맹 집결 시 수용 가능한 최대 병력 규모를 늘립니다.', effectPerLv: '집결 병력 +500/Lv', icon: '🚩' },
+];
+
+export interface GovernorGearDef {
+  slot: GovernorGearSlot;
+  name: string;
+  subtitle: string;
+  statLabel: string;
+  icon: string;
+  baseIron: number;
+  baseWood: number;
+}
+
+export const GOVERNOR_GEAR_DEFS: GovernorGearDef[] = [
+  { slot: 'helm', name: '철제 투구', subtitle: '투구', statLabel: '보병 방어력', icon: '🪖', baseIron: 220, baseWood: 140 },
+  { slot: 'armor', name: '고려 찰갑', subtitle: '갑옷', statLabel: '전체 생명력', icon: '🛡️', baseIron: 260, baseWood: 160 },
+  { slot: 'sword', name: '환도 장검', subtitle: '장검', statLabel: '전체 공격력', icon: '⚔️', baseIron: 280, baseWood: 120 },
+  { slot: 'belt', name: '청자 옥대', subtitle: '옥대', statLabel: '궁병 공격력', icon: '📿', baseIron: 200, baseWood: 180 },
+  { slot: 'necklace', name: '호패 목걸이', subtitle: '목걸이', statLabel: '기병 공격력', icon: '🏅', baseIron: 210, baseWood: 170 },
+  { slot: 'ring', name: '금동 반지', subtitle: '반지', statLabel: '건설·연구 속도', icon: '💍', baseIron: 240, baseWood: 160 },
+];
+
+export interface VipTierDef {
+  level: number;
+  reqPoints: number;
+  buildSpeedPct: number;
+  prodPct: number;
+  marchSlots: number;
+  dailySsrShards: number;
+  dailyChestDesc: string;
+}
+
+export const VIP_TIERS: VipTierDef[] = [
+  { level: 1, reqPoints: 0, buildSpeedPct: 5, prodPct: 8, marchSlots: 2, dailySsrShards: 0, dailyChestDesc: '은병 ×80 · 가속령 ×1' },
+  { level: 2, reqPoints: 500, buildSpeedPct: 8, prodPct: 12, marchSlots: 2, dailySsrShards: 0, dailyChestDesc: '은병 ×120 · 가속령 ×2 · 서책 ×2' },
+  { level: 3, reqPoints: 1000, buildSpeedPct: 10, prodPct: 15, marchSlots: 3, dailySsrShards: 0, dailyChestDesc: '은병 ×160 · 가속령 ×3 · 서책 ×3' },
+  { level: 4, reqPoints: 1800, buildSpeedPct: 12, prodPct: 18, marchSlots: 3, dailySsrShards: 0, dailyChestDesc: '은병 ×200 · 가속령 ×4 · 서책 ×4' },
+  { level: 5, reqPoints: 3000, buildSpeedPct: 15, prodPct: 22, marchSlots: 3, dailySsrShards: 0, dailyChestDesc: '은병 ×250 · 가속령 ×5 · 모집령 ×1' },
+  { level: 6, reqPoints: 4800, buildSpeedPct: 17, prodPct: 25, marchSlots: 4, dailySsrShards: 0, dailyChestDesc: '은병 ×300 · 가속령 ×6 · 모집령 ×1' },
+  { level: 7, reqPoints: 7200, buildSpeedPct: 20, prodPct: 28, marchSlots: 4, dailySsrShards: 1, dailyChestDesc: '매일 SSR 조각 ×1 · 은병 ×350' },
+  { level: 8, reqPoints: 10500, buildSpeedPct: 22, prodPct: 32, marchSlots: 4, dailySsrShards: 1, dailyChestDesc: '매일 SSR 조각 ×1 · 은병 ×420' },
+  { level: 9, reqPoints: 15000, buildSpeedPct: 24, prodPct: 35, marchSlots: 4, dailySsrShards: 2, dailyChestDesc: '매일 SSR 조각 ×2 · 은병 ×500' },
+  { level: 10, reqPoints: 21000, buildSpeedPct: 26, prodPct: 38, marchSlots: 5, dailySsrShards: 2, dailyChestDesc: '매일 SSR 조각 ×2 · 은병 ×600' },
+  { level: 11, reqPoints: 29000, buildSpeedPct: 28, prodPct: 42, marchSlots: 5, dailySsrShards: 3, dailyChestDesc: '매일 SSR 조각 ×3 · 은병 ×750' },
+  { level: 12, reqPoints: 40000, buildSpeedPct: 30, prodPct: 48, marchSlots: 5, dailySsrShards: 3, dailyChestDesc: '매일 SSR 조각 ×3 · 은병 ×900' },
+];
+
 export function createInitialGameState(): GameState {
   const buildings = {} as GameState['buildings'];
   for (const b of BUILDING_LIST) {
@@ -1143,6 +1202,17 @@ export function createInitialGameState(): GameState {
   return {
     lordName: '개경 성주',
     vipLevel: 2,
+    vipPoints: 650,
+    vipDailyChestClaimed: false,
+    vipDailyPointsClaimed: false,
+    governorGear: {
+      helm: 1,
+      armor: 1,
+      sword: 2,
+      belt: 1,
+      necklace: 1,
+      ring: 1,
+    },
     resources: {
       rice: 2400,
       wood: 2200,
@@ -1185,17 +1255,25 @@ export function createInitialGameState(): GameState {
     marches: [],
     marchReports: [],
     alliance: {
-      name: '고려 별무반 연맹',
-      tag: '高麗',
+      name: '[고려] 개경 의병단',
+      tag: '고려',
+      rank: 3,
       level: 4,
-      members: 38,
+      members: 42,
       maxMembers: 50,
-      helpsAvailable: 3,
-      giftsAvailable: 2,
+      power: 1284500,
+      helpsAvailable: 5,
+      giftsAvailable: 3,
       territoryBuff: '건설 속도 +8% · 자원 생산 +10%',
-      points: 1200,
+      points: 1450,
+      techs: {
+        al_build: { level: 3, progress: 65 },
+        al_gather: { level: 2, progress: 40 },
+        al_atk: { level: 4, progress: 80 },
+        al_rally: { level: 2, progress: 25 },
+      },
       rallies: [
-        { id: 'r1', target: '거란 대군 본영 Lv.8', leader: '강감찬 장군', power: 24500, joined: false, endsInSec: 180 },
+        { id: 'r1', target: '거란 선봉 요새 집결', leader: '강감찬 장군', power: 24500, joined: false, endsInSec: 185 },
         { id: 'r2', target: '여진 철기 요새 Lv.6', leader: '윤관 장군', power: 16200, joined: false, endsInSec: 240 },
       ],
     },
@@ -1249,23 +1327,37 @@ export function getHeroStats(heroId: string, state: GameState) {
   return { atk, def: defense, hp, power };
 }
 
-export function computeTotalPower(state: GameState): number {
-  let power = 0;
+export function computePowerBreakdown(state: GameState) {
+  let buildings = 0;
   for (const b of Object.values(state.buildings)) {
-    power += b.level * 220;
+    buildings += b.level * 220;
   }
+  let heroes = 0;
   for (const h of Object.values(state.heroes)) {
     if (h.unlocked) {
-      power += getHeroStats(h.id, state).power;
+      heroes += getHeroStats(h.id, state).power;
     }
   }
+  let troops = 0;
   for (const t of Object.values(state.troops)) {
-    power += t.count * (18 + t.tier * 12);
+    troops += t.count * (18 + t.tier * 12);
   }
+  let tech = 0;
   for (const lv of Object.values(state.tech)) {
-    power += lv * 180;
+    tech += lv * 180;
   }
-  return Math.round(power);
+  let gear = 0;
+  if (state.governorGear) {
+    for (const lv of Object.values(state.governorGear)) {
+      gear += lv * 165;
+    }
+  }
+  const total = Math.round(buildings + heroes + troops + tech + gear);
+  return { buildings: Math.round(buildings), heroes: Math.round(heroes), troops: Math.round(troops), tech: Math.round(tech), gear: Math.round(gear), total };
+}
+
+export function computeTotalPower(state: GameState): number {
+  return computePowerBreakdown(state).total;
 }
 
 export function getBuiltCount(state: GameState): number {

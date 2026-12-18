@@ -186,16 +186,24 @@ export interface ActiveMarch {
   rewardClaimed?: boolean;
 }
 
+export interface AllianceTechState {
+  level: number;
+  progress: number; // 0..100
+}
+
 export interface AllianceState {
   name: string;
   tag: string;
+  rank?: number;
   level: number;
   members: number;
   maxMembers: number;
+  power?: number;
   helpsAvailable: number;
   giftsAvailable: number;
   territoryBuff: string;
-  points: number;
+  points: number; // 연맹 주화
+  techs?: Record<string, AllianceTechState>;
   rallies: {
     id: string;
     target: string;
@@ -205,6 +213,8 @@ export interface AllianceState {
     endsInSec: number;
   }[];
 }
+
+export type GovernorGearSlot = 'helm' | 'armor' | 'sword' | 'belt' | 'necklace' | 'ring';
 
 export interface CastleTurret {
   id: 'east' | 'west' | 'south' | 'north';
@@ -233,6 +243,10 @@ export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' 
 export interface GameState {
   lordName: string;
   vipLevel: number;
+  vipPoints?: number;
+  vipDailyChestClaimed?: boolean;
+  vipDailyPointsClaimed?: boolean;
+  governorGear?: Record<GovernorGearSlot, number>;
   resources: Resources;
   morale: number; // 0..100
   health: number; // 0..100

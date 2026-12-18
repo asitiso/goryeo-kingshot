@@ -7,12 +7,11 @@ import { BuildingModal } from './components/BuildingModal';
 import { ConquestView } from './components/ConquestView';
 import { HeroesView } from './components/HeroesView';
 import { WorldMapView } from './components/WorldMapView';
-import {
-  AllianceView,
-  BagView,
-  EventsModal,
-  ShopView,
-} from './components/BagShopAllianceEvents';
+import { EventsModal } from './components/BagShopAllianceEvents';
+import { AllianceView } from './components/AllianceView';
+import { BackpackView } from './components/BackpackView';
+import { ShopView } from './components/ShopView';
+import { GovernorProfileModal, VipModal } from './components/GovernorVipModals';
 import { CastleBattleModal } from './components/CastleBattleModal';
 import { useGameState } from './engine/useGameState';
 import { sound } from './engine/sound';
@@ -35,6 +34,8 @@ export default function App() {
   const [combatMode, setCombatMode] = useState<UnifiedCombatMode>('standard');
   const [eventsTab, setEventsTab] = useState<'tiger' | 'waegu' | 'login' | 'calendar' | null>(null);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showVip, setShowVip] = useState(false);
 
   useEffect(() => {
     sound.setEnabled(game.state.soundEnabled);
@@ -120,6 +121,8 @@ export default function App() {
               onToggleSound={game.toggleSound}
               onToggleBgm={() => { setBgmEnabled((v) => !v); sound.tap(); }}
               onOpenEdicts={() => setSelectedBuilding('gwana')}
+              onOpenProfile={() => setShowProfile(true)}
+              onOpenVip={() => setShowVip(true)}
               onReset={game.resetGame}
             />
 
@@ -176,18 +179,23 @@ export default function App() {
               )}
 
               {activeTab === 'bag' && (
-                <BagView state={game.state} onUseItem={game.useBagItem} />
+                <BackpackView state={game.state} onUseItem={game.useBagItem} />
               )}
 
               {activeTab === 'alliance' && (
                 <AllianceView
                   state={game.state}
                   onAction={game.allianceAction}
+                  onDonateTech={game.donateAllianceTech}
                 />
               )}
 
               {activeTab === 'shop' && (
-                <ShopView state={game.state} onBuy={game.buyShopItem} />
+                <ShopView
+                  state={game.state}
+                  onBuy={game.buyShopItem}
+                  onShowToast={game.showToast}
+                />
               )}
             </main>
 
@@ -244,6 +252,29 @@ export default function App() {
                 onClose={() => setShowCastleBattle(false)}
                 onAttackTarget={game.attackCastleBattle}
                 onClaimKvkReward={game.claimKvkReward}
+              />
+            )}
+
+            {/* Governor Profile Modal (성주 프로필) */}
+            {showProfile && (
+              <GovernorProfileModal
+                state={game.state}
+                onClose={() => setShowProfile(false)}
+                onUpgradeGear={game.upgradeGovernorGear}
+                onOpenVip={() => {
+                  setShowProfile(false);
+                  setShowVip(true);
+                }}
+              />
+            )}
+
+            {/* VIP 1~12 Modal */}
+            {showVip && (
+              <VipModal
+                state={game.state}
+                onClose={() => setShowVip(false)}
+                onClaimDailyChest={game.claimVipDailyChest}
+                onClaimVipPoints={game.claimVipPoints}
               />
             )}
           </>

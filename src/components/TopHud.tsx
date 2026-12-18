@@ -11,6 +11,8 @@ interface TopHudProps {
   onToggleSound: () => void;
   onToggleBgm: () => void;
   onOpenEdicts: () => void;
+  onOpenProfile: () => void;
+  onOpenVip: () => void;
   onReset: () => void;
 }
 
@@ -20,6 +22,8 @@ export const TopHud: React.FC<TopHudProps> = ({
   onToggleSound,
   onToggleBgm,
   onOpenEdicts,
+  onOpenProfile,
+  onOpenVip,
   onReset,
 }) => {
   const gwanaLv = state.buildings.gwana.level;
@@ -37,10 +41,11 @@ export const TopHud: React.FC<TopHudProps> = ({
           <button
             onClick={() => {
               sound.tap();
-              onOpenEdicts();
+              onOpenProfile();
             }}
+            data-testid="governor-profile-btn"
             className="relative w-9 h-9 rounded-xl overflow-hidden border-2 border-[#ffd95e] shadow-[0_2px_0_#3a1c06] shrink-0 active:scale-95 bg-[#4a2b13] cursor-pointer"
-            title="성주 정보 & 조정 교서"
+            title="성주 프로필 & 성주 장비"
           >
             <AssetImg assetKey="hero_gang_gamchan" alt="성주" className="w-full h-full object-cover" />
             <span className="absolute -bottom-0.5 right-0 px-1 py-0 bg-[#3a1d08] text-[9px] font-black text-[#ffe078] rounded-tl-md border-t border-l border-[#ffd95e]">
@@ -50,12 +55,27 @@ export const TopHud: React.FC<TopHudProps> = ({
 
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1">
-              <span className="text-[11px] font-black text-[#fff5dc] game-outline-sm truncate">
+              <button
+                onClick={() => {
+                  sound.tap();
+                  onOpenProfile();
+                }}
+                className="text-[11px] font-black text-[#fff5dc] game-outline-sm truncate active:scale-95 cursor-pointer"
+                title="성주 프로필 열기"
+              >
                 {state.lordName}
-              </span>
-              <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#ffd95e] to-[#d4890d] border border-[#6e3f04] text-[9px] font-black text-[#2e1603] leading-none shadow-sm">
+              </button>
+              <button
+                onClick={() => {
+                  sound.tap();
+                  onOpenVip();
+                }}
+                data-testid="vip-badge-btn"
+                className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#ffd95e] to-[#d4890d] border border-[#6e3f04] text-[9px] font-black text-[#2e1603] leading-none shadow-sm active:scale-95 cursor-pointer"
+                title="VIP 특권 & 일일 보물상자"
+              >
                 VIP {state.vipLevel}
-              </span>
+              </button>
             </div>
             <div className="flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md ks-res-pill w-fit">
               <AssetImg assetKey="icon_power" alt="전투력" className="w-3.5 h-3.5 object-contain shrink-0 drop-shadow" />
