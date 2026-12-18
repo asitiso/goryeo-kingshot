@@ -70,6 +70,7 @@ export const EventsModal: React.FC<{
   onRecordWaegu: (kills: number, bonusRice?: number, bonusEun?: number) => void;
   onStartWaeguDefense: () => void;
   onClaimMilestone: (eventId: EventCenterId, milestone: number) => void;
+  onOpenCastleBattle?: () => void;
 }> = ({
   state,
   initialTab,
@@ -84,6 +85,7 @@ export const EventsModal: React.FC<{
   onRecordWaegu,
   onStartWaeguDefense,
   onClaimMilestone,
+  onOpenCastleBattle,
 }) => {
   const [tab, setTab] = useState<EventsModalTabId>(initialTab);
   const [wheelRotation, setWheelRotation] = useState(0);
@@ -254,6 +256,23 @@ export const EventsModal: React.FC<{
             <X className="w-4 h-4 text-[#fff5dc]" />
           </button>
         </div>
+
+        {/* v22 King's Castle & Sanctuary Battle Banner */}
+        {onOpenCastleBattle && (
+          <div className="px-2.5 pt-2 bg-[#e6d0a6] shrink-0">
+            <button
+              data-testid="events-open-castle-battle"
+              onClick={() => {
+                sound.tap();
+                onOpenCastleBattle();
+              }}
+              className="w-full px-3 py-1.5 rounded-xl ks-btn-red text-[10.5px] font-black flex items-center justify-between cursor-pointer"
+            >
+              <span>개경 황성 · 성역 쟁탈전 (점령 {state.castleBattle.captureProgress}%)</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#4a100c] text-[#ffe478] text-[9px]">출정하기</span>
+            </button>
+          </div>
+        )}
 
         {/* 4 Real Kingshot Event Tabs */}
         <div className="grid grid-cols-4 gap-1 px-2.5 pt-2.5 pb-1.5 bg-[#e6d0a6] border-b-2 border-[#c69f63] shrink-0">

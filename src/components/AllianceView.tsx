@@ -10,7 +10,16 @@ import {
   Sparkles,
   Swords,
   Trophy,
+  Clock,
+  Compass,
+  Hammer,
+  HeartPulse,
+  Landmark,
+  Star,
   Users,
+  Wheat,
+  Wind,
+  Zap,
 } from 'lucide-react';
 import {
   ALLIANCE_ROSTER_MEMBERS,
@@ -21,7 +30,8 @@ import {
   formatSec,
   getHeroDualSkills,
 } from '../data/gameData';
-import type { GameState } from '../types';
+import type { AllianceTechBranch, GameState } from '../types';
+import type { AllianceTechDef } from '../data/gameData';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
@@ -33,16 +43,47 @@ const ALLIANCE_CHEST_ITEMS = [
   { id: 'c3', title: '연맹원 황금 패키지 선물', from: '서희 공신', reward: '은병 ×45 · 가속령 ×1 · 자원 보급' },
 ];
 
+export interface DonateTechOutcome {
+  multiplier: 1 | 2 | 5;
+  progressGain: number;
+  coinGain: number;
+  leveledUp: boolean;
+  newLevel: number;
+}
+
+const renderTechIcon = (iconType: AllianceTechDef['iconType'], cls = 'w-4 h-4') => {
+  switch (iconType) {
+    case 'users': return <Users className={cls} />;
+    case 'handshake': return <HandHelping className={cls} />;
+    case 'hammer': return <Hammer className={cls} />;
+    case 'heart': return <HeartPulse className={cls} />;
+    case 'flag': return <Flag className={cls} />;
+    case 'wheat': return <Wheat className={cls} />;
+    case 'compass': return <Compass className={cls} />;
+    case 'wind': return <Wind className={cls} />;
+    case 'crown': return <Crown className={cls} />;
+    case 'shield': return <Shield className={cls} />;
+    case 'zap': return <Zap className={cls} />;
+    case 'swords':
+    default:
+      return <Swords className={cls} />;
+  }
+};
+
 export const AllianceView: React.FC<{
   state: GameState;
   onAction: (action: 'help' | 'help_all' | 'gift' | 'gift_all' | 'rally', rallyId?: string) => void;
-  onDonateTech: (techId: string, mode: 'resource' | 'eunbyeong') => void;
+  onDonateTech: (techId: string, mode: 'resource' | 'eunbyeong') => DonateTechOutcome | null;
   onSupportBanner: () => void;
   onSetAutoJoin: (enabled: boolean, heroId?: string) => void;
   onOpenRankings: () => void;
-}> = ({ state, onAction, onDonateTech, onSupportBanner, onSetAutoJoin, onOpenRankings }) => {
+  onOpenEmbassy: () => void;
+}> = ({ state, onAction, onDonateTech, onSupportBanner, onSetAutoJoin, onOpenRankings, onOpenEmbassy }) => {
   const al = state.alliance;
   const [subTab, setSubTab] = useState<AllianceSubTab>('main');
+  const [techBranch, setTechBranch] = useState<AllianceTechBranch>('growth');
+  const [selectedTechId, setSelectedTechId] = useState<string>(al.recommendedTechId || 'al_coop');
+  const [critPopup, setCritPopup] = useState<{ id: number; multiplier: 1 | 2 | 5; progressGain: number; coinGain: number } | null>(null);
   const [tickSec, setTickSec] = useState(0);
 
   useEffect(() => {
@@ -163,15 +204,15 @@ export const AllianceView: React.FC<{
             {/* Quick Help All + Gift All */}
             <div className="grid grid-cols-2 gap-2">
               <button
-                disabled={al.helpsAvailable <= 0}
-                onClick={() => onAction('help_all')}
-                className={[
-                  'py-2.5 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer',
-                  al.helpsAvailable > 0 ? 'ks-btn-green' : 'ks-card-inset text-[#8a6a45]',
-                ].join(' ')}
+                data-testid="alliance-open-embassy-btn"
+                onClick={() => {
+                  sound.tap();
+                  onOpenEmbassy();
+                }}
+                className="py-2.5 px-2 rounded-xl ks-btn-green text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <HandHelping className="w-4 h-4" />
-                <span>전체 도움 ({al.helpsAvailable})</span>
+                <Landmark className="w-4 h-4" />
+                <span>사신관 도움 ({al.helpsAvailable})</span>
               </button>
               <button
                 disabled={al.giftsAvailable <= 0}
@@ -206,7 +247,7 @@ export const AllianceView: React.FC<{
                     autoJoinOn ? 'ks-btn-green' : 'ks-btn-wood text-[#f3dfb8]',
                   ].join(' ')}
                 >
-                  {autoJoinOn ? 'ON 활성화' : 'OFF 꺼짐'}
+                  {autoJoinOn ? '자동 참여 중' : '꺼짐'}
                 </button>
               </div>
 
@@ -300,7 +341,7 @@ export const AllianceView: React.FC<{
               {ALLIANCE_CHEST_ITEMS.map((c) => (
                 <div key={c.id} className="ks-card rounded-xl p-2.5 flex items-center justify-between gap-2 border border-[#c8a873]">
                   <div className="min-w-0">
-                    <div className="text-[11.5px] font-black text-[#2d1b0e] truncate">🎁 {c.title}</div>
+                    <div className="text-[11.5px] font-black text-[#2d1b0e] truncate flex items-center gap-1"><Gift className="w-3.5 h-3.5 text-[#b56a08] shrink-0" /><span>{c.title}</span></div>
                     <div className="text-[9.5px] font-bold text-[#63452a]">
                       {c.from} · {c.reward}
                     </div>
@@ -327,7 +368,7 @@ export const AllianceView: React.FC<{
             <div className="ks-panel rounded-2xl p-3 space-y-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-12 h-12 rounded-xl bg-[#4a2c14] border-2 border-[#ffd95e] p-1 flex items-center justify-center shrink-0">
-                  <AssetImg assetKey="building_gwana" alt="연맹 본부" className="w-full h-full object-contain" />
+                  <AssetImg assetKey="building_town_center" alt="연맹 본부" className="w-full h-full object-contain" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -398,7 +439,7 @@ export const AllianceView: React.FC<{
                 <span>
                   {bannersBuilt >= bannersMax
                     ? '연맹 깃발 최대 확장 완료'
-                    : '깃발 건설 지원 (🪵250 · 🪨150 → 연맹주화 +180)'}
+                    : '깃발 건설 지원 (목재 250 · 석재 150 → 연맹 주화 +180)'}
                 </span>
               </button>
             </div>
@@ -406,48 +447,310 @@ export const AllianceView: React.FC<{
         )}
 
         {/* ============================================================
-            TAB 3: 연맹 과학 (Alliance Tech Donation)
+            TAB 3: 연맹 과학 (3-Tree Interactive SVG Donation Screen)
            ============================================================ */}
-        {subTab === 'tech' && (
-          <div className="space-y-2">
-            {ALLIANCE_TECH_DEFS.map((t) => {
-              const st = techs[t.id] || { level: 1, progress: 0 };
-              return (
-                <div key={t.id} className="ks-panel rounded-2xl p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+        {subTab === 'tech' && (() => {
+          const branchNodes = ALLIANCE_TECH_DEFS.filter((n) => n.branch === techBranch);
+          const recommendedId = al.recommendedTechId || 'al_coop';
+          const activeNode =
+            ALLIANCE_TECH_DEFS.find((n) => n.id === selectedTechId) || branchNodes[0];
+          const activeSt = techs[activeNode.id] || { level: 0, progress: 0 };
+
+          // Compute donation chances (20/20 + 20-min regen countdown)
+          const nowMs = Date.now() + tickSec * 0;
+          const prevChances = al.donationChances ?? 20;
+          const lastAt = al.donationUpdatedAt ?? nowMs;
+          const regen = prevChances < 20 ? Math.floor((nowMs - lastAt) / (20 * 60 * 1000)) : 0;
+          const chances = Math.min(20, prevChances + regen);
+          const nextRegenSec =
+            chances < 20
+              ? Math.max(1, Math.ceil((20 * 60 * 1000 - ((nowMs - lastAt) % (20 * 60 * 1000))) / 1000))
+              : 0;
+
+          const handleDonate = (mode: 'resource' | 'eunbyeong') => {
+            const res = onDonateTech(activeNode.id, mode);
+            if (res) {
+              const popId = Date.now();
+              setCritPopup({ id: popId, multiplier: res.multiplier, progressGain: res.progressGain, coinGain: res.coinGain });
+              window.setTimeout(() => {
+                setCritPopup((cur) => (cur && cur.id === popId ? null : cur));
+              }, 1600);
+            }
+          };
+
+          const nodeCenter = (row: number, col: number) => ({
+            x: col === 0 ? 72 : col === 1 ? 170 : 268,
+            y: row === 0 ? 34 : row === 1 ? 106 : 178,
+          });
+
+          const donationLeaderboard = [
+            { name: '강감찬 장군', rank: 'R5', donations: 38, coins: 4820, isSelf: false },
+            { name: '윤관 별무반장', rank: 'R4', donations: 31, coins: 3960, isSelf: false },
+            { name: '서희 공신', rank: 'R4', donations: 24, coins: 2890, isSelf: false },
+            {
+              name: `${state.lordName} (나)`,
+              rank: 'R3',
+              donations: al.myDonations ?? 14,
+              coins: al.myDonationCoins ?? al.points,
+              isSelf: true,
+            },
+          ].sort((a, b) => b.coins - a.coins);
+
+          return (
+            <div className="space-y-2.5" data-testid="alliance-tech-screen">
+              {/* 3 Tech Tree Selector */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'growth' as const, label: '성장', sub: '건설·협력' },
+                    { id: 'territory' as const, label: '영토', sub: '깃발·성역' },
+                    { id: 'battle' as const, label: '전투', sub: '집결·병종' },
+                  ] as const
+                ).map((b) => {
+                  const active = techBranch === b.id;
+                  const hasRec = ALLIANCE_TECH_DEFS.some((n) => n.branch === b.id && n.id === recommendedId);
+                  return (
+                    <button
+                      key={b.id}
+                      data-testid={`alliance-tech-branch-${b.id}`}
+                      onClick={() => {
+                        sound.tap();
+                        setTechBranch(b.id);
+                        const firstInBranch = ALLIANCE_TECH_DEFS.find((n) => n.branch === b.id);
+                        if (firstInBranch) setSelectedTechId(firstInBranch.id);
+                      }}
+                      className={[
+                        'relative py-1.5 px-2 rounded-xl text-center cursor-pointer transition-all',
+                        active
+                          ? 'ks-btn-gold text-[#2e1603]'
+                          : 'ks-card border border-[#c8a873] text-[#5c3a1e]',
+                      ].join(' ')}
+                    >
+                      {hasRec && (
+                        <span className="absolute -top-1.5 -right-1 px-1 py-0.2 rounded bg-[#b52a20] border border-[#ffd95e] text-[7.5px] font-black text-[#ffe68a] flex items-center gap-0.5">
+                          <Star className="w-2.5 h-2.5 fill-[#ffd95e] text-[#ffd95e]" />
+                          추천
+                        </span>
+                      )}
+                      <div className="text-[11.5px] font-black leading-tight">{b.label}</div>
+                      <div className="text-[8.5px] font-bold opacity-80">{b.sub}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Interactive Connected SVG Node Tree */}
+              <div className="ks-panel rounded-2xl p-2.5 relative overflow-hidden">
+                <div className="flex items-center justify-between text-[10px] font-black text-[#5c3a1e] mb-1.5 px-0.5">
+                  <span>연맹 과학 연구 계통도</span>
+                  <span className="flex items-center gap-1 text-[#9a5c18]">
+                    <Star className="w-3 h-3 fill-[#f5b427] text-[#b56a08]" />
+                    R4 추천 연구 표시
+                  </span>
+                </div>
+
+                <div className="relative h-[214px] w-full">
+                  {/* SVG Connector Lines */}
+                  <svg
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                    viewBox="0 0 340 214"
+                    preserveAspectRatio="none"
+                  >
+                    {branchNodes.map((node) => {
+                      if (!node.prereqId) return null;
+                      const parent = branchNodes.find((p) => p.id === node.prereqId);
+                      if (!parent) return null;
+                      const p1 = nodeCenter(parent.row, parent.col);
+                      const p2 = nodeCenter(node.row, node.col);
+                      const unlocked = (techs[parent.id]?.level || 0) >= 1;
+                      return (
+                        <line
+                          key={`${parent.id}-${node.id}`}
+                          x1={p1.x}
+                          y1={p1.y}
+                          x2={p2.x}
+                          y2={p2.y}
+                          stroke={unlocked ? '#d4890d' : '#a9916d'}
+                          strokeWidth="3.5"
+                          strokeDasharray={unlocked ? '0' : '5 4'}
+                        />
+                      );
+                    })}
+                  </svg>
+
+                  {/* Node Cards Positioned Over SVG */}
+                  {branchNodes.map((node) => {
+                    const st = techs[node.id] || { level: 0, progress: 0 };
+                    const isRec = node.id === recommendedId;
+                    const isSelected = node.id === activeNode.id;
+                    const c = nodeCenter(node.row, node.col);
+                    return (
+                      <button
+                        key={node.id}
+                        data-testid={`alliance-tech-node-${node.id}`}
+                        onClick={() => {
+                          sound.tap();
+                          setSelectedTechId(node.id);
+                        }}
+                        style={{
+                          left: `${(c.x / 340) * 100}%`,
+                          top: `${(c.y / 214) * 100}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        className={[
+                          'absolute w-[112px] rounded-xl p-1.5 text-left transition-all cursor-pointer border-2 shadow-md',
+                          isSelected
+                            ? 'bg-[#fff7df] border-[#d4890d] ring-2 ring-[#ffd95e] z-20 scale-[1.04]'
+                            : 'bg-[#f6ead0] border-[#9a7446] z-10',
+                        ].join(' ')}
+                      >
+                        {isRec && (
+                          <span className="absolute -top-2 -right-1.5 px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#ffd95e] to-[#d4890d] border border-[#6e3f04] text-[7.5px] font-black text-[#2e1603] flex items-center gap-0.5 shadow">
+                            <Star className="w-2.5 h-2.5 fill-[#2e1603]" />
+                            추천 연구
+                          </span>
+                        )}
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-7 h-7 rounded-lg bg-[#4a2b13] border border-[#ffd95e] text-[#ffd95e] flex items-center justify-center shrink-0">
+                            {renderTechIcon(node.iconType, 'w-3.5 h-3.5')}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[9.5px] font-black text-[#2d1b0e] truncate leading-tight">
+                              {node.name}
+                            </div>
+                            <div className="text-[8.5px] font-black text-[#8a4706] tabular-nums">
+                              Lv.{st.level}/{node.maxLevel}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-[#3a2210] mt-1 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#5bd948] to-[#248732]"
+                            style={{ width: `${Math.min(100, st.progress)}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Donation Detail Panel */}
+              <div className="ks-panel rounded-2xl p-3 space-y-2 border-2 border-[#d4890d] relative">
+                {critPopup && (
+                  <div
+                    data-testid="alliance-crit-popup"
+                    className="absolute -top-3 right-3 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ffd95e] to-[#e07a0b] border-2 border-[#5c2c04] text-[10.5px] font-black text-[#2e1603] shadow-lg animate-bounce z-30"
+                  >
+                    {critPopup.multiplier > 1
+                      ? `대성공 기부 ×${critPopup.multiplier}! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`
+                      : `기부 완료! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`}
+                  </div>
+                )}
+
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] text-[#ffd95e] flex items-center justify-center shrink-0">
+                      {renderTechIcon(activeNode.iconType, 'w-5 h-5')}
+                    </div>
                     <div className="min-w-0">
-                      <div className="text-[12px] font-black text-[#2d1b0e]">
-                        {t.icon} {t.name}{' '}
-                        <span className="text-[#8a4706]">Lv.{st.level}/10</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[12.5px] font-black text-[#2d1b0e] truncate">
+                          {activeNode.name}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#4a2b13] text-[9px] font-black text-[#ffe478] shrink-0">
+                          Lv.{activeSt.level}/{activeNode.maxLevel}
+                        </span>
                       </div>
-                      <div className="text-[10px] font-bold text-[#63452a]">{t.desc}</div>
+                      <div className="text-[9.5px] font-bold text-[#63452a] leading-snug mt-0.5">
+                        {activeNode.desc}
+                      </div>
                     </div>
                   </div>
-                  <div className="h-2 rounded-full ks-card-inset overflow-hidden">
+                </div>
+
+                <div className="ks-card-inset rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-[#5c3a1e]">연구 효과</span>
+                  <span className="font-black text-[#248732]">{activeNode.effectPerLv}</span>
+                </div>
+
+                {/* Progress + Donation Chances */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[9.5px] font-bold text-[#5c3a1e]">
+                    <span>현재 연구 진행도</span>
+                    <span className="font-black tabular-nums">{Math.min(100, activeSt.progress)} / 100</span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-[#3a2210] border border-[#7c4c1b] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#57c9b9] to-[#227065]"
-                      style={{ width: `${Math.min(100, st.progress)}%` }}
+                      className="h-full rounded-full bg-gradient-to-r from-[#f5b427] to-[#5bd948] transition-all"
+                      style={{ width: `${Math.min(100, activeSt.progress)}%` }}
                     />
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => onDonateTech(t.id, 'resource')}
-                      className="flex-1 py-1.5 rounded-xl ks-btn-green text-[10.5px] font-black cursor-pointer"
-                    >
-                      자원 기부 (미곡 200)
-                    </button>
-                    <button
-                      onClick={() => onDonateTech(t.id, 'eunbyeong')}
-                      className="flex-1 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black cursor-pointer"
-                    >
-                      은병 기부 (은병 20)
-                    </button>
+                  <div className="flex items-center justify-between text-[9.5px] font-bold text-[#63452a] pt-0.5">
+                    <span className="font-black text-[#4a2b13]">기부 횟수 ({chances}/20)</span>
+                    <span className="flex items-center gap-1 tabular-nums">
+                      <Clock className="w-3 h-3 text-[#9a5c18]" />
+                      {chances < 20 ? `다음 회복 ${formatSec(nextRegenSec)}` : '기부 횟수 최대 회복 완료'}
+                    </span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+
+                {/* Donate Buttons */}
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    data-testid="alliance-donate-resource-btn"
+                    disabled={activeSt.level >= activeNode.maxLevel}
+                    onClick={() => handleDonate('resource')}
+                    className="py-2 rounded-xl ks-btn-green text-[10.5px] font-black cursor-pointer disabled:opacity-45"
+                  >
+                    자원 기부 (미곡·목재 300)
+                  </button>
+                  <button
+                    data-testid="alliance-donate-eunbyeong-btn"
+                    disabled={activeSt.level >= activeNode.maxLevel}
+                    onClick={() => handleDonate('eunbyeong')}
+                    className="py-2 rounded-xl ks-btn-gold text-[10.5px] font-black cursor-pointer disabled:opacity-45"
+                  >
+                    은병 기부 (은병 20 · ×5 대성공)
+                  </button>
+                </div>
+              </div>
+
+              {/* Live Contribution Leaderboard */}
+              <div className="ks-panel rounded-2xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11.5px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                    <Trophy className="w-3.5 h-3.5 text-[#b56a08]" />
+                    <span>주간 연맹 과학 기여도 순위</span>
+                  </span>
+                  <span className="text-[9.5px] font-bold text-[#63452a]">실시간 반영</span>
+                </div>
+                {donationLeaderboard.map((entry, idx) => (
+                  <div
+                    key={entry.name}
+                    className={[
+                      'rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[10.5px] border',
+                      entry.isSelf
+                        ? 'bg-[#fff6dc] border-[#d4890d] font-black text-[#2d1b0e]'
+                        : 'bg-[#f6ead0] border-[#c8a873] font-bold text-[#4a2b13]',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-5 h-5 rounded-md bg-[#4a2b13] text-[#ffe478] text-[9.5px] font-black flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="truncate">{entry.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 tabular-nums text-[9.5px]">
+                      <span className="text-[#63452a]">{entry.donations}회</span>
+                      <span className="font-black text-[#9a5c18]">{entry.coins.toLocaleString()} 주화</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ============================================================
             TAB 4: 맹원 계급표 (R1~R5 Roster)

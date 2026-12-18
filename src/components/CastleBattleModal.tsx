@@ -1,7 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Shield, Swords, Trophy, X, CheckCircle2, Flame } from 'lucide-react';
-import { HEROES, KVK_REWARD_MILESTONES, computeTotalPower, formatNum } from '../data/gameData';
-import type { GameState } from '../types';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Crown,
+  Flame,
+  Gift,
+  Mail,
+  Shield,
+  Sparkles,
+  Swords,
+  Trophy,
+  X,
+} from 'lucide-react';
+import {
+  ROYAL_OFFICE_DEFS,
+  computeTotalPower,
+  createInitialSanctuaries,
+  formatNum,
+  getActiveRoyalOffice,
+} from '../data/gameData';
+import type { GameState, RoyalOfficeId } from '../types';
 import { sound } from '../engine/sound';
 import { AssetImg } from './AssetImg';
 
@@ -14,442 +32,586 @@ export interface CastleAttackResult {
   progressGain: number;
   eunReward: number;
   troopsInjured: number;
+  enemiesKilled?: number;
+  totalRounds?: number;
+  hostileTurretPenalty?: number;
 }
 
 interface CastleBattleModalProps {
   state: GameState;
   onClose: () => void;
-  onAttackTarget: (target: 'throne' | 'east' | 'west' | 'south' | 'north') => CastleAttackResult;
+  onAttackTarget: (
+    target: 'throne' | 'east' | 'west' | 'south' | 'north',
+    mode?: 'rally' | 'garrison'
+  ) => CastleAttackResult;
+  onAttackSanctuary: (sanctuaryId: string) => void;
+  onClaimRoyalOffice: (officeId: RoyalOfficeId) => void;
+  onClaimCastleChest: (kind: 'participation' | 'ruler', threshold?: number) => void;
   onClaimKvkReward: (milestone: number) => void;
 }
+
+const PARTICIPATION_CHESTS = [
+  { threshold: 400, label: '전선 참전 보물함 I', reward: '은병 +180 · 연맹 주화 +300' },
+  { threshold: 1000, label: '전선 참전 보물함 II', reward: '은병 +180 · 연맹 주화 +300' },
+  { threshold: 2000, label: '개경 수호 보물함 III', reward: '은병 +180 · 연맹 주화 +300' },
+];
 
 export const CastleBattleModal: React.FC<CastleBattleModalProps> = ({
   state,
   onClose,
   onAttackTarget,
-  onClaimKvkReward,
+  onAttackSanctuary,
+  onClaimRoyalOffice,
+  onClaimCastleChest,
 }) => {
-  const [subTab, setSubTab] = useState<'castle' | 'kvk'>('castle');
+  const [subTab, setSubTab] = useState<'castle' | 'sanctuary' | 'offices'>('castle');
   const [selectedTarget, setSelectedTarget] = useState<'throne' | 'east' | 'west' | 'south' | 'north'>('throne');
+  const [selectedMode, setSelectedMode] = useState<'rally' | 'garrison'>('rally');
   const [battling, setBattling] = useState(false);
   const [battleProgress, setBattleProgress] = useState(0);
   const [lastResult, setLastResult] = useState<CastleAttackResult | null>(null);
 
   const cb = state.castleBattle;
   const myPower = computeTotalPower(state);
-  const totalTroops =
-    state.troops.infantry.count +
-    state.troops.cavalry.count +
-    state.troops.archer.count +
-    state.troops.monk.count;
-  const capturedCount = cb.turrets.filter((t) => t.captured).length;
-  const isKing = cb.captureProgress >= 100 && cb.throneHolder === state.lordName;
+  const sanctuaries = cb.sanctuaries || createInitialSanctuaries();
+  const activeOffice = getActiveRoyalOffice(state);
+
+  const hostileTurrets = cb.turrets.filter((t) => !t.captured);
+  const capturedCount = cb.turrets.length - hostileTurrets.length;
+  const targetHoldMin = cb.targetHoldMinutes || 150;
+  const holdMin = cb.holdMinutes ?? Math.round((cb.captureProgress / 100) * targetHoldMin);
+  const holdHours = Math.floor(holdMin / 60);
+  const holdRemMin = holdMin % 60;
+  const claimedPartChests = cb.claimedParticipationChests || [];
 
   useEffect(() => {
     if (!battling) return;
     let p = 0;
-    const id = setInterval(() => {
-      p += 16;
+    const id = window.setInterval(() => {
+      p += 20;
       setBattleProgress(Math.min(100, p));
       if (p >= 100) {
-        clearInterval(id);
-        const res = onAttackTarget(selectedTarget);
+        window.clearInterval(id);
+        const res = onAttackTarget(selectedTarget, selectedMode);
         setLastResult(res);
         setBattling(false);
       }
-    }, 110);
-    return () => clearInterval(id);
-  }, [battling, onAttackTarget, selectedTarget]);
+    }, 95);
+    return () => window.clearInterval(id);
+  }, [battling, onAttackTarget, selectedTarget, selectedMode]);
 
-  const launchRally = (target: 'throne' | 'east' | 'west' | 'south' | 'north') => {
+  const launchAction = (
+    target: 'throne' | 'east' | 'west' | 'south' | 'north',
+    mode: 'rally' | 'garrison'
+  ) => {
     if (battling) return;
     sound.drum();
     setSelectedTarget(target);
+    setSelectedMode(mode);
     setLastResult(null);
     setBattleProgress(0);
     setBattling(true);
   };
 
-  const myTotal = cb.kvkScoreMyServer;
-  const enemyTotal = cb.kvkScoreEnemyServer;
-  const mySharePct = Math.round((myTotal / Math.max(1, myTotal + enemyTotal)) * 100);
+  const northT = cb.turrets.find((t) => t.id === 'north')!;
+  const southT = cb.turrets.find((t) => t.id === 'south')!;
+  const eastT = cb.turrets.find((t) => t.id === 'east')!;
+  const westT = cb.turrets.find((t) => t.id === 'west')!;
 
-  const leaderboard = [
-    { rank: 1, name: '[高麗] 강감찬 장군', server: '#101 개경', score: 6420 },
-    { rank: 2, name: '[元] 정동행성 살리타', server: '#102 대도', score: 5890 },
-    { rank: 3, name: '[高麗] 윤관 별무반장', server: '#101 개경', score: 4510 },
-    {
-      rank: cb.myContribution >= 4510 ? 3 : cb.myContribution >= 2000 ? 4 : 5,
-      name: `[${state.alliance.tag}] ${state.lordName} (나)`,
-      server: '#101 개경',
-      score: cb.myContribution,
-      isMe: true,
-    },
-  ].sort((a, b) => b.score - a.score);
+  const renderTurretNode = (t: typeof northT) => {
+    const isSel = selectedTarget === t.id;
+    return (
+      <button
+        key={t.id}
+        onClick={() => {
+          sound.tap();
+          setSelectedTarget(t.id);
+        }}
+        className={[
+          'px-2 py-1.5 rounded-xl border-2 text-center transition-all cursor-pointer w-[112px]',
+          t.captured
+            ? 'bg-[#e7f6e1] border-[#4ca13d] text-[#1d5e24]'
+            : 'bg-[#fceae6] border-[#cc3b2f] text-[#7c1912]',
+          isSel ? 'ring-2 ring-[#ffd95e] scale-[1.03] shadow-md' : '',
+        ].join(' ')}
+      >
+        <div className="text-[10px] font-black leading-tight truncate">{t.name.split(' ')[0]}</div>
+        <div className="text-[8.5px] font-bold opacity-85 tabular-nums mt-0.5">
+          {t.captured ? '아군 점령' : `적 포격 · ${formatNum(t.garrisonPower)}`}
+        </div>
+      </button>
+    );
+  };
 
   return (
-    <div className="absolute inset-0 z-50 bg-black/82 flex items-center justify-center p-2.5 animate-fade-up">
-      <div className="w-full max-w-[408px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]">
-        {/* Header */}
-        <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#3d1712] via-[#2b1e16] to-[#172823] border-b border-[#e6b85c]/40 flex items-center justify-between">
+    <div
+      className="fixed inset-0 z-[95] bg-black/76 backdrop-blur-[2px] flex items-center justify-center p-2.5 animate-fade-up"
+      onClick={onClose}
+      data-testid="castle-battle-modal"
+    >
+      <div
+        className="w-full max-w-[408px] max-h-[90dvh] ks-panel rounded-2xl overflow-hidden flex flex-col shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Carved Wood Header (100% readable cream-on-oak) */}
+        <div className="ks-wood-header px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <Crown className="w-4 h-4 text-[#ffd966] shrink-0" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#e0a236] to-[#7d4708] border-2 border-[#ffd95e] flex items-center justify-center shrink-0 shadow">
+              <Crown className="w-4.5 h-4.5 text-[#fff6df]" />
+            </div>
             <div className="min-w-0">
-              <div className="text-sm font-black text-[#7d3f04] truncate">
-                개경 왕성 쟁탈전 · 양계 대전쟁
-              </div>
-              <div className="text-[10px] text-[#63452a] truncate">
-                만월대 옥좌 쟁탈 & 서버 대항전 (KvK)
+              <h2 className="font-serif-kr text-[14px] font-black text-[#fff6df] game-outline-sm truncate">
+                개경 황성 · 성역 쟁탈전
+              </h2>
+              <div className="text-[9.5px] font-bold text-[#f3dfb8] truncate">
+                만월대 옥좌 2시간 30분 점령 · 고려 4대 관직 임명
               </div>
             </div>
           </div>
           <button
-            onClick={onClose}
-            className="w-7 h-7 rounded-full bg-[#e7d4ad] border border-white/15 flex items-center justify-center text-[#63452a] cursor-pointer shrink-0"
+            onClick={() => {
+              sound.tap();
+              onClose();
+            }}
+            data-testid="castle-modal-close"
+            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 text-[#fff5dc]" />
           </button>
         </div>
 
-        {/* Sub-tabs */}
-        <div className="grid grid-cols-2 border-b border-[#c8a873] bg-[#ecdbb7] text-xs font-extrabold">
-          <button
-            onClick={() => {
-              sound.tap();
-              setSubTab('castle');
-            }}
-            className={`py-2.5 cursor-pointer flex items-center justify-center gap-1.5 ${
-              subTab === 'castle'
-                ? 'text-[#7d3f04] border-b-2 border-[#f0c96e] bg-[#f0c96e]/10'
-                : 'text-[#75573a]'
-            }`}
-          >
-            <Crown className="w-3.5 h-3.5" />
-            <span>만월대 왕성 쟁탈전</span>
-          </button>
-          <button
-            onClick={() => {
-              sound.tap();
-              setSubTab('kvk');
-            }}
-            className={`py-2.5 cursor-pointer flex items-center justify-center gap-1.5 ${
-              subTab === 'kvk'
-                ? 'text-[#7d3f04] border-b-2 border-[#f0c96e] bg-[#f0c96e]/10'
-                : 'text-[#75573a]'
-            }`}
-          >
-            <Trophy className="w-3.5 h-3.5" />
-            <span>양계 대전쟁 (KvK)</span>
-          </button>
+        {/* 3 Carved Sub-Tabs */}
+        <div className="px-2.5 pt-2 pb-1.5 bg-[#ead8b0] border-b border-[#c8a873] grid grid-cols-3 gap-1.5 shrink-0">
+          {[
+            { id: 'castle' as const, label: '황성 · 4대 포탑', icon: Crown },
+            { id: 'sanctuary' as const, label: '성역 쟁탈', icon: Shield },
+            { id: 'offices' as const, label: '국왕 관직 · 보상', icon: Trophy },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = subTab === t.id;
+            return (
+              <button
+                key={t.id}
+                data-testid={`castle-tab-${t.id}`}
+                onClick={() => {
+                  sound.tap();
+                  setSubTab(t.id);
+                }}
+                className={[
+                  'py-1.5 px-1.5 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all',
+                  active
+                    ? 'ks-btn-gold text-[#2d1604]'
+                    : 'bg-[#f6ead0] border border-[#c8a873] text-[#5c3a1e]',
+                ].join(' ')}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          {subTab === 'castle' ? (
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 ks-parchment-bg">
+          {/* =====================================================
+              TAB 1: 개경 황성 & 4대 포탑 (동·서·남·북 망루)
+             ===================================================== */}
+          {subTab === 'castle' && (
             <>
-              {/* Throne Overview Card */}
-              <div className="rounded-xl p-3 bg-gradient-to-br from-[#2b1a14] via-[#1c1a17] to-[#12231e] border border-[#e6b85c]/45 relative overflow-hidden">
-                <div className="flex items-center gap-3">
-                  <div className="relative w-20 h-20 shrink-0 rounded-xl bg-[#e7d4ad] border border-[#e6b85c]/40 p-1 flex items-center justify-center">
-                    <AssetImg
-                      assetKey="building_royal_palace"
-                      alt="개경 만월대 왕성"
-                      className="w-full h-full object-contain drop-shadow"
-                    />
-                    {isKing && (
-                      <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#f0c96e] text-[#2a1905] text-[9px] font-black">
-                        국왕
-                      </span>
-                    )}
+              {/* Continuous Occupation Gauge Card */}
+              <div className="ks-card rounded-2xl p-3 border-2 border-[#c8a873] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold text-[#63452a]">현재 개경 황성 점령군</div>
+                    <div className="text-[12.5px] font-black text-[#2d1b0e] truncate">
+                      {cb.throneHolder} ({cb.throneAlliance})
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-bold text-[#ff9f8e] px-1.5 py-0.5 rounded bg-[#4a1812] border border-[#e85d4c]/40">
-                        현재 점령: {cb.throneAlliance}
-                      </span>
-                      <span className="text-[10px] font-extrabold text-[#7fe0c5]">
-                        성루 {capturedCount}/4
-                      </span>
-                    </div>
-                    <div className="text-sm font-black text-[#fff3d1] mt-1 truncate">
-                      옥좌 수비대장 · {cb.throneHolder}
-                    </div>
-                    <div className="text-[11px] text-[#63452a] mt-0.5 flex items-center gap-2">
-                      <span>수비 전투력 {formatNum(cb.garrisonPower)}</span>
-                      <span className="text-[#7d3f04]">· 아군 {formatNum(myPower)}</span>
+                  <div className="px-2 py-1 rounded-xl bg-[#4a2b13] border border-[#ffd95e] text-right shrink-0">
+                    <div className="text-[8.5px] font-bold text-[#f3dfb8]">연속 점령</div>
+                    <div className="text-[11px] font-black text-[#ffe478] tabular-nums">
+                      {holdHours}시간 {holdRemMin}분 / 2시간 30분
                     </div>
                   </div>
                 </div>
 
-                {/* Live Capture Progress Bar */}
-                <div className="mt-2.5">
-                  <div className="flex items-center justify-between text-[10px] font-bold mb-1">
-                    <span className="text-[#7d3f04]">고려 왕성 점령도 (100% 시 국왕 즉위)</span>
-                    <span className="text-[#7fe0c5] tabular-nums">{cb.captureProgress}%</span>
-                  </div>
-                  <div className="h-2.5 rounded-full bg-black/65 overflow-hidden border border-[#c8a873]">
+                <div className="space-y-1">
+                  <div className="h-3 rounded-full bg-[#3a2210] border border-[#7c4c1b] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#2e9f82] via-[#7fe0c5] to-[#ffe18c] transition-all duration-300"
+                      className="h-full rounded-full bg-gradient-to-r from-[#f5b427] via-[#f7cf54] to-[#5bd948] transition-all"
                       style={{ width: `${cb.captureProgress}%` }}
                     />
                   </div>
+                  <div className="flex justify-between text-[9.5px] font-bold text-[#5c3a1e]">
+                    <span>4대 포탑 점령: {capturedCount}/4기</span>
+                    <span>내 공헌 점수: {formatNum(cb.myContribution)}점</span>
+                  </div>
                 </div>
+
+                {hostileTurrets.length > 0 && (
+                  <div className="rounded-xl bg-[#fceae6] border border-[#d6493d] px-2.5 py-1.5 flex items-center gap-1.5 text-[10px] font-black text-[#8f1b13]">
+                    <AlertTriangle className="w-4 h-4 text-[#d6493d] shrink-0" />
+                    <span>
+                      적군 포탑 {hostileTurrets.length}기 가동 중! 황성 주둔군에 주기적 지원 포격 경고
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* 4 Turret Forts (동서남북 성루) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] font-black text-[#7d3f04]">
-                    동서남북 4성루 (점령 시 집결 공격력 +12%/개)
-                  </span>
-                  <span className="text-[10px] text-[#1b6e5e] font-bold">
-                    현재 보너스 +{capturedCount * 12}%
-                  </span>
+              {/* Interactive Diamond Tactical Map: Castle + 4 Turrets */}
+              <div className="ks-panel rounded-2xl p-3 relative overflow-hidden">
+                <div className="text-[10.5px] font-black text-[#4a2b13] mb-2 flex items-center justify-between">
+                  <span>만월대 황성 · 4대 포탑 전술 배치</span>
+                  <span className="text-[9.5px] text-[#755336]">목표 클릭 후 출정</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {cb.turrets.map((t) => (
-                    <div
-                      key={t.id}
-                      className={`rounded-xl p-2 border flex flex-col justify-between gap-1.5 ${
-                        t.captured
-                          ? 'bg-[#122a23]/80 border-[#68d3b4]/50'
-                          : 'bg-[#2a1513]/75 border-[#e85d4c]/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="text-[11px] font-black text-white truncate">{t.name}</div>
-                        <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded font-bold shrink-0 ${
-                            t.captured
-                              ? 'bg-[#1d4c3e] text-[#1b6e5e]'
-                              : 'bg-[#4f1b16] text-[#ff9f8e]'
-                          }`}
-                        >
-                          {t.captured ? '아군' : '몽골군'}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-[#63452a] flex items-center justify-between">
-                        <span>전투력 {formatNum(t.garrisonPower)}</span>
-                        <button
-                          disabled={battling}
-                          onClick={() => launchRally(t.id)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-black cursor-pointer active:scale-95 ${
-                            t.captured
-                              ? 'bg-[#1c3d32] text-[#1b6e5e] border border-[#68d3b4]/40'
-                              : 'bg-[#a83226] text-white border border-[#ff8b7b]/50'
-                          }`}
-                        >
-                          {t.captured ? '방어 지원' : '탈환 출격'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
 
-              {/* Real 5-Hero + Troop Battle Preview vs Mongol Garrison */}
-              <div className="rounded-xl p-2.5 bg-[#e7d4ad] border border-[#c8a873]">
-                <div className="text-[11px] font-black text-[#7d3f04] mb-2 flex items-center justify-between">
-                  <span>집결 출전 5인 영웅 & 병력 ({formatNum(totalTroops)}명)</span>
-                  <span className="text-[10px] text-[#ff9f8e]">적군: 몽골 기마 수비대</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  {/* Player 5-hero squad */}
-                  <div className="flex items-center -space-x-1.5">
-                    {state.squad.slice(0, 5).map((hid) => {
-                      const h = HEROES[hid];
-                      if (!h) return null;
-                      return (
-                        <div
-                          key={hid}
-                          className="w-10 h-10 rounded-full overflow-hidden border-2 border-[#f0c96e] bg-[#1a1510] shadow"
-                          title={h.name}
-                        >
-                          <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
+                <div className="relative py-1">
+                  {/* SVG Tactical Firing Lines */}
+                  <svg
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                    viewBox="0 0 340 190"
+                    preserveAspectRatio="none"
+                  >
+                    <line
+                      x1="170" y1="36" x2="170" y2="95"
+                      stroke={northT.captured ? '#4ca13d' : '#d6493d'}
+                      strokeWidth="2.5"
+                      strokeDasharray={northT.captured ? '0' : '5 4'}
+                    />
+                    <line
+                      x1="170" y1="154" x2="170" y2="95"
+                      stroke={southT.captured ? '#4ca13d' : '#d6493d'}
+                      strokeWidth="2.5"
+                      strokeDasharray={southT.captured ? '0' : '5 4'}
+                    />
+                    <line
+                      x1="70" y1="95" x2="170" y2="95"
+                      stroke={westT.captured ? '#4ca13d' : '#d6493d'}
+                      strokeWidth="2.5"
+                      strokeDasharray={westT.captured ? '0' : '5 4'}
+                    />
+                    <line
+                      x1="270" y1="95" x2="170" y2="95"
+                      stroke={eastT.captured ? '#4ca13d' : '#d6493d'}
+                      strokeWidth="2.5"
+                      strokeDasharray={eastT.captured ? '0' : '5 4'}
+                    />
+                  </svg>
+
+                  <div className="relative z-10 flex flex-col items-center gap-2.5">
+                    {/* North Turret */}
+                    {renderTurretNode(northT)}
+
+                    {/* West - Center Castle - East */}
+                    <div className="w-full flex items-center justify-between gap-1.5">
+                      {renderTurretNode(westT)}
+
+                      <button
+                        data-testid="castle-center-throne"
+                        onClick={() => {
+                          sound.tap();
+                          setSelectedTarget('throne');
+                        }}
+                        className={[
+                          'w-[106px] py-2 px-1.5 rounded-2xl bg-gradient-to-b from-[#6e3f16] to-[#3f2008] border-2 border-[#ffd95e] text-center shadow-lg cursor-pointer transition-all shrink-0',
+                          selectedTarget === 'throne' ? 'ring-2 ring-[#fff2b2] scale-105' : '',
+                        ].join(' ')}
+                      >
+                        <div className="w-9 h-9 mx-auto mb-0.5 rounded-xl bg-[#2a1506] border border-[#ffd95e] p-1 flex items-center justify-center">
+                          <AssetImg assetKey="building_royal_palace" alt="개경 황성" className="w-full h-full object-contain" />
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="text-[10.5px] font-black text-[#fff5dc] game-outline-sm leading-tight">
+                          개경 황성
+                        </div>
+                        <div className="text-[8.5px] font-bold text-[#ffe478] tabular-nums">
+                          수비 {formatNum(cb.garrisonPower)}
+                        </div>
+                      </button>
 
-                  <div className="text-xs font-black text-[#ffcf54] shrink-0">VS</div>
+                      {renderTurretNode(eastT)}
+                    </div>
 
-                  {/* Enemy Mongol Garrison */}
-                  <div className="flex items-center gap-1">
-                    <div className="w-11 h-11 rounded-lg bg-[#381613] border border-[#e85d4c]/60 p-0.5 flex items-center justify-center">
-                      <AssetImg assetKey="unit_enemy_mongol" alt="몽골 기마병" className="w-full h-full object-contain" />
-                    </div>
-                    <div className="w-11 h-11 rounded-lg bg-[#381613] border border-[#e85d4c]/60 p-0.5 flex items-center justify-center">
-                      <AssetImg assetKey="unit_enemy_boss" alt="수비대장" className="w-full h-full object-contain" />
-                    </div>
+                    {/* South Turret */}
+                    {renderTurretNode(southT)}
                   </div>
                 </div>
+              </div>
 
-                {/* Live Clash Bar when battling */}
-                {battling && (
-                  <div className="mt-2.5 p-2 rounded-lg bg-[#2a1612] border border-[#ff8b7b]/40">
-                    <div className="flex items-center justify-between text-[10px] font-black text-[#7d3f04] mb-1">
+              {/* Action Controls: Rally Attack & Garrison Support */}
+              <div className="ks-card rounded-2xl p-3 border-2 border-[#c8a873] space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-black text-[#2d1b0e]">
+                  <span>
+                    선택 거점:{' '}
+                    <span className="text-[#9a5c18]">
+                      {selectedTarget === 'throne'
+                        ? '개경 만월대 황성 옥좌'
+                        : cb.turrets.find((t) => t.id === selectedTarget)?.name}
+                    </span>
+                  </span>
+                  <span className="text-[10px] text-[#63452a] tabular-nums">
+                    내 전투력 {formatNum(myPower)}
+                  </span>
+                </div>
+
+                {battling ? (
+                  <div className="space-y-1.5 py-1">
+                    <div className="flex items-center justify-between text-[10.5px] font-black text-[#9a2a1e]">
                       <span className="flex items-center gap-1">
-                        <Flame className="w-3.5 h-3.5 text-[#ff8b7b] animate-pulse" />
-                        5인 영웅 집결 공성전 교전 중...
+                        <Flame className="w-4 h-4 animate-pulse" />
+                        {selectedMode === 'rally' ? '연맹 집결군 돌격 중...' : '황성 주둔 지원군 진입 중...'}
                       </span>
-                      <span>{battleProgress}%</span>
+                      <span className="tabular-nums">{battleProgress}%</span>
                     </div>
-                    <div className="h-2 rounded-full bg-[#4a2c14]/92 overflow-hidden">
+                    <div className="h-2.5 rounded-full ks-card-inset overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-[#e85d4c] via-[#f0c96e] to-[#7fe0c5] transition-all duration-100"
+                        className="h-full rounded-full bg-gradient-to-r from-[#e04338] to-[#f5b427] transition-all"
                         style={{ width: `${battleProgress}%` }}
                       />
                     </div>
                   </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      data-testid="castle-rally-attack-btn"
+                      onClick={() => launchAction(selectedTarget, 'rally')}
+                      className="py-2.5 rounded-xl ks-btn-red text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Swords className="w-4 h-4" />
+                      <span>집결 공격</span>
+                    </button>
+                    <button
+                      data-testid="castle-garrison-btn"
+                      onClick={() => launchAction(selectedTarget, 'garrison')}
+                      className="py-2.5 rounded-xl ks-btn-green text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Shield className="w-4 h-4" />
+                      <span>주둔 지원</span>
+                    </button>
+                  </div>
                 )}
 
-                {/* Battle Result Report */}
-                {lastResult && !battling && (
+                {lastResult && (
                   <div
-                    className={`mt-2.5 p-2.5 rounded-lg border text-[11px] ${
+                    data-testid="castle-battle-result"
+                    className={[
+                      'rounded-xl p-2.5 border text-[10.5px] space-y-1',
                       lastResult.victory
-                        ? 'bg-[#122e24]/90 border-[#68d3b4]/60 text-[#d6fff0]'
-                        : 'bg-[#361714]/90 border-[#e85d4c]/60 text-[#ffd8d3]'
-                    }`}
+                        ? 'bg-[#e8f6e1] border-[#4ca13d] text-[#1c5924]'
+                        : 'bg-[#fceae6] border-[#d6493d] text-[#851a12]',
+                    ].join(' ')}
                   >
-                    <div className="font-black flex items-center justify-between">
+                    <div className="flex items-center justify-between font-black">
                       <span>
-                        {lastResult.victory ? '🎉 공성 집결 대승!' : '🛡️ 강습 분전 (전투력 보강 권장)'} · {lastResult.targetName}
+                        {lastResult.victory ? '승전' : '분전'} · {lastResult.targetName}
                       </span>
-                      <span className="text-[#7d3f04]">+{lastResult.kvkPoints} KvK</span>
+                      <span>공헌 +{lastResult.kvkPoints}점</span>
                     </div>
-                    <div className="text-[10px] opacity-90 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                      <span>점령도 +{lastResult.progressGain}%</span>
+                    <div className="text-[9.5px] font-bold flex flex-wrap gap-x-2.5 gap-y-0.5">
+                      <span>{lastResult.totalRounds || 4}라운드 교전</span>
+                      <span>적 격파 {lastResult.enemiesKilled || 0}명</span>
+                      <span>중상자 {lastResult.troopsInjured}명 (혜민국 이송)</span>
                       <span>은병 +{lastResult.eunReward}</span>
-                      <span>부상병 {lastResult.troopsInjured}명 (혜민국 치료)</span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[9px] font-black opacity-90">
+                      <Mail className="w-3 h-3" />
+                      <span>서신함에 전투 공식 상세 보고서가 발송되었습니다.</span>
                     </div>
                   </div>
                 )}
               </div>
-
-              {/* Primary Rally CTA */}
-              <button
-                disabled={battling}
-                onClick={() => launchRally('throne')}
-                className="w-full py-3 rounded-xl ks-btn-red text-sm font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] disabled:opacity-60"
-              >
-                <Swords className="w-4 h-4" />
-                <span>
-                  {battling
-                    ? '만월대 왕성 교전 진행 중...'
-                    : isKing
-                    ? '👑 개경 만월대 왕성 수비 훈련 & KvK 점수 획득'
-                    : '개경 만월대 왕성 집결 공성전 개시!'}
-                </span>
-              </button>
             </>
-          ) : (
-            <>
-              {/* Server vs Server Score Comparison */}
-              <div className="rounded-xl p-3 bg-gradient-to-br from-[#162823] via-[#1c1a17] to-[#2e1714] border border-[#e6b85c]/40">
-                <div className="text-center text-xs font-black text-[#7d3f04] mb-2">
-                  양계 대전쟁 (서버 대항전 KvK 실시간 현황)
-                </div>
-                <div className="flex items-center justify-between text-[11px] font-black mb-1">
-                  <span className="text-[#1b6e5e]">#101 고려 개경</span>
-                  <span className="text-[#ff9f8e]">#102 북방 대도</span>
-                </div>
-                <div className="flex items-center justify-between text-xs font-black tabular-nums mb-1.5">
-                  <span className="text-white">{formatNum(myTotal)}</span>
-                  <span className="text-white">{formatNum(enemyTotal)}</span>
-                </div>
-                <div className="h-3 rounded-full bg-[#7a231c] overflow-hidden border border-white/15 flex">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#237f66] to-[#7fe0c5] transition-all duration-300"
-                    style={{ width: `${mySharePct}%` }}
-                  />
-                </div>
-                <div className="mt-2 flex items-center justify-between text-[10px] text-[#63452a]">
-                  <span>내 KvK 기여도: <b className="text-[#7d3f04]">{formatNum(cb.myContribution)}점</b></span>
-                  <span>왕성 전투 승리: <b className="text-[#1b6e5e]">{cb.battlesWon}회</b></span>
-                </div>
-              </div>
+          )}
 
-              {/* KvK Milestone Rewards */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-black text-[#7d3f04] flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-[#7fe0c5]" />
-                  <span>양계 대전쟁 개인 공훈 보상 (태조 왕건 조각)</span>
-                </div>
-                {KVK_REWARD_MILESTONES.map((m) => {
-                  const claimed = cb.claimedRewards.includes(m.score);
-                  const canClaim = !claimed && cb.myContribution >= m.score;
-                  return (
-                    <div
-                      key={m.score}
-                      className={`rounded-xl p-2.5 border flex items-center justify-between gap-2 ${
-                        claimed
-                          ? 'bg-black/25 border-[#c8a873] opacity-65'
-                          : canClaim
-                          ? 'bg-[#193026] border-[#68d3b4]/60'
-                          : 'bg-[#ecdbb7] border-[#c8a873]'
-                      }`}
-                    >
+          {/* =====================================================
+              TAB 2: 성역 쟁탈전 (30분 연속 점령 목표)
+             ===================================================== */}
+          {subTab === 'sanctuary' && (
+            <div className="space-y-2">
+              <div className="ks-card-inset rounded-xl p-2.5 text-[10.5px] font-bold text-[#5c3a1e]">
+                고려 3대 성역을 <span className="font-black text-[#9a5c18]">30분 연속 점령</span>하면 연맹 전체에 강력한 영구 전투·성장 버프가 부여됩니다.
+              </div>
+              {sanctuaries.map((sc) => {
+                const pct = Math.min(100, Math.round((sc.holdMinutes / Math.max(1, sc.targetMinutes)) * 100));
+                return (
+                  <div key={sc.id} className="ks-panel rounded-2xl p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-xs font-black text-white">
-                          {m.label} ({formatNum(m.score)}점)
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[12.5px] font-black text-[#2d1b0e]">{sc.name}</span>
+                          <span
+                            className={[
+                              'px-1.5 py-0.5 rounded-md text-[8.5px] font-black',
+                              sc.captured
+                                ? 'bg-[#e8f6e1] border border-[#4ca13d] text-[#1c5924]'
+                                : 'bg-[#fceae6] border border-[#d6493d] text-[#8f1b13]',
+                            ].join(' ')}
+                          >
+                            {sc.captured ? '고려 연맹 점령' : `[${sc.allianceTag}] 점령 중`}
+                          </span>
                         </div>
-                        <div className="text-[10px] text-[#63452a] mt-0.5">
-                          은병 +{m.eunbyeong} · 모집령 ×{m.tokens} · <b className="text-[#7d3f04]">태조 왕건 조각 ×{m.wangGeonShards}</b>
+                        <div className="text-[9.5px] font-bold text-[#63452a] mt-0.5">
+                          점령군: {sc.occupier} · 수비 전투력 {formatNum(sc.garrisonPower)}
+                        </div>
+                        <div className="text-[10px] font-black text-[#248732] mt-0.5 flex items-center gap-1">
+                          <Sparkles className="w-3 h-3" />
+                          <span>점령 효과: {sc.buffLabel}</span>
                         </div>
                       </div>
                       <button
-                        disabled={!canClaim}
-                        onClick={() => onClaimKvkReward(m.score)}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] font-black shrink-0 cursor-pointer ${
-                          claimed
-                            ? 'bg-[#dec697] text-[#75573a]'
-                            : canClaim
-                            ? 'ks-btn-gold'
-                            : 'bg-[#dec697] text-[#75573a]'
-                        }`}
+                        data-testid={`sanctuary-attack-${sc.id}`}
+                        onClick={() => onAttackSanctuary(sc.id)}
+                        className={[
+                          'px-3 py-2 rounded-xl text-[10.5px] font-black shrink-0 cursor-pointer',
+                          sc.captured ? 'ks-btn-green' : 'ks-btn-red',
+                        ].join(' ')}
                       >
-                        {claimed ? (
-                          <span className="flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> 완료
-                          </span>
-                        ) : canClaim ? (
-                          '수령'
-                        ) : (
-                          '진행 중'
-                        )}
+                        {sc.captured ? '주둔 강화' : '집결 공략'}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[9.5px] font-bold text-[#5c3a1e]">
+                        <span>성역 연속 점령 게이지</span>
+                        <span className="font-black tabular-nums">
+                          {sc.holdMinutes}분 / {sc.targetMinutes}분 ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full ks-card-inset overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#f5b427] to-[#4ca13d] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* =====================================================
+              TAB 3: 국왕 관직 임명 (4대 고려 관직) & 보물함
+             ===================================================== */}
+          {subTab === 'offices' && (
+            <div className="space-y-3">
+              {/* Royal Offices */}
+              <div className="ks-panel rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <Crown className="w-4 h-4 text-[#b56a08]" />
+                    <span className="text-[12px] font-black text-[#2d1b0e]">고려 국왕 관직 임명</span>
+                  </div>
+                  {activeOffice && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#e8f6e1] border border-[#4ca13d] text-[9px] font-black text-[#1d5e24]">
+                      적용 중: {activeOffice.name}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[9.5px] font-bold text-[#63452a]">
+                  왕성 점령 보상으로 고려 조정 4대 관직 중 하나를 선택해 즉시 왕국 버프를 적용할 수 있습니다.
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {ROYAL_OFFICE_DEFS.map((office) => {
+                    const isEquipped = activeOffice?.id === office.id;
+                    return (
+                      <div
+                        key={office.id}
+                        className={[
+                          'ks-card rounded-xl p-2.5 border-2 flex flex-col justify-between gap-2',
+                          isEquipped ? 'border-[#4ca13d] bg-[#effae9]' : 'border-[#c8a873]',
+                        ].join(' ')}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[12px] font-black text-[#2d1b0e]">{office.name}</span>
+                            <span className="text-[9px] font-bold text-[#8c6438]">{office.hanja}</span>
+                          </div>
+                          <div className="text-[9px] font-bold text-[#63452a] mt-0.5">{office.title}</div>
+                          <div className="mt-1 px-1.5 py-0.5 rounded-md bg-[#f5e3b8] border border-[#d6a244] text-[9.5px] font-black text-[#7d4708] w-fit">
+                            {office.buffLabel}
+                          </div>
+                        </div>
+
+                        <button
+                          data-testid={`royal-office-${office.id}`}
+                          onClick={() => onClaimRoyalOffice(office.id)}
+                          className={[
+                            'w-full py-1.5 rounded-lg text-[10px] font-black cursor-pointer flex items-center justify-center gap-1',
+                            isEquipped ? 'ks-btn-green' : 'ks-btn-gold',
+                          ].join(' ')}
+                        >
+                          {isEquipped ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>임명 적용 중</span>
+                            </>
+                          ) : (
+                            <span>관직 임명</span>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Participation & Ruler Chests */}
+              <div className="ks-panel rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[12px] font-black text-[#2d1b0e]">
+                    <Gift className="w-4 h-4 text-[#b56a08]" />
+                    <span>참여 · 통치 보물함</span>
+                  </div>
+                  <span className="text-[10px] font-black text-[#9a5c18] tabular-nums">
+                    내 공헌 {formatNum(cb.myContribution)}점
+                  </span>
+                </div>
+
+                {/* Ruler Chest */}
+                <div className="ks-card rounded-xl p-2.5 border-2 border-[#d6a244] bg-[#fdf5de] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-black text-[#7d4708]">국왕 통치 보물함</div>
+                    <div className="text-[9.5px] font-bold text-[#63452a]">
+                      황성 점령 또는 2승 달성 · 은병 +400 · 만능 조각 ×5 · 15분 가속 ×3
+                    </div>
+                  </div>
+                  <button
+                    disabled={cb.rulerChestClaimed || (cb.captureProgress < 100 && cb.battlesWon < 2)}
+                    onClick={() => onClaimCastleChest('ruler')}
+                    className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer disabled:opacity-45"
+                  >
+                    {cb.rulerChestClaimed ? '수령 완료' : '수령'}
+                  </button>
+                </div>
+
+                {/* Participation Chests */}
+                {PARTICIPATION_CHESTS.map((ch) => {
+                  const claimed = claimedPartChests.includes(ch.threshold);
+                  const ready = cb.myContribution >= ch.threshold;
+                  return (
+                    <div
+                      key={ch.threshold}
+                      className="ks-card rounded-xl p-2.5 border border-[#c8a873] flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-black text-[#2d1b0e]">
+                          {ch.label} ({ch.threshold}점)
+                        </div>
+                        <div className="text-[9.5px] font-bold text-[#63452a]">{ch.reward}</div>
+                      </div>
+                      <button
+                        disabled={claimed || !ready}
+                        onClick={() => onClaimCastleChest('participation', ch.threshold)}
+                        className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black shrink-0 cursor-pointer disabled:opacity-45"
+                      >
+                        {claimed ? '완료' : '수령'}
                       </button>
                     </div>
                   );
                 })}
               </div>
-
-              {/* KvK Leaderboard */}
-              <div className="rounded-xl p-2.5 bg-[#ecdbb7] border border-[#c8a873]">
-                <div className="text-[11px] font-black text-[#7d3f04] mb-2">
-                  실시간 양계 대전쟁 공훈 순위
-                </div>
-                <div className="space-y-1.5">
-                  {leaderboard.map((row, idx) => (
-                    <div
-                      key={row.name}
-                      className={`px-2.5 py-1.5 rounded-lg flex items-center justify-between text-[11px] ${
-                        row.isMe
-                          ? 'bg-[#2a2315] border border-[#f0c96e]/50 font-black text-[#7d3f04]'
-                          : 'bg-[#e7d4ad] text-[#e6dfd1]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-4 text-center font-black text-[#944d06]">{idx + 1}</span>
-                        <span className="truncate">{row.name}</span>
-                        <span className="text-[9px] text-[#75573a] shrink-0">{row.server}</span>
-                      </div>
-                      <span className="tabular-nums font-extrabold shrink-0">{formatNum(row.score)}점</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
+            </div>
           )}
         </div>
       </div>

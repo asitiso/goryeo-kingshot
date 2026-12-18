@@ -10,6 +10,11 @@ import {
   EDICTS,
   HERO_LIST,
   ALLIANCE_TECH_DEFS,
+  ROYAL_OFFICE_DEFS,
+  createInitialEmbassyState,
+  createInitialSanctuaries,
+  getAllianceTechBonuses,
+  getActiveRoyalOffice,
   GOVERNOR_GEAR_DEFS,
   KVK_REWARD_MILESTONES,
   ALLIANCE_RALLY_JOINERS_POOL,
@@ -41,6 +46,7 @@ import {
   getHeroStats,
 } from '../data/gameData';
 import type {
+  RoyalOfficeId,
   ActiveMarch,
   RallyJoiner,
   CastleSkinId,
@@ -125,11 +131,30 @@ function loadSavedState(): GameState {
       vipPoints: typeof parsed.vipPoints === 'number' ? parsed.vipPoints : initial.vipPoints,
       vipDailyChestClaimed: parsed.vipDailyChestClaimed ?? false,
       vipDailyPointsClaimed: parsed.vipDailyPointsClaimed ?? false,
+      embassy: parsed.embassy
+        ? {
+            ...createInitialEmbassyState(),
+            ...parsed.embassy,
+            helpRequests: Array.isArray(parsed.embassy.helpRequests) && parsed.embassy.helpRequests.length > 0
+              ? parsed.embassy.helpRequests
+              : createInitialEmbassyState().helpRequests,
+            reinforcements: Array.isArray(parsed.embassy.reinforcements)
+              ? parsed.embassy.reinforcements
+              : createInitialEmbassyState().reinforcements,
+          }
+        : createInitialEmbassyState(),
       castleBattle: {
         ...initial.castleBattle,
         ...(parsed.castleBattle || {}),
         turrets: parsed.castleBattle?.turrets?.length === 4 ? parsed.castleBattle.turrets : initial.castleBattle.turrets,
+        sanctuaries:
+          Array.isArray(parsed.castleBattle?.sanctuaries) && parsed.castleBattle.sanctuaries.length > 0
+            ? parsed.castleBattle.sanctuaries
+            : createInitialSanctuaries(),
         claimedRewards: Array.isArray(parsed.castleBattle?.claimedRewards) ? parsed.castleBattle.claimedRewards : [],
+        claimedParticipationChests: Array.isArray(parsed.castleBattle?.claimedParticipationChests)
+          ? parsed.castleBattle.claimedParticipationChests
+          : [],
       },
       events: {
         ...initial.events,
@@ -2182,13 +2207,48 @@ export function useGameState() {
   );
 
   const donateAllianceTech = useCallback(
-    (techId: string, mode: 'resource' | 'eunbyeong') => {
+    (
+      techId: string,
+      mode: 'resource' | 'eunbyeong'
+    ): { multiplier: 1 | 2 | 5; progressGain: number; coinGain: number; leveledUp: boolean; newLevel: number } | null => {
+      let result: {
+        multiplier: 1 | 2 | 5;
+        progressGain: number;
+        coinGain: number;
+        leveledUp: boolean;
+        newLevel: number;
+      } | null = null;
+
       setState((prev) => {
         const def = ALLIANCE_TECH_DEFS.find((t) => t.id === techId);
         if (!def) return prev;
         const curTechs = prev.alliance.techs || {};
-        const cur = curTechs[techId] || { level: 1, progress: 0 };
+        const cur = curTechs[techId] || { level: 0, progress: 0 };
+        if (cur.level >= def.maxLevel) {
+          showToast(`${def.name} 연구가 최고 레벨(Lv.${def.maxLevel})에 도달했습니다.`);
+          return prev;
+        }
+        if (def.prereqId) {
+          const preLv = curTechs[def.prereqId]?.level || 0;
+          if (preLv < 1) {
+            const preDef = ALLIANCE_TECH_DEFS.find((t) => t.id === def.prereqId);
+            showToast(`선행 연구 '${preDef?.name || '선행 기술'}' Lv.1 이상이 필요합니다.`);
+            return prev;
+          }
+        }
+
+        // Compute regenerated donation chances (max 20, 1 per 20 min)
+        const now = Date.now();
+        const prevChances = prev.alliance.donationChances ?? 20;
+        const lastAt = prev.alliance.donationUpdatedAt ?? now;
+        const regen = prevChances < 20 ? Math.floor((now - lastAt) / (20 * 60 * 1000)) : 0;
+        const availChances = Math.min(20, prevChances + regen);
+
         if (mode === 'resource') {
+          if (availChances <= 0) {
+            showToast('자원 기부 횟수를 모두 사용했습니다. 회복 대기 중이거나 은병 기부를 이용하세요.');
+            return prev;
+          }
           if (prev.resources.rice < 300 || prev.resources.wood < 300) {
             showToast('자원 기부에 미곡 300 · 목재 300이 필요합니다.');
             return prev;
@@ -2199,23 +2259,54 @@ export function useGameState() {
             return prev;
           }
         }
-        const addProg = mode === 'eunbyeong' ? 35 : 20;
-        const coinGain = mode === 'eunbyeong' ? 160 : 80;
-        let nextProg = cur.progress + addProg;
+
+        // Kingshot-style random critical donation multiplier (x1 / x2 / x5)
+        const roll = Math.random();
+        const multiplier: 1 | 2 | 5 =
+          mode === 'eunbyeong'
+            ? roll < 0.22
+              ? 5
+              : roll < 0.62
+                ? 2
+                : 1
+            : roll < 0.1
+              ? 5
+              : roll < 0.42
+                ? 2
+                : 1;
+
+        const baseProg = mode === 'eunbyeong' ? 28 : 16;
+        const baseCoin = mode === 'eunbyeong' ? 140 : 80;
+        const progressGain = baseProg * multiplier;
+        const coinGain = baseCoin * multiplier;
+
+        let nextProg = cur.progress + progressGain;
         let nextLv = cur.level;
         let leveledUp = false;
-        if (nextProg >= 100) {
+        while (nextProg >= 100 && nextLv < def.maxLevel) {
           nextProg -= 100;
           nextLv += 1;
           leveledUp = true;
         }
+        if (nextLv >= def.maxLevel) {
+          nextProg = 100;
+        }
+
+        result = { multiplier, progressGain, coinGain, leveledUp, newLevel: nextLv };
+
         if (leveledUp) {
           sound.victory();
-          showToast(`🎉 ${def.name} Lv.${nextLv} 달성! 연맹 주화 +${coinGain}`);
+          showToast(
+            `${def.name} Lv.${nextLv} 달성!${multiplier > 1 ? ` (대성공 ×${multiplier})` : ''} 연맹 주화 +${coinGain}`
+          );
+        } else if (multiplier > 1) {
+          sound.victory();
+          showToast(`대성공 기부 ×${multiplier}! ${def.name} +${progressGain}% · 연맹 주화 +${coinGain}`);
         } else {
           sound.coin();
-          showToast(`${def.name} 기부 완료! 진행도 +${addProg}% · 연맹 주화 +${coinGain}`);
+          showToast(`${def.name} 기부 완료! 진행도 +${progressGain}% · 연맹 주화 +${coinGain}`);
         }
+
         return {
           ...prev,
           resources:
@@ -2225,10 +2316,168 @@ export function useGameState() {
           alliance: {
             ...prev.alliance,
             points: prev.alliance.points + coinGain,
+            donationChances: mode === 'resource' ? Math.max(0, availChances - 1) : availChances,
+            donationUpdatedAt: mode === 'resource' ? (availChances === 20 ? now : lastAt + regen * 20 * 60 * 1000) : lastAt,
+            myDonations: (prev.alliance.myDonations || 14) + 1,
+            myDonationCoins: (prev.alliance.myDonationCoins || 1450) + coinGain,
             techs: {
               ...curTechs,
               [techId]: { level: nextLv, progress: nextProg },
             },
+          },
+        };
+      });
+
+      return result;
+    },
+    [showToast]
+  );
+
+  // v22: 사신관 (Embassy) — 연맹원 일괄 도움 · 개별 도움 · 지원군 주둔
+  const embassyHelpAll = useCallback(() => {
+    setState((prev) => {
+      const emb = prev.embassy || createInitialEmbassyState();
+      const pending = emb.helpRequests.filter((r) => !r.helpedByMe && r.currentHelps < r.maxHelps);
+      if (pending.length === 0) {
+        showToast('현재 대기 중인 연맹원 도움 요청이 없습니다.');
+        return prev;
+      }
+      const coinGain = Math.min(10000 - emb.dailyHelpCoins, pending.length * 200);
+      const actualCoins = Math.max(0, coinGain);
+      const bonuses = getAllianceTechBonuses(prev);
+      const embLv = Math.max(emb.level, prev.buildings.gwana.level);
+      const helpSec = 60 + embLv * 15 + bonuses.helpSecBonus;
+
+      // Also gently accelerate player's active upgrades/research by 1 help tick as mutual aid
+      const now = Date.now();
+      const nextBuildings = { ...prev.buildings };
+      for (const bid of Object.keys(nextBuildings) as BuildingId[]) {
+        const b = nextBuildings[bid];
+        if (b.upgradeEndAt && b.upgradeEndAt > now) {
+          nextBuildings[bid] = { ...b, upgradeEndAt: Math.max(now + 1000, b.upgradeEndAt - helpSec * 1000) };
+        }
+      }
+
+      sound.upgrade();
+      showToast(
+        `사신관 일괄 도움 완료! 연맹원 ${pending.length}명 지원 · 연맹 주화 +${actualCoins.toLocaleString()} (회당 ${helpSec}초 단축)`
+      );
+      return {
+        ...prev,
+        buildings: nextBuildings,
+        dailyProgress: {
+          ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }),
+          help: (prev.dailyProgress?.help || 0) + pending.length,
+        },
+        alliance: {
+          ...prev.alliance,
+          helpsAvailable: 0,
+          points: prev.alliance.points + actualCoins,
+        },
+        embassy: {
+          ...emb,
+          level: embLv,
+          dailyHelpCoins: Math.min(10000, emb.dailyHelpCoins + actualCoins),
+          helpRequests: emb.helpRequests.map((r) =>
+            !r.helpedByMe && r.currentHelps < r.maxHelps
+              ? { ...r, helpedByMe: true, currentHelps: Math.min(r.maxHelps, r.currentHelps + 1) }
+              : r
+          ),
+        },
+      };
+    });
+  }, [showToast]);
+
+  const embassyHelpOne = useCallback(
+    (reqId: string) => {
+      setState((prev) => {
+        const emb = prev.embassy || createInitialEmbassyState();
+        const target = emb.helpRequests.find((r) => r.id === reqId);
+        if (!target || target.helpedByMe || target.currentHelps >= target.maxHelps) return prev;
+        const coinGain = Math.max(0, Math.min(10000 - emb.dailyHelpCoins, 200));
+        sound.coin();
+        showToast(`${target.lordName}의 '${target.taskName}' 도움 완료! 연맹 주화 +${coinGain}`);
+        return {
+          ...prev,
+          dailyProgress: {
+            ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }),
+            help: (prev.dailyProgress?.help || 0) + 1,
+          },
+          alliance: {
+            ...prev.alliance,
+            helpsAvailable: Math.max(0, prev.alliance.helpsAvailable - 1),
+            points: prev.alliance.points + coinGain,
+          },
+          embassy: {
+            ...emb,
+            dailyHelpCoins: Math.min(10000, emb.dailyHelpCoins + coinGain),
+            helpRequests: emb.helpRequests.map((r) =>
+              r.id === reqId ? { ...r, helpedByMe: true, currentHelps: Math.min(r.maxHelps, r.currentHelps + 1) } : r
+            ),
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const embassyRequestReinforcement = useCallback(() => {
+    setState((prev) => {
+      const emb = prev.embassy || createInitialEmbassyState();
+      const embLv = Math.max(emb.level, prev.buildings.gwana.level);
+      const maxCap = 2500 + embLv * 1200;
+      const currentTroops = emb.reinforcements.reduce((s, r) => s + r.infantry + r.cavalry + r.archer, 0);
+      if (emb.reinforcements.length >= 4 || currentTroops >= maxCap) {
+        showToast('사신관 주둔 지원군 수용량이 가득 찼습니다.');
+        return prev;
+      }
+      const candidates = [
+        { lordName: '윤관 별무반장', heroId: 'yun_gwan', infantry: 420, cavalry: 360, archer: 220, totalPower: 13400 },
+        { lordName: '양규 방어사', heroId: 'yang_gyu', infantry: 350, cavalry: 250, archer: 450, totalPower: 12900 },
+        { lordName: '서희 공신', heroId: 'seo_hee', infantry: 500, cavalry: 180, archer: 320, totalPower: 11800 },
+        { lordName: '최영 장군', heroId: 'choe_yeong', infantry: 560, cavalry: 280, archer: 260, totalPower: 14100 },
+      ];
+      const existingNames = new Set(emb.reinforcements.map((r) => r.lordName));
+      const pick = candidates.find((c) => !existingNames.has(c.lordName)) || candidates[0];
+      sound.drum();
+      showToast(`${pick.lordName}의 고려 지원 부대가 개경 사신관에 주둔했습니다!`);
+      return {
+        ...prev,
+        embassy: {
+          ...emb,
+          level: embLv,
+          reinforcements: [
+            ...emb.reinforcements,
+            {
+              id: `reinf_${Date.now()}`,
+              lordName: pick.lordName,
+              allianceTag: prev.alliance.tag,
+              heroId: pick.heroId,
+              infantry: pick.infantry,
+              cavalry: pick.cavalry,
+              archer: pick.archer,
+              totalPower: pick.totalPower,
+              arrivedAt: Date.now(),
+            },
+          ],
+        },
+      };
+    });
+  }, [showToast]);
+
+  const embassySendBackReinforcement = useCallback(
+    (reinfId: string) => {
+      setState((prev) => {
+        const emb = prev.embassy || createInitialEmbassyState();
+        const target = emb.reinforcements.find((r) => r.id === reinfId);
+        if (!target) return prev;
+        sound.tap();
+        showToast(`${target.lordName}의 지원 부대를 본영으로 복귀시켰습니다.`);
+        return {
+          ...prev,
+          embassy: {
+            ...emb,
+            reinforcements: emb.reinforcements.filter((r) => r.id !== reinfId),
           },
         };
       });
@@ -2689,65 +2938,138 @@ export function useGameState() {
   }, []);
 
   const attackCastleBattle = useCallback(
-    (target: 'throne' | 'east' | 'west' | 'south' | 'north') => {
-      let outcome: {
-        victory: boolean;
-        targetName: string;
-        myPower: number;
-        enemyPower: number;
-        kvkPoints: number;
-        progressGain: number;
-        eunReward: number;
-        troopsInjured: number;
-      } = {
-        victory: true,
-        targetName: '개경 만월대 왕성',
+    (target: 'throne' | 'east' | 'west' | 'south' | 'north', mode: 'rally' | 'garrison' = 'rally') => {
+      let outcome = {
+        victory: false,
+        targetName: '',
         myPower: 0,
         enemyPower: 0,
         kvkPoints: 0,
         progressGain: 0,
         eunReward: 0,
         troopsInjured: 0,
+        enemiesKilled: 0,
+        totalRounds: 1,
+        hostileTurretPenalty: 0,
       };
 
       setState((prev) => {
         const cb = prev.castleBattle;
         const myPower = computeTotalPower(prev);
-        const capturedTurrets = cb.turrets.filter((t) => t.captured).length;
-        const turretBonus = 1 + capturedTurrets * 0.12;
-        const effectivePower = Math.round(myPower * turretBonus * (0.95 + Math.random() * 0.15));
+        const alTech = getAllianceTechBonuses(prev);
+        const hostileTurrets = cb.turrets.filter((t) => !t.captured).length;
+        const capturedTurrets = cb.turrets.length - hostileTurrets;
 
         const turret = target === 'throne' ? null : cb.turrets.find((t) => t.id === target) || null;
         const enemyPower = turret ? turret.garrisonPower : cb.garrisonPower;
-        const targetName = turret ? turret.name : '개경 만월대 왕성 옥좌';
+        const targetName = turret ? turret.name : '개경 만월대 황성 옥좌';
 
-        // Player wins if effectivePower >= 65% of enemyPower (rally + hero boost makes it engaging even early)
-        const victory = effectivePower >= Math.round(enemyPower * 0.62);
-        const kvkPoints = victory ? (turret ? 420 : 680) : 160;
-        const progressGain = victory ? (turret ? 14 : 26) : 5;
-        const eunReward = victory ? (turret ? 140 : 240) : 45;
-        const troopsInjured = victory ? Math.min(8, Math.floor(prev.troops.infantry.count * 0.08)) : Math.min(14, Math.floor(prev.troops.infantry.count * 0.14));
+        // Build real Kingshot Expedition battle using player's troops + alliance rally boost
+        const rallyBonusTroops = mode === 'rally' ? 180 + Math.floor(alTech.rallyCapBonus / 10) : 90;
+        const allyMix = {
+          infantry: Math.max(40, prev.troops.infantry.count) + Math.round(rallyBonusTroops * 0.5),
+          cavalry: Math.max(20, prev.troops.cavalry.count) + Math.round(rallyBonusTroops * 0.2),
+          archer: Math.max(30, prev.troops.archer.count) + Math.round(rallyBonusTroops * 0.3),
+        };
+        const enemyTotal = Math.max(120, Math.round(enemyPower / 68));
+        const enemyMix = {
+          infantry: Math.round(enemyTotal * 0.48),
+          cavalry: Math.round(enemyTotal * 0.22),
+          archer: Math.max(20, enemyTotal - Math.round(enemyTotal * 0.7)),
+        };
 
-        outcome = { victory, targetName, myPower: effectivePower, enemyPower, kvkPoints, progressGain, eunReward, troopsInjured };
+        const allyHeroes = prev.squad.slice(0, 3);
+        const sim = simulateKingshotExpeditionBattle({
+          state: prev,
+          allyTroops: allyMix,
+          enemyTroops: enemyMix,
+          allyHeroes,
+          isRally: mode === 'rally',
+          enemyStatMult: target === 'throne' ? 1.05 + hostileTurrets * 0.04 : 0.92,
+        });
+
+        const hostileTurretPenalty = target === 'throne' && hostileTurrets > 0 ? hostileTurrets * 4 : 0;
+        const victory = (sim.result === 'victory');
+        const kvkPoints = victory ? (turret ? 420 : 680) : 180;
+        const holdGain = victory ? (turret ? 18 : 32) : 8;
+        const targetHold = cb.targetHoldMinutes || 150;
+        const nextHold = Math.min(targetHold, (cb.holdMinutes ?? Math.round((cb.captureProgress / 100) * targetHold)) + holdGain);
+        const nextProgress = Math.min(100, Math.round((nextHold / targetHold) * 100));
+        const progressGain = Math.max(1, nextProgress - cb.captureProgress);
+        const eunReward = victory ? (turret ? 140 : 240) : 55;
+
+        const heavyInf = Math.min(Math.max(0, prev.troops.infantry.count - 5), Math.max(2, Math.round(sim.allyHeavyWounded * 0.55) + hostileTurretPenalty));
+        const heavyCav = Math.min(Math.max(0, prev.troops.cavalry.count - 2), Math.round(sim.allyHeavyWounded * 0.2));
+        const heavyArc = Math.min(Math.max(0, prev.troops.archer.count - 3), Math.round(sim.allyHeavyWounded * 0.25));
+        const troopsInjured = heavyInf + heavyCav + heavyArc;
+
+        const effectivePower = Math.round(myPower * (1 + capturedTurrets * 0.1));
+        outcome = {
+          victory,
+          targetName,
+          myPower: effectivePower,
+          enemyPower,
+          kvkPoints,
+          progressGain,
+          eunReward,
+          troopsInjured,
+          enemiesKilled: sim.enemyKilled,
+          totalRounds: sim.totalRounds,
+          hostileTurretPenalty,
+        };
 
         const nextTurrets = cb.turrets.map((t) =>
           turret && t.id === turret.id && victory
-            ? { ...t, captured: true, ownerAlliance: prev.alliance.name, garrisonPower: Math.max(8000, Math.round(effectivePower * 0.85)) }
+            ? { ...t, captured: true, ownerAlliance: prev.alliance.name, garrisonPower: Math.max(8500, Math.round(effectivePower * 0.85)) }
             : t
         );
-        const nextProgress = Math.min(100, cb.captureProgress + progressGain);
         const tookThrone = nextProgress >= 100;
+
+        // Generate detailed v21 MailModal Battle Report with formulaAnalysis
+        const battleMail: MailEntry = {
+          id: `mail_castle_${Date.now()}`,
+          category: 'battle',
+          title: `[황성전] ${targetName} ${mode === 'rally' ? '집결 공격' : '주둔 지원'} ${victory ? '승전보' : '교전 보고'}`,
+          sender: '개경 황성 전선 사령부',
+          body: `${targetName}에서 ${sim.totalRounds}라운드 교전을 치렀습니다. 적 ${sim.enemyKilled}명 격파, 아군 중상자 ${troopsInjured}명은 혜민국으로 이송되었습니다.${hostileTurretPenalty > 0 ? ` (적 포탑 ${hostileTurrets}기 지원 포격 피해 반영)` : ''}`,
+          createdAt: Date.now(),
+          read: false,
+          claimed: true,
+          battle: {
+            result: victory ? 'victory' : 'defeat',
+            location: targetName,
+            enemiesKilled: sim.enemyKilled,
+            heroes: allyHeroes,
+            waveOrStage: mode === 'rally' ? '황성 연맹 집결' : '황성 주둔 방어',
+            allyTroops: allyMix.infantry + allyMix.cavalry + allyMix.archer,
+            enemyTroops: enemyMix.infantry + enemyMix.cavalry + enemyMix.archer,
+            allyLightWounded: sim.allyLightWounded,
+            allyHeavyWounded: troopsInjured,
+            enemyLightWounded: sim.enemyLightWounded,
+            enemyHeavyWounded: sim.enemyHeavyWounded,
+            heroDamages: sim.heroDamages,
+            formulaAnalysis: {
+              totalRounds: sim.totalRounds,
+              skillMod: sim.skillMod,
+              counterTriggers: sim.counterTriggers,
+              cavalryFlanks: sim.cavalryFlanks,
+              joinerSkillsApplied: sim.joinerSkillsApplied,
+              roundLogs: sim.roundLogs.slice(0, 6),
+              troopStatSummary: sim.troopStatSummary,
+            },
+          },
+        };
 
         if (victory) {
           sound.victory();
           showToast(
             tookThrone
-              ? '👑 개경 만월대 왕성 점령! 고려 국왕 즉위!'
-              : `⚔️ ${targetName} 공략 성공! KvK +${kvkPoints}점 · 은병 +${eunReward}`
+              ? '개경 만월대 황성 점령 완료! 국왕 관직 임명이 개방되었습니다!'
+              : `${targetName} ${mode === 'rally' ? '집결' : '주둔'} 승전! 공헌 +${kvkPoints} · 연속 점령 +${holdGain}분`
           );
         } else {
           sound.sword();
-          showToast(`🛡️ ${targetName} 강습 분전! KvK +${kvkPoints}점 획득 (전투력 보강 추천)`);
+          showToast(`${targetName} 교전 완료! 공헌 +${kvkPoints} · 중상자 ${troopsInjured}명 혜민국 이송`);
         }
 
         return {
@@ -2755,17 +3077,28 @@ export function useGameState() {
           resources: {
             ...prev.resources,
             eunbyeong: prev.resources.eunbyeong + eunReward,
-            rice: prev.resources.rice + (victory ? 450 : 120),
-            iron: prev.resources.iron + (victory ? 250 : 80),
+            rice: prev.resources.rice + (victory ? 450 : 140),
+            iron: prev.resources.iron + (victory ? 250 : 90),
           },
           troops: {
             ...prev.troops,
             infantry: {
               ...prev.troops.infantry,
-              count: Math.max(5, prev.troops.infantry.count - troopsInjured),
-              injured: prev.troops.infantry.injured + troopsInjured,
+              count: Math.max(5, prev.troops.infantry.count - heavyInf),
+              injured: prev.troops.infantry.injured + heavyInf,
+            },
+            cavalry: {
+              ...prev.troops.cavalry,
+              count: Math.max(2, prev.troops.cavalry.count - heavyCav),
+              injured: prev.troops.cavalry.injured + heavyCav,
+            },
+            archer: {
+              ...prev.troops.archer,
+              count: Math.max(3, prev.troops.archer.count - heavyArc),
+              injured: prev.troops.archer.injured + heavyArc,
             },
           },
+          mails: [battleMail, ...(prev.mails || [])].slice(0, 35),
           castleBattle: {
             ...cb,
             throneHolder: tookThrone ? prev.lordName : cb.throneHolder,
@@ -2773,6 +3106,8 @@ export function useGameState() {
             garrisonPower: tookThrone
               ? Math.max(cb.garrisonPower, effectivePower)
               : Math.max(12000, cb.garrisonPower - (victory && !turret ? 2200 : 600)),
+            holdMinutes: nextHold,
+            targetHoldMinutes: targetHold,
             captureProgress: nextProgress,
             turrets: nextTurrets,
             kvkScoreMyServer: cb.kvkScoreMyServer + kvkPoints,
@@ -2781,12 +3116,192 @@ export function useGameState() {
           },
           stats: {
             ...prev.stats,
-            enemiesDefeated: prev.stats.enemiesDefeated + (victory ? 32 : 12),
+            enemiesDefeated: prev.stats.enemiesDefeated + sim.enemyKilled,
           },
         };
       });
 
       return outcome;
+    },
+    [showToast]
+  );
+
+  const attackSanctuary = useCallback(
+    (sanctuaryId: string) => {
+      setState((prev) => {
+        const cb = prev.castleBattle;
+        const list = cb.sanctuaries || createInitialSanctuaries();
+        const sc = list.find((s) => s.id === sanctuaryId);
+        if (!sc) return prev;
+
+        const allyMix = {
+          infantry: Math.max(40, prev.troops.infantry.count) + 120,
+          cavalry: Math.max(20, prev.troops.cavalry.count) + 50,
+          archer: Math.max(30, prev.troops.archer.count) + 70,
+        };
+        const enemyTotal = Math.max(100, Math.round(sc.garrisonPower / 72));
+        const enemyMix = {
+          infantry: Math.round(enemyTotal * 0.5),
+          cavalry: Math.round(enemyTotal * 0.2),
+          archer: Math.max(15, enemyTotal - Math.round(enemyTotal * 0.7)),
+        };
+        const allyHeroes = prev.squad.slice(0, 3);
+        const sim = simulateKingshotExpeditionBattle({
+          state: prev,
+          allyTroops: allyMix,
+          enemyTroops: enemyMix,
+          allyHeroes,
+          isRally: true,
+          enemyStatMult: 0.9,
+        });
+
+        const holdGain = (sim.result === 'victory') ? 12 : 4;
+        const nextHold = Math.min(sc.targetMinutes, sc.holdMinutes + holdGain);
+        const nowCaptured = nextHold >= sc.targetMinutes;
+        const heavyInf = Math.min(Math.max(0, prev.troops.infantry.count - 5), Math.max(2, Math.round(sim.allyHeavyWounded * 0.6)));
+        const pts = (sim.result === 'victory') ? 360 : 120;
+
+        const battleMail: MailEntry = {
+          id: `mail_sanc_${Date.now()}`,
+          category: 'battle',
+          title: `[성역전] ${sc.name} 집결 ${(sim.result === 'victory') ? '승전보' : '교전 보고'}`,
+          sender: '고려 성역 원정 사령부',
+          body: `${sc.name}에서 ${sim.totalRounds}라운드 교전 끝에 적 ${sim.enemyKilled}명을 격파했습니다. 연속 점령 ${nextHold}/${sc.targetMinutes}분.`,
+          createdAt: Date.now(),
+          read: false,
+          claimed: true,
+          battle: {
+            result: (sim.result === 'victory') ? 'victory' : 'defeat',
+            location: sc.name,
+            enemiesKilled: sim.enemyKilled,
+            heroes: allyHeroes,
+            waveOrStage: '성역 30분 쟁탈전',
+            allyTroops: allyMix.infantry + allyMix.cavalry + allyMix.archer,
+            enemyTroops: enemyMix.infantry + enemyMix.cavalry + enemyMix.archer,
+            allyLightWounded: sim.allyLightWounded,
+            allyHeavyWounded: heavyInf,
+            enemyLightWounded: sim.enemyLightWounded,
+            enemyHeavyWounded: sim.enemyHeavyWounded,
+            heroDamages: sim.heroDamages,
+            formulaAnalysis: {
+              totalRounds: sim.totalRounds,
+              skillMod: sim.skillMod,
+              counterTriggers: sim.counterTriggers,
+              cavalryFlanks: sim.cavalryFlanks,
+              joinerSkillsApplied: sim.joinerSkillsApplied,
+              roundLogs: sim.roundLogs.slice(0, 6),
+              troopStatSummary: sim.troopStatSummary,
+            },
+          },
+        };
+
+        if (nowCaptured) {
+          sound.victory();
+          showToast(`${sc.name} 완전 점령! 연맹 버프(${sc.buffLabel}) 발동!`);
+        } else {
+          sound.drum();
+          showToast(`${sc.name} 교전 완료! 연속 점령 ${nextHold}/${sc.targetMinutes}분 · 공헌 +${pts}`);
+        }
+
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + ((sim.result === 'victory') ? 120 : 40),
+          },
+          troops: {
+            ...prev.troops,
+            infantry: {
+              ...prev.troops.infantry,
+              count: Math.max(5, prev.troops.infantry.count - heavyInf),
+              injured: prev.troops.infantry.injured + heavyInf,
+            },
+          },
+          mails: [battleMail, ...(prev.mails || [])].slice(0, 35),
+          castleBattle: {
+            ...cb,
+            sanctuaries: list.map((s) =>
+              s.id === sanctuaryId
+                ? {
+                    ...s,
+                    holdMinutes: nextHold,
+                    captured: nowCaptured || s.captured,
+                    occupier: nowCaptured ? prev.alliance.name : s.occupier,
+                    allianceTag: nowCaptured ? prev.alliance.tag : s.allianceTag,
+                  }
+                : s
+            ),
+            myContribution: cb.myContribution + pts,
+            kvkScoreMyServer: cb.kvkScoreMyServer + pts,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimRoyalOffice = useCallback(
+    (officeId: RoyalOfficeId) => {
+      setState((prev) => {
+        const def = ROYAL_OFFICE_DEFS.find((o) => o.id === officeId);
+        if (!def) return prev;
+        sound.victory();
+        showToast(`고려 관직 '${def.name}(${def.hanja})' 임명 완료! ${def.buffLabel} (2시간 적용)`);
+        return {
+          ...prev,
+          castleBattle: {
+            ...prev.castleBattle,
+            activeRoyalOffice: officeId,
+            royalOfficeExpiresAt: Date.now() + 2 * 60 * 60 * 1000,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimCastleChest = useCallback(
+    (kind: 'participation' | 'ruler', threshold?: number) => {
+      setState((prev) => {
+        const cb = prev.castleBattle;
+        if (kind === 'ruler') {
+          if (cb.rulerChestClaimed) return prev;
+          if (cb.captureProgress < 100 && cb.battlesWon < 2) {
+            showToast('황성 점령 또는 황성전 2승 달성 시 국왕 통치 보물함을 수령할 수 있습니다.');
+            return prev;
+          }
+          sound.victory();
+          showToast('국왕 통치 보물함 수령! 은병 +400 · 만능 조각 ×5 · 가속령 ×3');
+          return {
+            ...prev,
+            resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + 400 },
+            bag: {
+              ...prev.bag,
+              universal_shard: (prev.bag.universal_shard || 0) + 5,
+              speedup_15m: (prev.bag.speedup_15m || 0) + 3,
+            },
+            castleBattle: { ...cb, rulerChestClaimed: true },
+          };
+        }
+        const req = threshold || 400;
+        const claimed = cb.claimedParticipationChests || [];
+        if (claimed.includes(req)) return prev;
+        if (cb.myContribution < req) {
+          showToast(`참여 보물함 수령에 공헌 점수 ${req}점이 필요합니다.`);
+          return prev;
+        }
+        sound.victory();
+        showToast(`황성전 참여 보물함(${req}점) 수령! 은병 +180 · 연맹 주화 +300`);
+        return {
+          ...prev,
+          resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + 180 },
+          alliance: { ...prev.alliance, points: prev.alliance.points + 300 },
+          castleBattle: {
+            ...cb,
+            claimedParticipationChests: [...claimed, req],
+          },
+        };
+      });
     },
     [showToast]
   );
@@ -4096,7 +4611,14 @@ export function useGameState() {
     attackTigerBoss,
     recordWaeguVictory,
     markMarchReportsRead,
+    embassyHelpAll,
+    embassyHelpOne,
+    embassyRequestReinforcement,
+    embassySendBackReinforcement,
     attackCastleBattle,
+    attackSanctuary,
+    claimRoyalOffice,
+    claimCastleChest,
     claimKvkReward,
     claimLoginDay,
     claimEventMilestone,

@@ -22,6 +22,7 @@ import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
 import { GovernorProfileModal, StorehouseSupplyModal, VipModal } from './components/GovernorVipModals';
 import { CastleBattleModal } from './components/CastleBattleModal';
+import { EmbassyModal } from './components/EmbassyModal';
 import { GarrisonModal } from './components/GarrisonModal';
 import { FacilityOverviewModal } from './components/FacilityOverviewModal';
 import { RankingsModal } from './components/RankingsModal';
@@ -48,6 +49,7 @@ export default function App() {
   const [eventsTab, setEventsTab] = useState<EventsModalTabId | null>(null);
   const [showSupply, setShowSupply] = useState(false);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
+  const [showEmbassy, setShowEmbassy] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showVip, setShowVip] = useState(false);
   const [showMail, setShowMail] = useState(false);
@@ -178,6 +180,7 @@ export default function App() {
                   onOpenHospital={() => setShowHospital(true)}
                   onOpenFacilities={() => setShowFacilities(true)}
                   onOpenGarrison={() => setShowGarrison(true)}
+                  onOpenEmbassy={() => setShowEmbassy(true)}
                   onWaveVictory={game.recordWaveVictory}
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
@@ -239,6 +242,7 @@ export default function App() {
                   onSupportBanner={game.supportAllianceBanner}
                   onSetAutoJoin={game.setAllianceAutoJoin}
                   onOpenRankings={() => setRankingsTab('alliance')}
+                  onOpenEmbassy={() => setShowEmbassy(true)}
                 />
               )}
 
@@ -320,6 +324,10 @@ export default function App() {
                 onClaimMilestone={game.claimEventMilestone}
                 onSpinRoulette={game.spinHeroRoulette}
                 onClaimRouletteChest={game.claimRouletteBonusChest}
+                onOpenCastleBattle={() => {
+                  setEventsTab(null);
+                  setShowCastleBattle(true);
+                }}
               />
             )}
 
@@ -447,7 +455,22 @@ export default function App() {
                 state={game.state}
                 onClose={() => setShowCastleBattle(false)}
                 onAttackTarget={game.attackCastleBattle}
+                onAttackSanctuary={game.attackSanctuary}
+                onClaimRoyalOffice={game.claimRoyalOffice}
+                onClaimCastleChest={game.claimCastleChest}
                 onClaimKvkReward={game.claimKvkReward}
+              />
+            )}
+
+            {/* v22 Embassy Modal (사신관 · 연맹 도움 · 지원군 주둔) */}
+            {showEmbassy && (
+              <EmbassyModal
+                state={game.state}
+                onClose={() => setShowEmbassy(false)}
+                onHelpAll={game.embassyHelpAll}
+                onHelpOne={game.embassyHelpOne}
+                onRequestReinforcement={game.embassyRequestReinforcement}
+                onSendBackReinforcement={game.embassySendBackReinforcement}
               />
             )}
 
@@ -490,6 +513,10 @@ export default function App() {
                 onSpeedupBuilding={game.speedupBuilding}
                 onOpenBuilding={(bid) => setSelectedBuilding(bid)}
                 onOpenGarrison={() => setShowGarrison(true)}
+                onOpenEmbassy={() => {
+                  setShowFacilities(false);
+                  setShowEmbassy(true);
+                }}
               />
             )}
 

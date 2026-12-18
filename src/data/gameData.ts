@@ -1,5 +1,9 @@
 import type {
+  AllianceTechBranch,
   CastleSkinDef,
+  EmbassyState,
+  RoyalOfficeDef,
+  SanctuaryZone,
   CastleSkinId,
   ArenaOpponent,
   GarrisonFormation,
@@ -1634,18 +1638,366 @@ export const BAG_ITEM_DEFS: Record<string, BagItemDef> = {
 
 export interface AllianceTechDef {
   id: string;
+  branch: AllianceTechBranch;
   name: string;
   desc: string;
   effectPerLv: string;
-  icon: string;
+  maxLevel: number;
+  row: number; // 0..2
+  col: number; // 0..2
+  prereqId?: string;
+  iconType:
+    | 'users'
+    | 'handshake'
+    | 'hammer'
+    | 'heart'
+    | 'flag'
+    | 'wheat'
+    | 'compass'
+    | 'wind'
+    | 'crown'
+    | 'shield'
+    | 'zap'
+    | 'swords';
 }
 
 export const ALLIANCE_TECH_DEFS: AllianceTechDef[] = [
-  { id: 'al_build', name: '연맹 건설 가속', desc: '연맹원 전체 건물 건설·증축 시간을 단축합니다.', effectPerLv: '건설 속도 +2%/Lv', icon: '🏗️' },
-  { id: 'al_gather', name: '채집 효율', desc: '월드맵 자원지 채집 속도와 적재량을 높입니다.', effectPerLv: '채집 효율 +5%/Lv', icon: '🌾' },
-  { id: 'al_atk', name: '병력 공격력', desc: '전 병종(신보·신기·궁병·항마군) 공격력을 강화합니다.', effectPerLv: '공격력 +3%/Lv', icon: '⚔️' },
-  { id: 'al_rally', name: '집결 규모', desc: '연맹 집결 시 수용 가능한 최대 병력 규모를 늘립니다.', effectPerLv: '집결 병력 +500/Lv', icon: '🚩' },
+  // 성장 (Growth)
+  {
+    id: 'al_org',
+    branch: 'growth',
+    name: '연맹 편제',
+    desc: '연맹의 조직력을 강화하여 최대 수용 연맹원 수를 늘립니다.',
+    effectPerLv: '연맹 최대 인원 +2/레벨',
+    maxLevel: 5,
+    row: 0,
+    col: 1,
+    iconType: 'users',
+  },
+  {
+    id: 'al_coop',
+    branch: 'growth',
+    name: '협력 규약',
+    desc: '사신관 연맹원 도움의 최대 횟수와 회당 시간 단축량을 대폭 높입니다.',
+    effectPerLv: '도움 +1회 · 회당 +15초/레벨',
+    maxLevel: 5,
+    row: 1,
+    col: 0,
+    prereqId: 'al_org',
+    iconType: 'handshake',
+  },
+  {
+    id: 'al_build',
+    branch: 'growth',
+    name: '동맹 건설 조약',
+    desc: '연맹원 전체의 영지 건물 건설 및 증축 속도를 단축합니다.',
+    effectPerLv: '건설 속도 +3%/레벨',
+    maxLevel: 5,
+    row: 1,
+    col: 2,
+    prereqId: 'al_org',
+    iconType: 'hammer',
+  },
+  {
+    id: 'al_heal_res',
+    branch: 'growth',
+    name: '국자감·혜민국 협력',
+    desc: '국자감 연구 속도와 혜민국 부상병 치료 속도를 동시에 가속합니다.',
+    effectPerLv: '연구·치료 속도 +4%/레벨',
+    maxLevel: 5,
+    row: 2,
+    col: 1,
+    prereqId: 'al_coop',
+    iconType: 'heart',
+  },
+
+  // 영토 (Territory)
+  {
+    id: 'al_flag',
+    branch: 'territory',
+    name: '연맹 깃발 확장',
+    desc: '고려 연맹이 세울 수 있는 연맹 깃발 상한을 늘려 영토를 넓힙니다.',
+    effectPerLv: '연맹 깃발 상한 +2/레벨',
+    maxLevel: 5,
+    row: 0,
+    col: 1,
+    iconType: 'flag',
+  },
+  {
+    id: 'al_gather',
+    branch: 'territory',
+    name: '연맹 창고 · 채집',
+    desc: '월드맵 자원지 채집 효율과 연맹 창고 비축 보호량을 높입니다.',
+    effectPerLv: '채집 효율 +5%/레벨',
+    maxLevel: 5,
+    row: 1,
+    col: 0,
+    prereqId: 'al_flag',
+    iconType: 'wheat',
+  },
+  {
+    id: 'al_sanctuary_tp',
+    branch: 'territory',
+    name: '성역 순간이동',
+    desc: '성역 및 개경 황성 쟁탈전 출정 시 행군 및 집결 속도를 높입니다.',
+    effectPerLv: '성역·황성 행군 +8%/레벨',
+    maxLevel: 5,
+    row: 1,
+    col: 2,
+    prereqId: 'al_flag',
+    iconType: 'compass',
+  },
+  {
+    id: 'al_march',
+    branch: 'territory',
+    name: '영토 행군 가속',
+    desc: '연맹 영토 내에서 이동하는 모든 부대의 행군 속도를 높입니다.',
+    effectPerLv: '영토 행군 속도 +6%/레벨',
+    maxLevel: 5,
+    row: 2,
+    col: 1,
+    prereqId: 'al_gather',
+    iconType: 'wind',
+  },
+
+  // 전투 (Battle)
+  {
+    id: 'al_rally',
+    branch: 'battle',
+    name: '집결 확장',
+    desc: '연맹 집결 공격 및 대호·황성 집결 시 수용 가능한 최대 병력을 늘립니다.',
+    effectPerLv: '집결 병력 +500/레벨',
+    maxLevel: 5,
+    row: 0,
+    col: 1,
+    iconType: 'crown',
+  },
+  {
+    id: 'al_infantry',
+    branch: 'battle',
+    name: '신보군 정예화',
+    desc: '전열 신보군의 방어력과 체력을 강화하여 적의 돌파를 막아냅니다.',
+    effectPerLv: '신보군 방어·체력 +3%/레벨',
+    maxLevel: 5,
+    row: 1,
+    col: 0,
+    prereqId: 'al_rally',
+    iconType: 'shield',
+  },
+  {
+    id: 'al_cavalry',
+    branch: 'battle',
+    name: '신기군 돌격술',
+    desc: '신기군의 공격력과 살상력을 높여 후열 돌파 피해를 극대화합니다.',
+    effectPerLv: '신기군 공격·살상력 +3%/레벨',
+    maxLevel: 5,
+    row: 1,
+    col: 2,
+    prereqId: 'al_rally',
+    iconType: 'zap',
+  },
+  {
+    id: 'al_atk',
+    branch: 'battle',
+    name: '궁병대 · 전군 화력',
+    desc: '궁병대와 전 병종의 공격력 및 살상력을 전면 강화합니다.',
+    effectPerLv: '전군 공격·살상력 +3%/레벨',
+    maxLevel: 5,
+    row: 2,
+    col: 1,
+    prereqId: 'al_cavalry',
+    iconType: 'swords',
+  },
 ];
+
+export interface AllianceTechBonuses {
+  memberCapBonus: number;
+  helpCountBonus: number;
+  helpSecBonus: number;
+  buildSpeedPct: number;
+  researchHealSpeedPct: number;
+  flagCapBonus: number;
+  gatherPct: number;
+  marchSpeedPct: number;
+  rallyCapBonus: number;
+  atkPct: number;
+  lethalityPct: number;
+  defPct: number;
+  hpPct: number;
+}
+
+export function getAllianceTechBonuses(state: GameState): AllianceTechBonuses {
+  const techs = state.alliance?.techs || {};
+  const lv = (id: string) => techs[id]?.level || 0;
+  return {
+    memberCapBonus: lv('al_org') * 2,
+    helpCountBonus: lv('al_coop') * 1,
+    helpSecBonus: lv('al_coop') * 15,
+    buildSpeedPct: lv('al_build') * 3,
+    researchHealSpeedPct: lv('al_heal_res') * 4,
+    flagCapBonus: lv('al_flag') * 2,
+    gatherPct: lv('al_gather') * 5,
+    marchSpeedPct: lv('al_sanctuary_tp') * 8 + lv('al_march') * 6,
+    rallyCapBonus: lv('al_rally') * 500,
+    atkPct: lv('al_cavalry') * 1.5 + lv('al_atk') * 3,
+    lethalityPct: lv('al_cavalry') * 1.5 + lv('al_atk') * 2,
+    defPct: lv('al_infantry') * 3,
+    hpPct: lv('al_infantry') * 2.5,
+  };
+}
+
+export const ROYAL_OFFICE_DEFS: RoyalOfficeDef[] = [
+  {
+    id: 'munhasijung',
+    name: '문하시중',
+    hanja: '門下侍中',
+    title: '재상 · 건설 총괄',
+    buffLabel: '건설 속도 +15%',
+    buffKind: 'build',
+    buffPct: 15,
+    desc: '중서문하성 최고 재상으로 영지 내 모든 시설 건설과 증축을 15% 가속합니다.',
+  },
+  {
+    id: 'byeongbu',
+    name: '병부상서',
+    hanja: '兵部尙書',
+    title: '군정 · 병사 훈련',
+    buffLabel: '훈련 속도 +15%',
+    buffKind: 'train',
+    buffPct: 15,
+    desc: '병부를 통솔하여 신보군·신기군·궁병대 양성 및 승급 속도를 15% 높입니다.',
+  },
+  {
+    id: 'hobu',
+    name: '호부상서',
+    hanja: '戶部尙書',
+    title: '국정 · 학술 연구',
+    buffLabel: '연구 속도 +15%',
+    buffKind: 'research',
+    buffPct: 15,
+    desc: '국자감의 군사·경제 학술 연구를 지원하여 연구 완료 속도를 15% 높입니다.',
+  },
+  {
+    id: 'eosadaebu',
+    name: '어사대부',
+    hanja: '御史大夫',
+    title: '감찰 · 부상병 구호',
+    buffLabel: '치료 속도 +20%',
+    buffKind: 'heal',
+    buffPct: 20,
+    desc: '혜민국의 의약 보급을 총괄하여 중상병 일괄 치료 속도를 20% 가속합니다.',
+  },
+];
+
+export function getActiveRoyalOffice(state: GameState): RoyalOfficeDef | null {
+  const id = state.castleBattle?.activeRoyalOffice;
+  const exp = state.castleBattle?.royalOfficeExpiresAt || 0;
+  if (!id || exp <= Date.now()) return null;
+  return ROYAL_OFFICE_DEFS.find((o) => o.id === id) || null;
+}
+
+export function createInitialEmbassyState(): EmbassyState {
+  return {
+    level: 1,
+    dailyHelpCoins: 1200,
+    helpRequests: [
+      {
+        id: 'help_1',
+        lordName: '강감찬 장군',
+        title: '연맹장',
+        taskKind: 'build',
+        taskName: '관아 Lv.6 증축',
+        currentHelps: 4,
+        maxHelps: 12,
+        helpedByMe: false,
+      },
+      {
+        id: 'help_2',
+        lordName: '윤관 별무반장',
+        title: '부연맹장',
+        taskKind: 'research',
+        taskName: '국자감 · 신기군 돌격술 연구',
+        currentHelps: 7,
+        maxHelps: 12,
+        helpedByMe: false,
+      },
+      {
+        id: 'help_3',
+        lordName: '서희 공신',
+        title: '외교 참모',
+        taskKind: 'heal',
+        taskName: '혜민국 중상자 280명 일괄 치료',
+        currentHelps: 3,
+        maxHelps: 12,
+        helpedByMe: false,
+      },
+      {
+        id: 'help_4',
+        lordName: '양규 방어사',
+        title: '선봉 대장',
+        taskKind: 'build',
+        taskName: '신궁영 Lv.5 증축',
+        currentHelps: 5,
+        maxHelps: 12,
+        helpedByMe: false,
+      },
+    ],
+    reinforcements: [
+      {
+        id: 'reinf_1',
+        lordName: '강감찬 장군',
+        allianceTag: '고려',
+        heroId: 'gang_gamchan',
+        infantry: 600,
+        cavalry: 240,
+        archer: 360,
+        totalPower: 14800,
+        arrivedAt: Date.now() - 1000 * 60 * 14,
+      },
+    ],
+  };
+}
+
+export function createInitialSanctuaries(): SanctuaryZone[] {
+  return [
+    {
+      id: 'sanc_songak',
+      name: '송악산 성역',
+      hanja: '松嶽聖域',
+      occupier: '거란 선봉 사령관',
+      allianceTag: '거란',
+      garrisonPower: 14500,
+      holdMinutes: 8,
+      targetMinutes: 30,
+      buffLabel: '전 병종 공격력 +5%',
+      captured: false,
+    },
+    {
+      id: 'sanc_yeseong',
+      name: '예성강 나루 성역',
+      hanja: '禮成江聖域',
+      occupier: '고려 개경 의병단',
+      allianceTag: '고려',
+      garrisonPower: 13200,
+      holdMinutes: 30,
+      targetMinutes: 30,
+      buffLabel: '건설·연구 속도 +5%',
+      captured: true,
+    },
+    {
+      id: 'sanc_seogyeong',
+      name: '서경 대동 성역',
+      hanja: '西京聖域',
+      occupier: '여진 철기 선봉대',
+      allianceTag: '여진',
+      garrisonPower: 16800,
+      holdMinutes: 5,
+      targetMinutes: 30,
+      buffLabel: '부대 방어력·체력 +6%',
+      captured: false,
+    },
+  ];
+}
 
 export interface GovernorGearDef {
   slot: GovernorGearSlot;
@@ -2080,36 +2432,57 @@ export function createInitialGameState(): GameState {
       members: 42,
       maxMembers: 50,
       power: 1284500,
-      helpsAvailable: 5,
+      helpsAvailable: 4,
       giftsAvailable: 3,
       territoryBuff: '연맹 자원 채집 +15% · 영토 내 부대 공격력 +10%',
       points: 1450,
+      donationChances: 20,
+      donationUpdatedAt: Date.now(),
+      recommendedTechId: 'al_coop',
+      myDonations: 14,
+      myDonationCoins: 1450,
       bannersBuilt: 14,
       bannersMax: 20,
       autoJoinEnabled: true,
       autoJoinHeroId: 'gang_gamchan',
       techs: {
+        al_org: { level: 2, progress: 40 },
+        al_coop: { level: 2, progress: 60 },
         al_build: { level: 3, progress: 65 },
+        al_heal_res: { level: 1, progress: 25 },
+        al_flag: { level: 2, progress: 50 },
         al_gather: { level: 2, progress: 40 },
-        al_atk: { level: 4, progress: 80 },
+        al_sanctuary_tp: { level: 1, progress: 30 },
+        al_march: { level: 1, progress: 20 },
         al_rally: { level: 2, progress: 25 },
+        al_infantry: { level: 2, progress: 55 },
+        al_cavalry: { level: 2, progress: 45 },
+        al_atk: { level: 3, progress: 70 },
       },
       rallies: [
         { id: 'r1', target: '거란 선봉 요새 집결', leader: '강감찬 장군', power: 24500, joined: false, endsInSec: 185 },
         { id: 'r2', target: '여진 철기 요새 Lv.6', leader: '윤관 장군', power: 16200, joined: false, endsInSec: 240 },
       ],
     },
+    embassy: createInitialEmbassyState(),
     castleBattle: {
-      throneHolder: '정동행성 총관 살리타',
-      throneAlliance: '북방 몽골 연합',
+      throneHolder: '거란 동경유수 소배압',
+      throneAlliance: '거란 북방 연합',
       garrisonPower: 26000,
       captureProgress: 18,
+      holdMinutes: 27,
+      targetHoldMinutes: 150,
       turrets: [
-        { id: 'north', name: '북성루 (송악문)', hanja: '北城樓', ownerAlliance: '북방 몽골 연합', garrisonPower: 11500, captured: false },
-        { id: 'east', name: '동성루 (숭인문)', hanja: '東城樓', ownerAlliance: '북방 몽골 연합', garrisonPower: 10200, captured: false },
-        { id: 'west', name: '서성루 (선덕문)', hanja: '西城樓', ownerAlliance: '고려 별무반 연맹', garrisonPower: 9800, captured: true },
-        { id: 'south', name: '남성루 (회빈문)', hanja: '南城樓', ownerAlliance: '북방 몽골 연합', garrisonPower: 10800, captured: false },
+        { id: 'north', name: '북성루 (송악문)', hanja: '北城樓', ownerAlliance: '거란 북방 연합', garrisonPower: 11500, captured: false },
+        { id: 'east', name: '동성루 (숭인문)', hanja: '東城樓', ownerAlliance: '거란 북방 연합', garrisonPower: 10200, captured: false },
+        { id: 'west', name: '서성루 (선덕문)', hanja: '西城樓', ownerAlliance: '고려 개경 의병단', garrisonPower: 9800, captured: true },
+        { id: 'south', name: '남성루 (회빈문)', hanja: '南城樓', ownerAlliance: '거란 북방 연합', garrisonPower: 10800, captured: false },
       ],
+      sanctuaries: createInitialSanctuaries(),
+      activeRoyalOffice: null,
+      royalOfficeExpiresAt: 0,
+      claimedParticipationChests: [],
+      rulerChestClaimed: false,
       kvkScoreMyServer: 48200,
       kvkScoreEnemyServer: 51400,
       myContribution: 0,

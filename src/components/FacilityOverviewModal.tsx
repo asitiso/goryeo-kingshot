@@ -45,6 +45,7 @@ export const FacilityOverviewModal: React.FC<{
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onOpenBuilding: (id: BuildingId) => void;
   onOpenGarrison: () => void;
+  onOpenEmbassy: () => void;
 }> = ({
   state,
   onClose,
@@ -52,6 +53,7 @@ export const FacilityOverviewModal: React.FC<{
   onSpeedupBuilding,
   onOpenBuilding,
   onOpenGarrison,
+  onOpenEmbassy,
 }) => {
   const [cat, setCat] = useState<'core' | 'military' | 'production'>('core');
   const [now, setNow] = useState(Date.now());
@@ -148,6 +150,26 @@ export const FacilityOverviewModal: React.FC<{
               </div>
             );
           })}
+        </div>
+
+        {/* v22 Embassy Quick Strip */}
+        <div className="px-3 pt-2 bg-[#efe0be] shrink-0">
+          <button
+            data-testid="facility-open-embassy"
+            onClick={() => {
+              sound.tap();
+              onOpenEmbassy();
+            }}
+            className="w-full px-3 py-2 rounded-xl ks-btn-green text-[11px] font-black flex items-center justify-between cursor-pointer"
+          >
+            <span className="flex items-center gap-1.5">
+              <Landmark className="w-4 h-4" />
+              <span>사신관 · 연맹 도움 및 지원군 주둔</span>
+            </span>
+            <span className="px-1.5 py-0.5 rounded-md bg-[#1d5e24] text-[#ffe478] text-[9.5px]">
+              도움 {state.alliance.helpsAvailable}건
+            </span>
+          </button>
         </div>
 
         {/* Category Tabs: 핵심 · 군사 · 생산 */}

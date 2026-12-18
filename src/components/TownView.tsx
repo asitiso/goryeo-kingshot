@@ -29,6 +29,7 @@ interface TownViewProps {
   onOpenHospital: () => void;
   onOpenFacilities: () => void;
   onOpenGarrison: () => void;
+  onOpenEmbassy: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
@@ -240,7 +241,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onOpenEmbassy, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
   onChangeAtmosphere,
 }) => {
@@ -2779,6 +2780,35 @@ export const TownView: React.FC<TownViewProps> = ({
                       : nextSupplyMilestone
                       ? formatSec(Math.max(0, nextSupplyMilestone.delaySec - supplyElapsedSec)) + ' 후 보급'
                       : '오늘 보급 모두 완료'}
+                  </div>
+                </div>
+              </button>
+
+              {/* v22 Shortcut: 사신관 (연맹 도움 · 지원군) */}
+              <button
+                type="button"
+                data-testid="town-drawer-embassy"
+                onClick={() => {
+                  sound.tap();
+                  setLeftDrawerOpen(false);
+                  onOpenEmbassy();
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="relative w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ffd95e]/80 flex items-center justify-center shrink-0">
+                  <Shield className="w-4 h-4 text-[#7bf28a]" />
+                  {state.alliance.helpsAvailable > 0 && (
+                    <span className="absolute -top-1 -right-1 px-1 rounded-full bg-[#248732] border border-[#fff5dc] text-[7.5px] font-black text-white leading-tight">
+                      {state.alliance.helpsAvailable}
+                    </span>
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#fff5dc] leading-tight">사신관 · 연맹 도움</div>
+                  <div className="text-[8.5px] font-bold text-[#7bf28a] truncate">
+                    {state.alliance.helpsAvailable > 0
+                      ? `연맹 도움 ${state.alliance.helpsAvailable}건 대기 · 지원군`
+                      : '아군 지원군 주둔소 열기'}
                   </div>
                 </div>
               </button>

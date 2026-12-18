@@ -581,7 +581,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             className="px-2.5 py-1.5 rounded-xl ks-btn-red text-[10px] font-black flex items-center gap-1.5 cursor-pointer shadow-lg"
           >
             <Crown className="w-3.5 h-3.5 text-[#ffe478]" />
-            <span>만월대 왕성 쟁탈전 · KvK ({state.castleBattle.captureProgress}%)</span>
+            <span>개경 황성 · 성역 쟁탈전 ({state.castleBattle.captureProgress}%)</span>
           </button>
         )}
       </div>

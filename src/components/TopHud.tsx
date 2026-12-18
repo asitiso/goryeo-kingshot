@@ -1,6 +1,6 @@
 import React from 'react';
 import { Mail, Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
-import { formatNum, computeTotalPower } from '../data/gameData';
+import { formatNum, computeTotalPower, getActiveRoyalOffice } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -29,6 +29,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onReset,
 }) => {
   const gwanaLv = state.buildings.gwana.level;
+  const activeOffice = getActiveRoyalOffice(state);
   const unreadMailCount = (state.mails || []).filter((m) => !m.read || (!m.claimed && m.rewards)).length;
   const moraleColor =
     state.morale >= 75 ? 'text-[#7bf28a]' : state.morale >= 45 ? 'text-[#ffd95e]' : 'text-[#ff786e]';
@@ -85,6 +86,14 @@ export const TopHud: React.FC<TopHudProps> = ({
               <span className="text-[11px] font-black text-[#ffe68a] game-outline-sm leading-none">
                 {formatNum(computeTotalPower(state))}
               </span>
+              {activeOffice && (
+                <span
+                  data-testid="tophud-royal-office-pill"
+                  className="ml-1 px-1.5 py-0.5 rounded bg-[#248732] border border-[#ffd95e] text-[8.5px] font-black text-[#fff6df] leading-none whitespace-nowrap"
+                >
+                  {activeOffice.name} +{activeOffice.buffPct}%
+                </span>
+              )}
             </div>
           </div>
         </div>

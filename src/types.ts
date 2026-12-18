@@ -324,6 +324,8 @@ export interface AllianceTechState {
   progress: number; // 0..100
 }
 
+export type AllianceTechBranch = 'growth' | 'territory' | 'battle';
+
 export interface AllianceState {
   name: string;
   tag: string;
@@ -337,6 +339,11 @@ export interface AllianceState {
   territoryBuff: string;
   points: number; // 연맹 주화
   techs?: Record<string, AllianceTechState>;
+  donationChances?: number; // 0..20
+  donationUpdatedAt?: number;
+  recommendedTechId?: string;
+  myDonations?: number;
+  myDonationCoins?: number;
   bannersBuilt?: number;
   bannersMax?: number;
   autoJoinEnabled?: boolean;
@@ -349,6 +356,36 @@ export interface AllianceState {
     joined: boolean;
     endsInSec: number;
   }[];
+}
+
+export interface EmbassyHelpRequest {
+  id: string;
+  lordName: string;
+  title: string;
+  taskKind: 'build' | 'research' | 'heal';
+  taskName: string;
+  currentHelps: number;
+  maxHelps: number;
+  helpedByMe: boolean;
+}
+
+export interface EmbassyReinforcement {
+  id: string;
+  lordName: string;
+  allianceTag: string;
+  heroId: string;
+  infantry: number;
+  cavalry: number;
+  archer: number;
+  totalPower: number;
+  arrivedAt: number;
+}
+
+export interface EmbassyState {
+  level: number;
+  dailyHelpCoins: number;
+  helpRequests: EmbassyHelpRequest[];
+  reinforcements: EmbassyReinforcement[];
 }
 
 export type GovernorGearSlot = 'helm' | 'armor' | 'sword' | 'belt' | 'necklace' | 'ring';
@@ -364,12 +401,45 @@ export interface CastleTurret {
   captured: boolean;
 }
 
+export type RoyalOfficeId = 'munhasijung' | 'byeongbu' | 'hobu' | 'eosadaebu';
+
+export interface RoyalOfficeDef {
+  id: RoyalOfficeId;
+  name: string;
+  hanja: string;
+  title: string;
+  buffLabel: string;
+  buffKind: 'build' | 'train' | 'research' | 'heal';
+  buffPct: number;
+  desc: string;
+}
+
+export interface SanctuaryZone {
+  id: string;
+  name: string;
+  hanja: string;
+  occupier: string;
+  allianceTag: string;
+  garrisonPower: number;
+  holdMinutes: number;
+  targetMinutes: number; // 30분 성역 목표
+  buffLabel: string;
+  captured: boolean;
+}
+
 export interface CastleBattleState {
   throneHolder: string;
   throneAlliance: string;
   garrisonPower: number;
   captureProgress: number; // 0..100
+  holdMinutes?: number; // 0..150 (2시간 30분 황성 목표)
+  targetHoldMinutes?: number;
   turrets: CastleTurret[];
+  sanctuaries?: SanctuaryZone[];
+  activeRoyalOffice?: RoyalOfficeId | null;
+  royalOfficeExpiresAt?: number;
+  claimedParticipationChests?: number[];
+  rulerChestClaimed?: boolean;
   kvkScoreMyServer: number;
   kvkScoreEnemyServer: number;
   myContribution: number;
@@ -572,6 +642,7 @@ export interface GameState {
   marches: ActiveMarch[];
   marchReports: MarchReport[];
   alliance: AllianceState;
+  embassy?: EmbassyState;
   castleBattle: CastleBattleState;
   events: {
     tigerBossDamage: number;

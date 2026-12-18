@@ -1,4 +1,4 @@
-import { CASTLE_SKINS, HEROES, TECH_TREE, getHeroStats } from '../data/gameData';
+import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats } from '../data/gameData';
 import type { GameState, GovernorGearSlot, HeroGearSlot, RallyJoiner } from '../types';
 
 export type ExpeditionTroopType = 'infantry' | 'cavalry' | 'archer';
@@ -149,6 +149,25 @@ export function computeExpeditionAccountStats(state: GameState, heroIds: string[
       lethalityBonus += pct * 0.45;
       defBonus += pct * 0.55;
       hpBonus += pct * 0.45;
+    }
+  }
+
+  // v22: Alliance Tech combat bonuses + captured Sanctuary buffs
+  const alTech = getAllianceTechBonuses(state);
+  atkBonus += alTech.atkPct / 100;
+  lethalityBonus += alTech.lethalityPct / 100;
+  defBonus += alTech.defPct / 100;
+  hpBonus += alTech.hpPct / 100;
+
+  if (state.castleBattle?.sanctuaries) {
+    for (const sc of state.castleBattle.sanctuaries) {
+      if (!sc.captured) continue;
+      if (sc.id === 'sanc_songak') {
+        atkBonus += 0.05;
+      } else if (sc.id === 'sanc_seogyeong') {
+        defBonus += 0.06;
+        hpBonus += 0.06;
+      }
     }
   }
 
