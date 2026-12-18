@@ -1200,41 +1200,105 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         );
       })()}
 
-      {/* Active March Tracker (v30 44px+ Tappable Focus Pills Above Bottom-Left Search Button) */}
+      {/* Active March Tracker (Above Bottom-Left Search Button) — v30 1-Tap 가속 (-50%) & 회군 */}
       {state.marches.length > 0 && (
-        <div className="absolute left-2 bottom-[92px] z-25 space-y-1.5 max-w-[168px]">
+        <div
+          data-testid="world-march-tracker"
+          className="absolute left-2 bottom-[92px] z-30 space-y-1.5 w-[216px]"
+        >
           {state.marches.map((m) => {
             const targetTs = m.status === 'marching' ? m.arriveAt : m.returnAt;
-            const total = Math.max(1000, m.arriveAt - m.startAt);
-            const pct = m.status === 'returning'
-              ? 100
-              : Math.min(98, Math.max(8, Math.round(((nowMs - m.startAt) / total) * 100)));
+            const totalMs = Math.max(1000, m.status === 'marching' ? m.arriveAt - m.startAt : m.returnAt - m.arriveAt);
+            const elapsedMs = Math.max(0, Math.min(totalMs, nowMs - (m.status === 'marching' ? m.startAt : m.arriveAt)));
+            const pct = Math.max(6, Math.min(100, Math.round((elapsedMs / totalMs) * 100)));
             const rem = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
+            const isReturning = m.status === 'returning';
             return (
-              <button
+              <div
                 key={m.id}
-                type="button"
                 data-testid={'world-march-pill-' + m.id}
-                onClick={() => {
-                  const targetTile = WORLD_TILES.find((t) => t.id === m.tileId);
-                  if (targetTile) {
-                    sound.tap();
-                    setCam((p) => clampCam(targetTile.x, targetTile.y, Math.max(p.zoom, 0.72)));
-                    setBookmarkPulse({ id: Date.now(), x: targetTile.x, y: targetTile.y, name: m.tileName });
-                    window.setTimeout(() => setBookmarkPulse(null), 1500);
-                  }
-                }}
-                className="w-full min-h-[44px] px-2.5 py-1.5 rounded-xl ks-wood-bar border border-[#d4a254] text-left text-[10px] text-[#fff5dc] cursor-pointer active:scale-95 transition-transform shadow-md"
+                className={
+                  'px-2.5 py-2 rounded-2xl ks-wood-bar border-2 shadow-xl text-[10px] text-[#fff5dc] ' +
+                  (isReturning ? 'border-[#54e0c8]' : 'border-[#ffd95e]')
+                }
               >
-                <div className="font-black text-[#ffe478] truncate">{m.tileName}</div>
-                <div className="flex items-center justify-between gap-2 text-[9px] text-[#f5e2bf] mt-0.5">
-                  <span>{m.status === 'marching' ? '출정 중' : '귀환 중'}</span>
-                  <span className="font-black text-[#7bf28a] tabular-nums">{formatSec(rem)}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetTile = WORLD_TILES.find((t) => t.id === m.tileId);
+                    if (targetTile) {
+                      sound.tap();
+                      panToSmooth(targetTile.x * 20, targetTile.y * 20, 0.72);
+                    }
+                  }}
+                  className="w-full text-left cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-black text-[#ffe478] truncate">{m.tileName}</span>
+                    <span
+                      className={
+                        'px-1.5 py-0.5 rounded-full text-[8.5px] font-black shrink-0 tabular-nums ' +
+                        (isReturning
+                          ? 'bg-[#135c50] text-[#7ff5e3] border border-[#54e0c8]'
+                          : 'bg-[#7d4908] text-[#ffe478] border border-[#ffd95e]')
+                      }
+                    >
+                      {isReturning ? '귀환 중' : '출정 중'} · {formatSec(rem)}
+                    </span>
+                  </div>
+                  <div className="mt-1 mb-1.5 h-1.5 rounded-full bg-[#241306] overflow-hidden">
+                    <div
+                      className={
+                        'h-full transition-all ' +
+                        (isReturning
+                          ? 'bg-gradient-to-r from-[#26a69a] to-[#7ff5e3]'
+                          : 'bg-gradient-to-r from-[#2ea84e] to-[#ffe078]')
+                      }
+                      style={{ width: pct + '%' }}
+                    />
+                  </div>
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="march-halve-btn"
+                    onClick={() => {
+                      if (onHalveMarch) {
+                        onHalveMarch(m.id);
+                      } else {
+                        onSpeedupMarch(m.id);
+                      }
+                      const ts = Date.now();
+                      setMarchBoostIds((cur) => ({ ...cur, [m.id]: ts }));
+                      window.setTimeout(() => {
+                        setMarchBoostIds((cur) => {
+                          if (cur[m.id] !== ts) return cur;
+                          const next = { ...cur };
+                          delete next[m.id];
+                          return next;
+                        });
+                      }, 1350);
+                    }}
+                    className="flex-1 min-h-[44px] px-2 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                  >
+                    <Zap className="w-3.5 h-3.5 shrink-0" />
+                    <span>가속 -50%</span>
+                  </button>
+                  {!isReturning && (
+                    <button
+                      type="button"
+                      data-testid="march-recall-btn"
+                      onClick={() => {
+                        onRecallMarch?.(m.id);
+                      }}
+                      className="min-h-[44px] px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95 shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>회군</span>
+                    </button>
+                  )}
                 </div>
-                <div className="mt-1 h-1 rounded-full bg-[#241306] overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-[#2ea84e] to-[#ffe078]" style={{ width: pct + '%' }} />
-                </div>
-              </button>
+              </div>
             );
           })}
         </div>

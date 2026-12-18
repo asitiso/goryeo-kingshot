@@ -688,7 +688,7 @@ export default function App() {
           <div
             className={[
               'pointer-events-none absolute left-1/2 -translate-x-1/2 z-[65] px-3.5 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] text-[11px] font-black text-[#fff4d4] game-outline-sm shadow-xl whitespace-nowrap max-w-[90%] truncate animate-fade-up transition-all',
-              activeTab === 'world' ? 'bottom-[228px]' : 'bottom-[78px]',
+              activeTab === 'world' ? 'bottom-[264px]' : activeTab === 'town' ? 'bottom-[196px]' : 'bottom-[86px]',
             ].join(' ')}
           >
             {game.toast}

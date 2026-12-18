@@ -178,7 +178,7 @@ export const TopHud: React.FC<TopHudProps> = ({
 
   return (
     <header
-      className="relative z-30 w-full ks-wood-bar rounded-none border-x-0 border-t-0 px-1.5 pb-1"
+      className="relative z-50 w-full ks-wood-bar rounded-none border-x-0 border-t-0 px-1.5 pb-1"
       style={{ paddingTop: 'calc(var(--sat) + 3px)' }}
     >
       {/* Row 1: Lord Avatar + Combat Power + Morale + Controls */}
