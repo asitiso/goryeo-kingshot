@@ -1324,6 +1324,27 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
             )}
           </div>
 
+          {editingSlot !== null && (
+            <div
+              data-testid="conquest-slot-swap-prompt"
+              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#5c3208] via-[#7a4208] to-[#5c3208] border-2 border-[#ffd95e] text-[#fff8dc] text-[10px] font-black flex items-center justify-between gap-2 shadow-md animate-ks-modal-pop"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-[#ffd95e] shrink-0" />
+                <span className="truncate">
+                  [{SLOT_META[editingSlot].label}] 교체할 자리를 탭하세요 · 취소하려면 다시 탭
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => { sound.tap(); setEditingSlot(null); }}
+                className="px-2 py-0.5 rounded-lg bg-[#3b1e05] border border-[#ffd95e]/70 text-[#ffe478] text-[9px] font-black shrink-0 cursor-pointer"
+              >
+                취소
+              </button>
+            </div>
+          )}
+
           {formationNotice && (
             <div
               data-testid="conquest-formation-notice"
@@ -1348,12 +1369,12 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   className={
                     'rounded-xl p-2 border-2 text-left transition-all cursor-pointer flex items-center gap-2 active:scale-[0.98] ' +
                     (isSelected
-                      ? 'bg-[#fff2c2] border-[#e08b12] ring-2 ring-[#ffd95e] shadow-md scale-[1.02]'
+                      ? 'bg-[#fff0b3] border-[#e68a00] animate-ks-slot-select scale-[1.02] relative'
                       : swappedSlots?.includes(slotIdx)
-                      ? 'bg-[#e6faea] border-[#248732] ring-2 ring-[#7bf28a] shadow-md animate-ks-ring-pulse'
+                      ? 'bg-[#e6faea] border-[#248732] ring-2 ring-[#7bf28a] shadow-md animate-ks-ring-pulse relative'
                       : editingSlot !== null
-                      ? 'bg-[#fff7e2] border-[#d99d3b] border-dashed'
-                      : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742]')
+                      ? 'bg-[#fff9e6] border-[#d99526] border-dashed ring-1 ring-[#f2c14e]/80 relative'
+                      : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742] relative')
                   }
                 >
                   <div className="w-10 h-10 rounded-xl border-2 border-[#b5853b] bg-[#ebd3a7] overflow-hidden shrink-0">
@@ -1363,6 +1384,16 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                       <div className="w-full h-full flex items-center justify-center text-[10px] font-black text-[#8c6b43]">빈칸</div>
                     )}
                   </div>
+                  {isSelected && (
+                    <span className="absolute -top-2 right-1.5 px-1.5 py-0.5 rounded-full bg-[#d97706] border border-[#fff2b2] text-[#fffdf5] text-[8px] font-black shadow">
+                      선택 중
+                    </span>
+                  )}
+                  {!isSelected && editingSlot !== null && (
+                    <span className="absolute -top-2 right-1.5 px-1.5 py-0.5 rounded-full bg-[#2a6f44] border border-[#b5ffd0] text-[#fffdf5] text-[8px] font-black shadow">
+                      교체 대상
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 flex-wrap">
                       <span className="text-[9.5px] font-black text-[#5c3614]">{meta.label}</span>
@@ -1399,16 +1430,26 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   data-testid={'formation-slot-' + meta.code}
                   onClick={() => handleSlotTap(slotIdx)}
                   className={
-                    'rounded-xl p-1.5 border-2 text-center transition-all cursor-pointer flex flex-col items-center active:scale-[0.98] ' +
+                    'rounded-xl px-1.5 pt-2.5 pb-1.5 border-2 text-center transition-all cursor-pointer flex flex-col items-center active:scale-[0.98] ' +
                     (isSelected
-                      ? 'bg-[#fff2c2] border-[#e08b12] ring-2 ring-[#ffd95e] shadow-md scale-[1.03]'
+                      ? 'bg-[#fff0b3] border-[#e68a00] animate-ks-slot-select scale-[1.03] relative'
                       : swappedSlots?.includes(slotIdx)
-                      ? 'bg-[#e6faea] border-[#248732] ring-2 ring-[#7bf28a] shadow-md animate-ks-ring-pulse'
+                      ? 'bg-[#e6faea] border-[#248732] ring-2 ring-[#7bf28a] shadow-md animate-ks-ring-pulse relative'
                       : editingSlot !== null
-                      ? 'bg-[#fff7e2] border-[#d99d3b] border-dashed'
-                      : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742]')
+                      ? 'bg-[#fff9e6] border-[#d99526] border-dashed ring-1 ring-[#f2c14e]/80 relative'
+                      : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742] relative')
                   }
                 >
+                  {isSelected && (
+                    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#d97706] border border-[#fff2b2] text-[#fffdf5] text-[7.5px] font-black shadow whitespace-nowrap leading-none">
+                      선택 중
+                    </span>
+                  )}
+                  {!isSelected && editingSlot !== null && (
+                    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-[#2a6f44] border border-[#b5ffd0] text-[#fffdf5] text-[7.5px] font-black shadow whitespace-nowrap leading-none">
+                      교체
+                    </span>
+                  )}
                   <div className="flex items-center gap-1 mb-1">
                     <span className="text-[9px] font-black text-[#5c3614]">{meta.label}</span>
                   </div>

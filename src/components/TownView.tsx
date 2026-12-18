@@ -3156,22 +3156,38 @@ export const TownView: React.FC<TownViewProps> = ({
           (Wide-open 85%+ valley & combat visibility)
          ============================================================ */}
 
-      {/* 1. Top-Center: Ultra-Slim Translucent Wave & Defense HP Pill (v32 <40% Barricade Danger Pulse) */}
+      {/* 1. Top-Center: Ultra-Slim Translucent Wave & Defense HP Pill (v32 <40% Danger + v34 Boss Marker & Smooth Wave Fill) */}
       {(() => {
         const gatePct = Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100);
         const isGateDanger = gatePct < 40;
+        const isBossWave = hudSnap.wave % 5 === 0;
+        const wavesUntilBoss = isBossWave ? 0 : 5 - (hudSnap.wave % 5);
+        const waveFillPct = Math.max(6, Math.min(100, Math.round((hudSnap.waveKills / KILLS_PER_WAVE) * 100)));
         return (
-          <div className="pointer-events-none absolute top-1.5 left-[64px] right-[134px] z-30 flex justify-center">
+          <div className="pointer-events-none absolute top-1.5 left-[82px] right-[122px] z-30 flex justify-center">
             <div
               data-testid="town-defense-hp-pill"
               className={[
-                'h-[25px] px-2 rounded-full backdrop-blur-[2px] shadow-md flex items-center gap-1 whitespace-nowrap transition-colors',
+                'relative overflow-hidden h-[27px] px-2 rounded-full backdrop-blur-[2px] shadow-md flex items-center gap-1 whitespace-nowrap transition-colors',
                 isGateDanger
                   ? 'bg-[#5c120b]/92 border-2 border-[#ff6b57] animate-ks-barricade-danger'
-                  : 'bg-[#2a170a]/80 border border-[#ffd95e]/80',
+                  : isBossWave
+                  ? 'bg-[#45130d]/88 border border-[#ff9d42]'
+                  : 'bg-[#2a170a]/82 border border-[#ffd95e]/80',
               ].join(' ')}
               title={wallLabel}
             >
+              <div className="absolute left-0 right-0 bottom-0 h-[3px] bg-[#140a03]/80">
+                <div
+                  data-testid="town-wave-progress-fill"
+                  className={
+                    isBossWave
+                      ? 'h-full bg-gradient-to-r from-[#d9381e] via-[#ff9d2e] to-[#ffe478] transition-all duration-300 ease-out'
+                      : 'h-full bg-gradient-to-r from-[#2ea84e] via-[#7bf28a] to-[#ffe478] transition-all duration-300 ease-out'
+                  }
+                  style={{ width: waveFillPct + '%' }}
+                />
+              </div>
               <Swords className={isGateDanger ? 'w-2.5 h-2.5 text-[#ff8773] shrink-0' : 'w-2.5 h-2.5 text-[#ff8b5e] shrink-0'} />
               <span className="text-[9px] font-black text-[#ffe478] game-outline-sm">
                 제{hudSnap.wave}침공
@@ -3188,7 +3204,19 @@ export const TownView: React.FC<TownViewProps> = ({
                   · 적 {hudSnap.waveKills}/{KILLS_PER_WAVE}
                 </span>
               )}
-              <div className="w-9 h-1.5 rounded-full bg-[#1a0d04] border border-[#8f6439]/90 overflow-hidden shrink-0">
+              <span
+                data-testid="town-wave-boss-marker"
+                className={[
+                  'px-1 py-0.5 rounded-full text-[7.5px] font-black leading-none inline-flex items-center gap-0.5 shrink-0',
+                  isBossWave
+                    ? 'bg-[#b82016] text-[#ffe99e] border border-[#ffb347]'
+                    : 'bg-[#3d230e]/90 text-[#ffd97d] border border-[#a8793e]/80',
+                ].join(' ')}
+              >
+                <Crown className="w-2.5 h-2.5 text-[#ffd95e] shrink-0" />
+                <span>{isBossWave ? '보스전' : '보스-' + wavesUntilBoss}</span>
+              </span>
+              <div className="w-7 h-1.5 rounded-full bg-[#1a0d04] border border-[#8f6439]/90 overflow-hidden shrink-0">
                 <div
                   className={
                     isGateDanger

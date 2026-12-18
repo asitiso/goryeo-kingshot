@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   BookOpen,
+  Check,
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
@@ -1593,41 +1594,66 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                 {HERO_BONDS.map((bond) => {
                   const ownedCount = bond.heroIds.filter((id) => state.heroes[id]?.unlocked).length;
                   const active = ownedCount === bond.heroIds.length;
+                  const statPills: { label: string; cls: string }[] = [];
+                  if (bond.bonuses.atkPct) statPills.push({ label: '공격력 +' + bond.bonuses.atkPct + '%', cls: 'bg-[#b52a20]/15 border-[#c94a3c]/60 text-[#9c1f16]' });
+                  if (bond.bonuses.defPct) statPills.push({ label: '방어력 +' + bond.bonuses.defPct + '%', cls: 'bg-[#1d7366]/15 border-[#2c8c7d]/60 text-[#14594e]' });
+                  if (bond.bonuses.lethalityPct) statPills.push({ label: '치명 피해 +' + bond.bonuses.lethalityPct + '%', cls: 'bg-[#9a5508]/15 border-[#c77c1e]/60 text-[#7d4204]' });
+                  if (bond.bonuses.hpPct) statPills.push({ label: '체력 +' + bond.bonuses.hpPct + '%', cls: 'bg-[#267a3e]/15 border-[#3aa357]/60 text-[#1a5c2d]' });
+                  if (bond.bonuses.marchSpeedPct) statPills.push({ label: '행군 속도 +' + bond.bonuses.marchSpeedPct + '%', cls: 'bg-[#5c3c92]/15 border-[#825ec2]/60 text-[#482c78]' });
+                  if (statPills.length === 0) statPills.push({ label: bond.effectText, cls: 'bg-[#e6d3ad] border-[#b89b6a] text-[#5c3a1d]' });
+
                   return (
                     <div
                       key={bond.id}
                       data-testid={'hero-bond-' + bond.id}
                       className={[
-                        'rounded-xl p-2 border-2 transition-all',
+                        'rounded-2xl p-2.5 border-2 transition-all space-y-2',
                         active
-                          ? 'bg-gradient-to-r from-[#fff8e1] to-[#ffefc2] border-[#f5b427] shadow-[0_0_12px_rgba(245,180,39,0.35)]'
-                          : 'ks-card-inset border-[#c6a572]',
+                          ? 'bg-gradient-to-br from-[#fff9e3] via-[#fff2c6] to-[#ffe8a3] border-[#e69d17] shadow-[0_0_16px_rgba(245,180,39,0.42)]'
+                          : 'bg-[#f6ebd3] border-[#c6a572]',
                       ].join(' ')}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[11.5px] font-black text-[#2d1b0e] truncate">{bond.name}</span>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[12px] font-black text-[#2d1b0e]">{bond.name}</span>
+                            <span
+                              data-testid={'hero-bond-status-' + bond.id}
+                              className={[
+                                'px-2 py-0.5 rounded-full text-[8.5px] font-black shrink-0 inline-flex items-center gap-0.5',
+                                active
+                                  ? 'bg-gradient-to-r from-[#d48208] to-[#f0b429] text-[#2b1202] border border-[#fff2b2] shadow-[0_0_8px_rgba(240,180,41,0.75)]'
+                                  : 'bg-[#e6d5b3] text-[#6a4420] border border-[#bfa06a]',
+                              ].join(' ')}
+                            >
+                              {active ? (
+                                <>
+                                  <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                  <span>발동 중</span>
+                                </>
+                              ) : (
+                                <span>미달성 ({ownedCount}/{bond.heroIds.length})</span>
+                              )}
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] font-bold text-[#664322] mt-0.5 leading-snug">
+                            {bond.desc}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {statPills.map((sp) => (
                           <span
+                            key={sp.label}
                             className={[
-                              'px-1.5 py-0.5 rounded text-[8px] font-black shrink-0',
-                              active
-                                ? 'bg-[#1d7366] text-[#fff6df]'
-                                : 'bg-[#7c5c34]/20 text-[#6a4420]',
+                              'px-2 py-0.5 rounded-lg border text-[9.5px] font-black',
+                              active ? sp.cls : 'bg-[#ead9b7] border-[#c4a673] text-[#6e4c2a]',
                             ].join(' ')}
                           >
-                            {active ? '활성화' : ownedCount + '/' + bond.heroIds.length}
+                            {sp.label}
                           </span>
-                        </div>
-                        <span
-                          className={[
-                            'px-1.5 py-0.5 rounded-lg text-[9px] font-black shrink-0',
-                            active
-                              ? 'bg-[#b52a20] text-[#ffe478]'
-                              : 'bg-[#e6d3ad] text-[#6a4420]',
-                          ].join(' ')}
-                        >
-                          {bond.effectText}
-                        </span>
+                        ))}
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1639,24 +1665,37 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                             <button
                               key={hid}
                               type="button"
+                              data-testid={'hero-bond-portrait-' + bond.id + '-' + hid}
                               onClick={() => {
                                 sound.tap();
                                 setSelectedId(hid);
                                 setTopTab('roster');
                               }}
                               className={[
-                                'flex items-center gap-1.5 pr-2 pl-1 py-0.5 rounded-lg border cursor-pointer transition-all',
+                                'min-h-[44px] flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-xl border-2 cursor-pointer transition-all active:scale-95',
                                 owned
-                                  ? 'bg-[#fff6df] border-[#d69c36]'
-                                  : 'bg-[#e3d3b3]/70 border-[#b89b6a] opacity-60 grayscale',
+                                  ? 'bg-[#fff9ea] border-[#d69c36] shadow-sm hover:border-[#b8760b]'
+                                  : 'bg-[#e3d3b3]/75 border-[#b89b6a] opacity-65 grayscale',
                               ].join(' ')}
                             >
-                              <AssetImg
-                                assetKey={hDef.assetKey}
-                                alt={hDef.name}
-                                className="w-6 h-6 rounded-md object-cover border border-[#7b522c]"
-                              />
-                              <span className="text-[9.5px] font-black text-[#2d1b0e]">{hDef.name}</span>
+                              <div className="relative w-8 h-8 shrink-0">
+                                <AssetImg
+                                  assetKey={hDef.assetKey}
+                                  alt={hDef.name}
+                                  className="w-full h-full rounded-lg object-cover object-top border border-[#7b522c]"
+                                />
+                                {owned && (
+                                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#1e8549] border border-[#fffdf5] flex items-center justify-center shadow">
+                                    <Check className="w-2.5 h-2.5 text-[#fffdf5] stroke-[3]" />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-left leading-tight">
+                                <div className="text-[10px] font-black text-[#2d1b0e]">{hDef.name}</div>
+                                <div className={owned ? 'text-[8px] font-black text-[#1d7a46]' : 'text-[8px] font-bold text-[#7c5c34]'}>
+                                  {owned ? '성장 이동' : '미보유'}
+                                </div>
+                              </div>
                             </button>
                           );
                         })}

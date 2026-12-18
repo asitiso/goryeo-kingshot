@@ -19,6 +19,7 @@ import {
   EDICTS,
   HEROES,
   TECH_TREE,
+  computeTotalPower,
   formatNum,
   formatSec,
   getBuildingUpgradeCost,
@@ -302,6 +303,176 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
               </div>
             ) : (
               <>
+                {/* v34 Side-by-Side Before→After Stat Delta Card (Lv.N → Lv.N+1) */}
+                {(() => {
+                  const curLv = bs.level;
+                  const nxtLv = curLv + 1;
+                  const powerGain = Math.round(120 + nxtLv * 95);
+                  type DeltaRow = { label: string; before: string; after: string; delta: string };
+                  const rows: DeltaRow[] = [];
+
+                  if (def.produces) {
+                    const resName =
+                      def.produces === 'rice' ? '미곡' : def.produces === 'wood' ? '목재' : def.produces === 'stone' ? '석재' : '철광';
+                    const basePerSec = def.baseProdPerSec || 1.2;
+                    const workerMult = 1 + Math.max(1, bs.workers) * 0.25;
+                    const curPerHr = curLv === 0 ? 0 : Math.round(basePerSec * curLv * workerMult * 3600);
+                    const nxtPerHr = Math.round(basePerSec * nxtLv * workerMult * 3600);
+                    rows.push({
+                      label: '시간당 ' + resName + ' 생산',
+                      before: formatNum(curPerHr) + '/시',
+                      after: formatNum(nxtPerHr) + '/시',
+                      delta: '+' + formatNum(nxtPerHr - curPerHr) + '/시',
+                    });
+                    if (def.maxWorkers) {
+                      const curCap = curLv === 0 ? 0 : Math.min(def.maxWorkers, 2 + curLv);
+                      const nxtCap = Math.min(def.maxWorkers, 2 + nxtLv);
+                      rows.push({
+                        label: '작업 효율 보너스',
+                        before: '+' + (curLv * 8) + '%',
+                        after: '+' + (nxtLv * 8) + '%',
+                        delta: '+8%',
+                      });
+                      if (nxtCap > curCap) {
+                        rows.push({
+                          label: '배치 주민 상한',
+                          before: curCap + '명',
+                          after: nxtCap + '명',
+                          delta: '+' + (nxtCap - curCap) + '명',
+                        });
+                      }
+                    }
+                  } else if (buildingId === 'gwana') {
+                    rows.push({
+                      label: '건물 최대 승급 상한',
+                      before: 'Lv.' + curLv,
+                      after: 'Lv.' + nxtLv,
+                      delta: '+1단계',
+                    });
+                    rows.push({
+                      label: '고을 주민 수용 상한',
+                      before: (12 + curLv * 4) + '명',
+                      after: (12 + nxtLv * 4) + '명',
+                      delta: '+4명',
+                    });
+                  } else if (buildingId === 'barracks' || buildingId === 'archery' || buildingId === 'stables') {
+                    const curCap = curLv === 0 ? 0 : 80 + curLv * 45;
+                    const nxtCap = 80 + nxtLv * 45;
+                    rows.push({
+                      label: '병력 훈련 수용량',
+                      before: formatNum(curCap) + '명',
+                      after: formatNum(nxtCap) + '명',
+                      delta: '+' + formatNum(nxtCap - curCap) + '명',
+                    });
+                    rows.push({
+                      label: '훈련 속도 보너스',
+                      before: '+' + (curLv * 4) + '%',
+                      after: '+' + (nxtLv * 4) + '%',
+                      delta: '+4%',
+                    });
+                  } else if (buildingId === 'hyeminguk') {
+                    const curCap = curLv === 0 ? 0 : 120 + curLv * 80;
+                    const nxtCap = 120 + nxtLv * 80;
+                    rows.push({
+                      label: '부상병 치료 수용량',
+                      before: formatNum(curCap) + '명',
+                      after: formatNum(nxtCap) + '명',
+                      delta: '+' + formatNum(nxtCap - curCap) + '명',
+                    });
+                    rows.push({
+                      label: '치료 속도 보너스',
+                      before: '+' + (curLv * 5) + '%',
+                      after: '+' + (nxtLv * 5) + '%',
+                      delta: '+5%',
+                    });
+                  } else if (buildingId === 'wall' || buildingId === 'watchtower') {
+                    const curHp = curLv === 0 ? 0 : 1200 + curLv * 420;
+                    const nxtHp = 1200 + nxtLv * 420;
+                    rows.push({
+                      label: '방벽 최대 내구도',
+                      before: formatNum(curHp),
+                      after: formatNum(nxtHp),
+                      delta: '+' + formatNum(nxtHp - curHp),
+                    });
+                    rows.push({
+                      label: '수성전 방어 화력',
+                      before: '+' + (curLv * 6) + '%',
+                      after: '+' + (nxtLv * 6) + '%',
+                      delta: '+6%',
+                    });
+                  } else if (buildingId === 'gukjagam') {
+                    rows.push({
+                      label: '학문 연구 속도',
+                      before: '+' + (curLv * 5) + '%',
+                      after: '+' + (nxtLv * 5) + '%',
+                      delta: '+5%',
+                    });
+                  } else if (buildingId === 'houses') {
+                    rows.push({
+                      label: '거주 백성 수용',
+                      before: (curLv * 3) + '명',
+                      after: (nxtLv * 3) + '명',
+                      delta: '+3명',
+                    });
+                    rows.push({
+                      label: '고을 민심 회복',
+                      before: '+' + (curLv * 4) + '%',
+                      after: '+' + (nxtLv * 4) + '%',
+                      delta: '+4%',
+                    });
+                  } else {
+                    rows.push({
+                      label: '시설 운영 효율',
+                      before: '+' + (curLv * 6) + '%',
+                      after: '+' + (nxtLv * 6) + '%',
+                      delta: '+6%',
+                    });
+                  }
+
+                  const curTotalPower = computeTotalPower(state);
+                  rows.push({
+                    label: '성주 총 전투력',
+                    before: formatNum(curTotalPower),
+                    after: formatNum(curTotalPower + powerGain),
+                    delta: '+' + formatNum(powerGain),
+                  });
+
+                  return (
+                    <div
+                      data-testid="town-building-delta-card"
+                      className="mb-2.5 rounded-xl bg-[#fbf3df] border-2 border-[#c8a363] p-2.5 shadow-inner"
+                    >
+                      <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-[#dcc392]">
+                        <span className="text-[10.5px] font-black text-[#4a2b13] flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5 text-[#c7770a]" />
+                          <span>승급 효과 미리보기</span>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#4a2b13] text-[#ffe478] text-[9.5px] font-black tabular-nums">
+                          {curLv === 0 ? '신축 → Lv.1' : 'Lv.' + curLv + ' → Lv.' + nxtLv}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {rows.map((r) => (
+                          <div
+                            key={r.label}
+                            className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#f3e5c5]/80 text-[10.5px]"
+                          >
+                            <span className="font-bold text-[#5c3a1d] truncate">{r.label}</span>
+                            <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                              <span className="font-bold text-[#7c5c34]">{r.before}</span>
+                              <span className="text-[#9e743c] font-black">→</span>
+                              <span className="font-black text-[#2d1b0e]">{r.after}</span>
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#1d7a46] text-[#ecfff4] text-[9.5px] font-black">
+                                {r.delta}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex flex-wrap gap-2 mb-2.5 text-[11px] font-bold">
                   {(['rice', 'wood', 'stone', 'iron'] as const).map((rk) =>
                     cost[rk] > 0 ? (

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, CloudFog, RotateCcw, Trash2, Compass, Crown, Eye, Flag, Flame, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
+  Bookmark, CheckCircle2, ChevronDown, CloudFog, RotateCcw, Trash2, Compass, Crown, Eye, Flag, Flame, Navigation, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec, getActivePetSkill } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
@@ -122,6 +122,8 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [activeReport, setActiveReport] = useState<MarchReport | null>(null);
   const [showReportsDrawer, setShowReportsDrawer] = useState(false);
   const [showSearchDrawer, setShowSearchDrawer] = useState(false);
+  const [showRegionSheet, setShowRegionSheet] = useState(false);
+  const [focusedMarchId, setFocusedMarchId] = useState<{ id: string; until: number } | null>(null);
   const [searchTab, setSearchTab] = useState<'enemies' | 'resources'>('enemies');
   const [searchTarget, setSearchTarget] = useState<SearchTargetId>('khitan');
   const [searchLevel, setSearchLevel] = useState<number>(3);
@@ -890,6 +892,18 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                     </div>
                   </>
                 )}
+                {focusedMarchId && focusedMarchId.id === m.id && nowMs < focusedMarchId.until && (
+                  <>
+                    <span
+                      data-testid="world-march-focus-ring"
+                      className="pointer-events-none absolute left-1/2 top-1/2 w-24 h-24 rounded-full border-4 border-[#ffd95e] shadow-[0_0_18px_rgba(255,217,94,0.9)] animate-ks-march-focus"
+                    />
+                    <span
+                      className="pointer-events-none absolute left-1/2 top-1/2 w-16 h-16 rounded-full border-[3px] border-[#fff5b8] animate-ks-march-focus"
+                      style={{ animationDelay: '0.28s' }}
+                    />
+                  </>
+                )}
                 {marchBoostIds[m.id] && nowMs - marchBoostIds[m.id] < 1300 && (
                   <div
                     data-testid="world-march-speed-spark"
@@ -1086,15 +1100,24 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             행군 {state.marches.length}/4
           </div>
         </div>
-        <div className="px-2.5 py-1.5 rounded-xl ks-wood-bar flex items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="world-region-chip"
+          onClick={() => {
+            sound.tap();
+            setShowRegionSheet(true);
+          }}
+          className="min-h-[44px] px-2.5 py-1.5 rounded-xl ks-wood-bar border-2 border-[#d4a353]/85 hover:border-[#ffd95e] flex items-center gap-1.5 text-left cursor-pointer active:scale-[0.98] transition-all shadow-md"
+        >
           <Compass className="w-4 h-4 text-[#ffd95e] shrink-0" />
-          <div className="min-w-0">
-            <div className="text-[10.5px] font-black text-[#ffe478] game-outline-sm truncate">
-              {currentZoneDef.name} ({unlockedZone}/5)
+          <div className="min-w-0 flex-1">
+            <div className="text-[10.5px] font-black text-[#ffe478] game-outline-sm truncate flex items-center gap-1">
+              <span className="truncate">{currentZoneDef.name} ({unlockedZone}/5)</span>
             </div>
             <div className="text-[9px] font-bold text-[#f5e2bf] truncate">{currentZoneDef.subtitle}</div>
           </div>
-        </div>
+          <ChevronDown className="w-3.5 h-3.5 text-[#ffe478] shrink-0" />
+        </button>
 
         {nextZoneDef ? (
           <button
@@ -1302,14 +1325,27 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               >
                 <button
                   type="button"
+                  data-testid={'world-march-track-btn-' + m.id}
                   onClick={() => {
                     const targetTile = WORLD_TILES.find((t) => t.id === m.tileId);
                     if (targetTile) {
                       sound.tap();
-                      panToSmooth(targetTile.x * 20, targetTile.y * 20, 0.72);
+                      const nowT = Date.now();
+                      const tot = Math.max(1, m.status === 'marching' ? m.arriveAt - m.startAt : m.returnAt - m.arriveAt);
+                      const el = m.status === 'marching' ? nowT - m.startAt : nowT - m.arriveAt;
+                      const fr = Math.max(0, Math.min(1, el / tot));
+                      const sx = m.status === 'marching' ? 1000 : targetTile.x * 20;
+                      const sy = m.status === 'marching' ? 1000 : targetTile.y * 20;
+                      const ex = m.status === 'marching' ? targetTile.x * 20 : 1000;
+                      const ey = m.status === 'marching' ? targetTile.y * 20 : 1000;
+                      const curX = sx + (ex - sx) * fr;
+                      const curY = sy + (ey - sy) * fr;
+                      panToSmooth(curX, curY, 0.78);
+                      setFocusedMarchId({ id: m.id, until: nowT + 2400 });
                     }
                   }}
-                  className="w-full text-left cursor-pointer"
+                  className="w-full text-left cursor-pointer active:opacity-90"
+                  title="행군 부대 위치로 카메라 이동"
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="font-black text-[#ffe478] truncate">{m.tileName}</span>
@@ -1481,6 +1517,160 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       {/* ============================================================
           KINGSHOT WARM PARCHMENT TARGET SEARCH DRAWER (탐색)
          ============================================================ */}
+      {/* v34 고려 5구역 개척 현황 Bottom Sheet */}
+      {showRegionSheet && (
+        <div
+          className="absolute inset-0 z-50 bg-[#261408]/65 backdrop-blur-[2px] flex items-end justify-center p-2"
+          onClick={() => setShowRegionSheet(false)}
+        >
+          <div
+            data-testid="world-region-sheet"
+            className="w-full max-w-[420px] max-h-[82%] rounded-t-3xl rounded-b-2xl ks-parchment-panel border-[3px] border-[#6b411c] shadow-2xl overflow-hidden flex flex-col animate-ks-modal-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3.5 py-2.5 ks-wood-bar border-b-2 border-[#3b210d] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Compass className="w-5 h-5 text-[#ffd95e] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-black text-[#fff5dc] game-outline-sm truncate">
+                    고려 5구역 개척 현황
+                  </div>
+                  <div className="text-[9.5px] font-bold text-[#f3dfb8] truncate">
+                    현재 {unlockedZone}/5 구역 개척 완료 · 구역별 거점 이동 및 척후 파견
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="world-region-sheet-close"
+                onClick={() => { sound.tap(); setShowRegionSheet(false); }}
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-[#3d220e] border border-[#b58742] text-[#ffe478] flex items-center justify-center cursor-pointer active:scale-95 shrink-0"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-3.5 pt-2.5 pb-1.5 bg-[#f2e2be] border-b border-[#d4b681] shrink-0">
+              <div className="flex items-center justify-between text-[10px] font-black text-[#4a2b13] mb-1">
+                <span>고려 영토 개척 진행도</span>
+                <span className="text-[#1b6e44] tabular-nums">{unlockedZone} / 5 구역 ({Math.round((unlockedZone / 5) * 100)}%)</span>
+              </div>
+              <div className="h-2.5 rounded-full bg-[#d8c196] border border-[#a88248] overflow-hidden p-[1px]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#268c44] via-[#41b85c] to-[#ffd95e] transition-all duration-300"
+                  style={{ width: Math.round((unlockedZone / 5) * 100) + '%' }}
+                />
+              </div>
+            </div>
+
+            <div className="p-3 space-y-2 overflow-y-auto">
+              {WORLD_ZONES.map((z) => {
+                const isUnlocked = z.zone <= unlockedZone;
+                const isNextFog = z.zone === unlockedZone + 1;
+                const zoneTiles = WORLD_TILES.filter((t) => (t.zone || 1) === z.zone);
+                const focusTile = zoneTiles[0] || null;
+                const canAffordScout =
+                  state.resources.rice >= z.scoutCost.rice && state.resources.wood >= z.scoutCost.wood;
+                return (
+                  <div
+                    key={z.zone}
+                    data-testid={'world-region-row-' + z.zone}
+                    className={[
+                      'rounded-2xl p-2.5 border-2 transition-all',
+                      isUnlocked
+                        ? 'bg-[#fbf3df] border-[#cfa355] shadow-sm'
+                        : isNextFog
+                        ? 'bg-[#f6ead0] border-[#4ca864] shadow-sm'
+                        : 'bg-[#eadbc0]/80 border-[#bfa274] opacity-85',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[12px] font-black text-[#2d1b0e]">{z.name}</span>
+                          {isUnlocked ? (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#1e7a48] text-[#ecfff3] text-[8.5px] font-black inline-flex items-center gap-0.5">
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                              개척 완료
+                            </span>
+                          ) : isNextFog ? (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#b8670a] text-[#fff8df] text-[8.5px] font-black inline-flex items-center gap-0.5">
+                              <CloudFog className="w-2.5 h-2.5" />
+                              개척 가능
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#7c5c34]/25 text-[#5c3c1e] text-[8.5px] font-black inline-flex items-center gap-0.5">
+                              <Lock className="w-2.5 h-2.5" />
+                              안개 봉쇄
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] font-bold text-[#5e3c1b] mt-0.5 leading-snug">
+                          {z.subtitle}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-[9px] font-black text-[#7d5529]">
+                          <span>주요 거점 {zoneTiles.length}곳</span>
+                          <span>·</span>
+                          <span>해금 기준: 관아 Lv.{z.reqGwanaLv} 또는 제{z.reqWave}침공</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      {isUnlocked ? (
+                        <button
+                          type="button"
+                          data-testid={'world-region-goto-' + z.zone}
+                          onClick={() => {
+                            sound.tap();
+                            setShowRegionSheet(false);
+                            if (z.zone === 1) {
+                              panToSmooth(1000, 1000, 0.74);
+                            } else if (focusTile) {
+                              setSearchPingTileId(focusTile.id);
+                              panToSmooth(focusTile.x * 20, focusTile.y * 20, 0.72);
+                              window.setTimeout(() => setSearchPingTileId(null), 2200);
+                            }
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 rounded-xl ks-btn-gold text-[11px] font-black text-[#2b1504] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] shadow"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          <span>구역 이동 ({z.zone === 1 ? '개경 성채' : focusTile?.name || z.name})</span>
+                        </button>
+                      ) : isNextFog ? (
+                        <button
+                          type="button"
+                          data-testid={'world-region-scout-' + z.zone}
+                          onClick={() => {
+                            sound.tap();
+                            handleExpandClick();
+                            if (canAffordScout) {
+                              setShowRegionSheet(false);
+                            }
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 rounded-xl ks-btn-green text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] shadow"
+                        >
+                          <CloudFog className="w-4 h-4 text-[#ffe478] shrink-0" />
+                          <span>
+                            척후 파견 · {z.zone}구역 개척 (미곡 {formatNum(z.scoutCost.rice)} · 목재 {formatNum(z.scoutCost.wood)})
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#dfd0b3] border border-[#b89b6a] text-[10px] font-black text-[#6a4826] flex items-center justify-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>{z.zone - 1}구역 안개 개척 후 척후 파견 가능</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showSearchDrawer && (
         <div
           className="absolute inset-0 z-50 bg-[#261408]/65 flex items-end justify-center p-2.5"
