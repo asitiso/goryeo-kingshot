@@ -27,6 +27,7 @@ import {
 import type { GameState, HeroGearSlot } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { playAnvilClang } from '../utils/sound';
 
 interface HeroesViewProps {
   state: GameState;
@@ -605,7 +606,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     <button
                       disabled={!selectedState.unlocked || activeSlotState.enhLevel >= 100}
                       onClick={() => {
-                        onUpgradeHeroGearSlot(selectedDef.id, selectedGearSlot, 'enhance');
+                        (playAnvilClang(), onUpgradeHeroGearSlot(selectedDef.id, selectedGearSlot, 'enhance'));
                         triggerPowerPop(120);
                       }}
                       className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black shrink-0 cursor-pointer"
@@ -628,7 +629,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     <button
                       disabled={!selectedState.unlocked || activeSlotState.masteryLevel >= 20}
                       onClick={() => {
-                        onUpgradeHeroGearSlot(selectedDef.id, selectedGearSlot, 'mastery');
+                        (playAnvilClang(), onUpgradeHeroGearSlot(selectedDef.id, selectedGearSlot, 'mastery'));
                         triggerPowerPop(290);
                       }}
                       className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer"
@@ -664,7 +665,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     <button
                       disabled={!selectedState.unlocked || exclusiveLv >= 10}
                       onClick={() => {
-                        onUpgradeExclusiveWeapon(selectedDef.id);
+                        (playAnvilClang(), onUpgradeExclusiveWeapon(selectedDef.id));
                         triggerPowerPop(340);
                       }}
                       className="px-3 py-2 rounded-xl ks-btn-red text-[10px] font-black shrink-0 cursor-pointer"

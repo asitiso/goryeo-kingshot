@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, X, Zap,
+  CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { playWoodClick } from '../utils/sound';
 import { IntelModal } from './IntelModal';
 import { WorldMarchModal } from './WorldMarchModal';
 import { createInitialIntelMissions } from '../data/gameData';
@@ -18,8 +19,10 @@ interface WorldMapViewProps {
       heroes?: string[];
       troopMix?: { infantry: number; cavalry: number; archer: number };
       ratioLabel?: string;
+      isRally?: boolean;
     }
   ) => void;
+  onSpeedupMarch: (marchId: string) => void;
   onMarkReportsRead: () => void;
   onOpenCastleBattle: () => void;
   onExpandZone: () => void;
@@ -69,7 +72,9 @@ function getRegionName(cx: number, cy: number): string {
 }
 
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
-  state, onDispatchMarch, onMarkReportsRead, onOpenCastleBattle, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
+  state, onDispatchMarch,
+  onSpeedupMarch,
+  onMarkReportsRead, onOpenCastleBattle, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState({ x: MAP_SIZE * 0.5, y: MAP_SIZE * 0.5, zoom: 0.56 });
@@ -622,6 +627,75 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         })()}
       </div>
 
+      {/* v20 Live Alliance Rally & March Banner (Top Overlay) */}
+      {state.marches.length > 0 && (() => {
+        const primary = state.marches.find((m) => m.isRally) || state.marches[0];
+        const targetTs = primary.status === 'marching' ? primary.arriveAt : primary.returnAt;
+        const totalMs = Math.max(1000, primary.arriveAt - primary.startAt);
+        const elapsedMs = Math.max(0, nowMs - primary.startAt);
+        const progressPct = primary.status === 'returning'
+          ? 100
+          : Math.min(98, Math.max(8, Math.round((elapsedMs / totalMs) * 100)));
+        const remSec = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
+        const joinedAllies = (primary.rallyJoiners || []).filter((j) => j.joinedAt <= nowMs);
+        const maxMembers = primary.rallyMaxMembers || 4;
+        const currentMembers = 1 + joinedAllies.length;
+        const joinerLine = joinedAllies.length > 0
+          ? joinedAllies.map((j) => `[${j.allianceTag}] ${j.name}`).join(' · ') + ' 합류!'
+          : '연맹원 집결 합류 대기 중...';
+
+        return (
+          <div
+            data-testid="world-live-rally-banner"
+            className="absolute top-[138px] left-2 right-2 z-35 ks-wood-bar rounded-2xl p-2 border-2 border-[#ffd95e] shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded bg-[#b52a20] border border-[#ff9d94] text-[8.5px] font-black text-[#fff5dc] shrink-0">
+                    {primary.isRally ? '연맹 집결' : '토벌 출정'}
+                  </span>
+                  <span className="text-[11px] font-black text-[#ffe478] game-outline-sm truncate">
+                    {primary.tileName} {primary.isRally ? '집결' : ''}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center gap-1 text-[9.5px] font-bold text-[#fff3d6]">
+                  <Users className="w-3 h-3 text-[#7bf28a] shrink-0" />
+                  <span className="text-[#7bf28a] font-black tabular-nums shrink-0">
+                    {currentMembers}/{maxMembers} 합류
+                  </span>
+                  <span className="truncate text-[#f5e2bf]">{joinerLine}</span>
+                </div>
+              </div>
+
+              <button
+                data-testid="world-march-speedup-btn"
+                onClick={() => {
+                  playWoodClick();
+                  onSpeedupMarch(primary.id);
+                }}
+                className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5 text-[#361c04] fill-[#361c04]" />
+                <span>즉시 도착</span>
+              </button>
+            </div>
+
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="flex-1 h-2 rounded-full bg-[#241306] border border-[#8f6439] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#2ea84e] via-[#6be078] to-[#ffe078] transition-all duration-300"
+                  style={{ width: progressPct + '%' }}
+                />
+              </div>
+              <span className="text-[9px] font-black text-[#ffe478] tabular-nums shrink-0">
+                {primary.status === 'marching' ? '도착' : '귀환'} {formatSec(remSec)}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Active March Tracker (Above Bottom-Left Search Button) */}
       {state.marches.length > 0 && (
         <div className="absolute left-2 bottom-[78px] z-30 space-y-1 max-w-[185px]">
@@ -641,7 +715,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         </div>
       )}
 
-      {/* Bottom-Left: Kingshot Iconic Target Search Button (🔍 탐색) */}
+      {/* Bottom-Left: Kingshot Iconic Target Search Button (탐색) */}
       <button
         onClick={() => {
           sound.tap();
@@ -653,7 +727,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           <Search className="w-5 h-5 text-[#361c04] stroke-[2.8]" />
         </div>
         <span className="-mt-2 px-2.5 py-0.5 rounded-full bg-[#3e2412] border border-[#ffd95e] text-[9.5px] font-black text-[#ffe478] shadow">
-          🔍 탐색
+          탐색
         </span>
       </button>
 

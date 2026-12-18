@@ -27,6 +27,7 @@ import { FacilityOverviewModal } from './components/FacilityOverviewModal';
 import { RankingsModal } from './components/RankingsModal';
 import { useGameState } from './engine/useGameState';
 import { sound } from './engine/sound';
+import { setSoundEnabled } from './utils/sound';
 import { computeTotalPower, formatNum } from './data/gameData';
 import { AssetImg } from './components/AssetImg';
 import type { BuildingId, EventsModalTabId, MainTab, RankingTabId } from './types';
@@ -64,6 +65,7 @@ export default function App() {
 
   useEffect(() => {
     sound.setEnabled(game.state.soundEnabled);
+    setSoundEnabled(game.state.soundEnabled);
   }, [game.state.soundEnabled]);
 
   useEffect(() => {
@@ -179,6 +181,7 @@ export default function App() {
                   onWaveVictory={game.recordWaveVictory}
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
+                  onChangeAtmosphere={game.setTownAtmosphere}
                 />
               )}
 
@@ -186,6 +189,7 @@ export default function App() {
                 <WorldMapView
                   state={game.state}
                   onDispatchMarch={game.dispatchMarch}
+                  onSpeedupMarch={game.speedupMarch}
                   onMarkReportsRead={game.markMarchReportsRead}
                   onOpenCastleBattle={() => setShowCastleBattle(true)}
                   onExpandZone={game.expandWorldZone}
@@ -461,6 +465,7 @@ export default function App() {
                   setShowProfile(false);
                   setRankingsTab('power');
                 }}
+                onUnlockOrEquipCastleSkin={game.unlockOrEquipCastleSkin}
               />
             )}
 

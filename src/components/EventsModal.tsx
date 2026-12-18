@@ -31,6 +31,7 @@ import {
 import type { EventCenterId, EventsModalTabId, GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { playFanfare, playWheelTick } from '../utils/sound';
 
 const WAEGU_MILESTONES = [
   { pts: 100, label: '100', rewardHint: '은병 80 · 가속령 2' },
@@ -195,6 +196,9 @@ export const EventsModal: React.FC<{
   const handleSpinWheel = (mode: 'free' | 'single' | 'five') => {
     if (isSpinning) return;
     const rolled = onSpinRoulette(mode);
+    if (rolled && rolled.length > 0) {
+      [0, 120, 260, 420, 620, 860, 1150].forEach((ms) => window.setTimeout(() => playWheelTick(), ms));
+    }
     if (!rolled || rolled.length === 0) return;
     const landingIdx = rolled[rolled.length - 1];
     const desiredMod = (360 - landingIdx * 45) % 360;

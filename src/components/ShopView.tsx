@@ -5,6 +5,7 @@ import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { BagItemIcon, RARITY_FRAME_STYLE } from './KingshotIcons';
 import { sound } from '../engine/sound';
+import { playCoinChime } from '../utils/sound';
 
 type ShopTab = 'mystery' | 'alliance' | 'arena' | 'eunbyeong';
 type ShopCurrency = 'eunbyeong' | 'rice' | 'wood' | 'alliance' | 'arena';
@@ -274,6 +275,7 @@ export const ShopView: React.FC<{
                   disabled={isSold}
                   onClick={() => {
                     const ok = onBuy(offer.itemId, offer.cost, offer.qty, offer.currency);
+                  if (ok) playCoinChime();
                     if (ok) {
                       setSoldMap((prev) => ({ ...prev, [offer.uid]: true }));
                     }

@@ -5,6 +5,7 @@ import { HEROES, formatNum, formatSec } from '../data/gameData';
 import type { GachaPullResult, GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { playFanfare } from '../utils/sound';
 
 interface TavernModalProps {
   state: GameState;
@@ -45,6 +46,7 @@ export const TavernModal: React.FC<TavernModalProps> = ({ state, onClose, onRecr
     const res = onRecruit(banner, times, useFree);
     if (res.length > 0) {
       sound.victory();
+      playFanfare();
       setRevealState({ banner, times, results: res, key: Date.now() });
     }
   };

@@ -11,6 +11,8 @@ import {
   ALLIANCE_TECH_DEFS,
   GOVERNOR_GEAR_DEFS,
   KVK_REWARD_MILESTONES,
+  ALLIANCE_RALLY_JOINERS_POOL,
+  CASTLE_SKINS,
   VIP_TIERS,
   getVipTier,
   STOREHOUSE_SUPPLY_MILESTONES,
@@ -37,9 +39,13 @@ import {
   getGovernorGearTierInfo,
   getHeroStats,
 } from '../data/gameData';
-import type { BuildingId, ChatChannel, EventCenterId, GameState, GarrisonFormation, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
+import type {
+  ActiveMarch,
+  CastleSkinId,
+  TownAtmosphere, BuildingId, ChatChannel, EventCenterId, GameState, GarrisonFormation, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
 import type { GachaPullResult } from '../types';
 import { sound } from './sound';
+import { playAnvilClang, playCoinChime, playFanfare, playWoodClick } from '../utils/sound';
 
 const STORAGE_KEY = 'goryeo_kingshot_save_v7';
 
@@ -199,12 +205,93 @@ function loadSavedState(): GameState {
       dailyActivityPoints: typeof parsed.dailyActivityPoints === 'number' ? parsed.dailyActivityPoints : 0,
       dailyActivityChestsClaimed: Array.isArray(parsed.dailyActivityChestsClaimed) ? parsed.dailyActivityChestsClaimed : [],
       growthQuestsClaimed: Array.isArray(parsed.growthQuestsClaimed) ? parsed.growthQuestsClaimed : [],
+      townAtmosphere: parsed.townAtmosphere === 'dusk' || parsed.townAtmosphere === 'night' ? parsed.townAtmosphere : 'day',
+      unlockedCastleSkins:
+        Array.isArray(parsed.unlockedCastleSkins) && parsed.unlockedCastleSkins.length > 0
+          ? parsed.unlockedCastleSkins
+          : ['manwoldae'],
+      activeCastleSkin: parsed.activeCastleSkin || 'manwoldae',
       stats: { ...initial.stats, ...(parsed.stats || {}) },
       marchReports: Array.isArray(parsed.marchReports) ? parsed.marchReports : [],
     };
   } catch {
     return createInitialGameState();
   }
+}
+
+function buildWorldBattleReportMail(
+  m: ActiveMarch,
+  rewards: Partial<Resources>,
+  defeated: number | undefined,
+  now: number
+): MailEntry {
+  const isGather =
+    m.tileType === 'rice' || m.tileType === 'wood' || m.tileType === 'stone' || m.tileType === 'iron';
+  const heroes = (m.heroes && m.heroes.length > 0 ? m.heroes : ['gang_gamchan', 'seo_hui', 'yang_gyu']).slice(0, 3);
+  const joinerTroops = (m.rallyJoiners || [])
+    .filter((j) => j.joinedAt <= now)
+    .reduce((acc, j) => acc + j.troops, 0);
+  const allyTroops = m.troopsSent + joinerTroops;
+  const enemyTroops = isGather ? 0 : Math.max(60, Math.round(allyTroops * (m.tileType === 'boss' ? 0.92 : 0.72)));
+  const killed = defeated ?? (isGather ? 0 : Math.max(12, Math.round(enemyTroops * 0.85)));
+  const baseDmg = Math.max(12000, allyTroops * (m.tileType === 'boss' ? 240 : 140));
+  const heroDamages: Record<string, number> = {};
+  const weights = [0.46, 0.32, 0.22];
+  heroes.forEach((hid, idx) => {
+    heroDamages[hid] = Math.round(baseDmg * (weights[idx] || 0.2));
+  });
+
+  if (isGather) {
+    return {
+      id: 'mail_march_' + m.id,
+      category: 'battle',
+      title: '[채집 완료] ' + m.tileName + ' 자원 수송 귀환',
+      sender: '개경 병마사',
+      body:
+        m.tileName +
+        ' 채집 임무를 성공적으로 마치고 아군 ' +
+        allyTroops +
+        '명이 안전하게 귀환했습니다. 채집한 자원은 영지 창고에 즉시 입고되었습니다.',
+      createdAt: now,
+      read: false,
+      claimed: true,
+      rewards,
+    };
+  }
+
+  const joinerNames = (m.rallyJoiners || [])
+    .filter((j) => j.joinedAt <= now)
+    .map((j) => '[' + j.allianceTag + '] ' + j.name);
+  const rallyNote =
+    m.isRally && joinerNames.length > 0
+      ? ' 연맹 합류 부대(' + joinerNames.join(', ') + ')와 협공하여 완벽한 대승을 거두었습니다.'
+      : ' 출전 3영웅의 정교한 병종 편성으로 적군을 단숨에 격파했습니다.';
+
+  return {
+    id: 'mail_battle_' + m.id,
+    category: 'battle',
+    title: (m.isRally ? '[집결 대승] ' : '[토벌 대승] ') + m.tileName + ' 격파 보고서',
+    sender: '개경 군기감',
+    body: m.tileName + ' 토벌 작전이 대승으로 끝났습니다.' + rallyNote + ' 획득 전리품은 영지 창고에 지급되었습니다.',
+    createdAt: now,
+    read: false,
+    claimed: true,
+    rewards,
+    battle: {
+      result: 'victory',
+      location: m.tileName,
+      enemiesKilled: killed,
+      heroes,
+      waveOrStage: m.isRally ? '연맹 집결 토벌' : '월드맵 토벌 출정',
+      allyTroops,
+      enemyTroops,
+      allyLightWounded: Math.max(2, Math.round(allyTroops * 0.04)),
+      allyHeavyWounded: Math.max(0, Math.round(allyTroops * 0.01)),
+      enemyLightWounded: Math.round(enemyTroops * 0.25),
+      enemyHeavyWounded: Math.round(enemyTroops * 0.65),
+      heroDamages,
+    },
+  };
 }
 
 function withHogPoints(prev: GameState, dayIndex: 0 | 1 | 2 | 3, pts: number): GameState['events'] {
@@ -278,6 +365,7 @@ export function useGameState() {
         let nextResearch = prev.activeResearch;
         let nextMarches = prev.marches;
         let nextReports = prev.marchReports || [];
+        let nextMails = prev.mails || [];
         const nextStats = { ...prev.stats };
 
         // Buff multipliers
@@ -368,6 +456,7 @@ export function useGameState() {
         if (prev.marches.length > 0) {
           const updatedMarches: typeof prev.marches = [];
           const addedReports: MarchReport[] = [];
+          const addedMails: MailEntry[] = [];
           for (const m of prev.marches) {
             if (m.status === 'marching' && now >= m.arriveAt) {
               const rewards: Partial<Resources> = {};
@@ -409,6 +498,7 @@ export function useGameState() {
                 completedAt: now,
                 read: false,
               });
+              addedMails.push(buildWorldBattleReportMail(m, rewards, defeated, now));
               updatedMarches.push({ ...m, status: 'returning', rewardClaimed: true });
               changed = true;
             } else if (m.status === 'returning' && now >= m.returnAt) {
@@ -419,6 +509,10 @@ export function useGameState() {
           }
           if (addedReports.length > 0) {
             nextReports = [...addedReports, ...nextReports].slice(0, 12);
+          }
+          if (addedMails.length > 0) {
+            nextMails = [...addedMails, ...nextMails].slice(0, 40);
+            playFanfare();
           }
           if (updatedMarches.length !== prev.marches.length || changed) {
             nextMarches = updatedMarches;
@@ -435,6 +529,7 @@ export function useGameState() {
           activeResearch: nextResearch,
           marches: nextMarches,
           marchReports: nextReports,
+          mails: nextMails,
           stats: nextStats,
           totalVillagers: 12 + nextBuildings.houses.level * 4,
         };
@@ -1882,6 +1977,7 @@ export function useGameState() {
         heroes?: string[];
         troopMix?: { infantry: number; cavalry: number; archer: number };
         ratioLabel?: string;
+        isRally?: boolean;
       }
     ) => {
       setState((prev) => {
@@ -1905,9 +2001,23 @@ export function useGameState() {
           ? Math.max(10, config.troopMix.infantry + config.troopMix.cavalry + config.troopMix.archer)
           : Math.min(totalTroops, 80);
         const now = Date.now();
-        const marchSec = 14;
+        const isGather =
+          tile.type === 'rice' || tile.type === 'wood' || tile.type === 'stone' || tile.type === 'iron';
+        const isRally = Boolean(config?.isRally || tile.type === 'boss');
+        const marchSec = isRally ? 18 : 14;
+        const rallyJoiners = !isGather
+          ? ALLIANCE_RALLY_JOINERS_POOL.slice(0, 3).map((j, idx) => ({
+              ...j,
+              joinedAt: now + (idx === 0 ? 500 : idx === 1 ? 2400 : 5200),
+            }))
+          : undefined;
         sound.drum();
-        showToast(`${tile.name}(으)로 부대 출정! (${config?.ratioLabel || '균형 편성'} · 체력 -${staminaCost})`);
+        playFanfare();
+        showToast(
+          isRally
+            ? `${tile.name} 연맹 집결 발사! 연맹원 합류 대기 중 (체력 -${staminaCost})`
+            : `${tile.name}(으)로 부대 출정! (${config?.ratioLabel || '균형 편성'} · 체력 -${staminaCost})`
+        );
         return {
           ...prev,
           stamina: Math.max(0, curStamina - staminaCost),
@@ -1927,6 +2037,9 @@ export function useGameState() {
               troopMix: config?.troopMix,
               ratioLabel: config?.ratioLabel,
               status: 'marching',
+              isRally,
+              rallyMaxMembers: isRally ? 4 : undefined,
+              rallyJoiners,
             },
           ],
         };
@@ -3693,6 +3806,134 @@ export function useGameState() {
     [showToast]
   );
 
+  const speedupMarch = useCallback(
+    (marchId: string) => {
+      setState((prev) => {
+        const m = prev.marches.find((x) => x.id === marchId);
+        if (!m) return prev;
+        const now = Date.now();
+        const nextResources = { ...prev.resources };
+        const nextStats = { ...prev.stats };
+        let nextReports = prev.marchReports;
+        let nextMails = prev.mails || [];
+
+        // Ensure all rally joiners count as joined when sped up!
+        const resolvedMarch: ActiveMarch = m.rallyJoiners
+          ? {
+              ...m,
+              rallyJoiners: m.rallyJoiners.map((j) => ({ ...j, joinedAt: Math.min(j.joinedAt, now) })),
+            }
+          : m;
+
+        if (!m.rewardClaimed) {
+          const rewards: Partial<Resources> = {};
+          let kind: MarchReport['kind'] = 'gather';
+          let defeated: number | undefined;
+          if (m.tileType === 'rice') {
+            nextResources.rice += 1200;
+            rewards.rice = 1200;
+          } else if (m.tileType === 'wood') {
+            nextResources.wood += 1200;
+            rewards.wood = 1200;
+          } else if (m.tileType === 'stone') {
+            nextResources.stone += 900;
+            rewards.stone = 900;
+          } else if (m.tileType === 'iron') {
+            nextResources.iron += 850;
+            rewards.iron = 850;
+          } else {
+            kind = m.tileType === 'boss' ? 'boss' : 'battle';
+            const eun = m.tileType === 'boss' ? 180 : 65;
+            nextResources.rice += 900;
+            nextResources.iron += 500;
+            nextResources.eunbyeong += eun;
+            rewards.rice = 900;
+            rewards.iron = 500;
+            rewards.eunbyeong = eun;
+            defeated = m.tileType === 'boss' ? 25 : 10;
+            nextStats.enemiesDefeated += defeated;
+          }
+          const report: MarchReport = {
+            id: 'rep_' + m.id,
+            tileName: m.tileName,
+            tileType: m.tileType,
+            kind,
+            troopsSent: m.troopsSent,
+            heroes: m.heroes,
+            rewards,
+            enemiesDefeated: defeated,
+            completedAt: now,
+            read: false,
+          };
+          const battleMail = buildWorldBattleReportMail(resolvedMarch, rewards, defeated, now);
+          nextReports = [report, ...nextReports].slice(0, 12);
+          nextMails = [battleMail, ...nextMails].slice(0, 40);
+        }
+
+        playFanfare();
+        showToast(
+          (m.isRally ? '[집결 대승] ' : '[행군 완료] ') +
+            m.tileName +
+            ' 즉시 도착! 상세 전투 보고서가 서신함에 도착했습니다.'
+        );
+
+        return {
+          ...prev,
+          resources: nextResources,
+          stats: nextStats,
+          marches: prev.marches.filter((x) => x.id !== marchId),
+          marchReports: nextReports,
+          mails: nextMails,
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const setTownAtmosphere = useCallback((mode: TownAtmosphere) => {
+    playWoodClick();
+    setState((prev) => ({ ...prev, townAtmosphere: mode }));
+  }, []);
+
+  const unlockOrEquipCastleSkin = useCallback(
+    (skinId: CastleSkinId) => {
+      setState((prev) => {
+        const skin = CASTLE_SKINS.find((s) => s.id === skinId);
+        if (!skin) return prev;
+        const unlocked = prev.unlockedCastleSkins || ['manwoldae'];
+        const alreadyUnlocked = unlocked.includes(skinId);
+        if (alreadyUnlocked) {
+          if ((prev.activeCastleSkin || 'manwoldae') === skinId) {
+            showToast(skin.name + ' 외형을 이미 장착 중입니다.');
+            return prev;
+          }
+          playFanfare();
+          showToast(skin.name + ' 성채 외형 장착 완료! (' + skin.buffLabel + ')');
+          return {
+            ...prev,
+            activeCastleSkin: skinId,
+          };
+        }
+        if (prev.resources.eunbyeong < skin.costEunbyeong) {
+          showToast('은병이 부족합니다 (필요: ' + skin.costEunbyeong + ' 은병).');
+          return prev;
+        }
+        playFanfare();
+        showToast(skin.name + ' 해금 및 즉시 장착! (' + skin.buffLabel + ')');
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong - skin.costEunbyeong,
+          },
+          unlockedCastleSkins: [...unlocked, skinId],
+          activeCastleSkin: skinId,
+        };
+      });
+    },
+    [showToast]
+  );
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -3735,6 +3976,9 @@ export function useGameState() {
     useBagItem,
     buyShopItem,
     dispatchMarch,
+    speedupMarch,
+    setTownAtmosphere,
+    unlockOrEquipCastleSkin,
     allianceAction,
     donateAllianceTech,
     upgradeGovernorGear,

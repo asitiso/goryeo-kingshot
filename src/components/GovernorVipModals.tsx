@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Clock, Crown, Gift, HeartPulse, KeyRound, Package, Shield, Sparkles, Swords, Trophy, X, Zap } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Crown, Gift, HeartPulse, KeyRound, Landmark, Lock, Package, Shield, Sparkles, Swords, Trophy, X, Zap } from 'lucide-react';
 import {
+  CASTLE_SKINS,
   GOVERNOR_GEAR_DEFS,
   VIP_TIERS,
   STOREHOUSE_SUPPLY_MILESTONES,
@@ -11,10 +12,11 @@ import {
   getGovernorCharmCost,
   getGovernorGearTierInfo,
 } from '../data/gameData';
-import type { GameState, GovernorGearSlot } from '../types';
+import type { CastleSkinId, GameState, GovernorGearSlot } from '../types';
 import { AssetImg } from './AssetImg';
 import { BagItemIcon, CharmGemSvg, GovernorGearSvg, RARITY_FRAME_STYLE } from './KingshotIcons';
 import { sound } from '../engine/sound';
+import { playWoodClick } from '../utils/sound';
 
 const TROOP_BADGE_STYLE: Record<'infantry' | 'cavalry' | 'archer', string> = {
   infantry: 'bg-[#2c6cb0] text-[#eef7ff]',
@@ -30,8 +32,12 @@ export const GovernorProfileModal: React.FC<{
   onUpgradeCharm: (slot: GovernorGearSlot, charmIndex: 0 | 1 | 2) => void;
   onOpenVip: () => void;
   onOpenRankings: () => void;
-}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings }) => {
+  onUnlockOrEquipCastleSkin: (skinId: CastleSkinId) => void;
+}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings, onUnlockOrEquipCastleSkin }) => {
+  const [activeSubTab, setActiveSubTab] = useState<'gear' | 'skins'>('gear');
   const [selectedSlot, setSelectedSlot] = useState<GovernorGearSlot>('armor');
+  const unlockedSkins = state.unlockedCastleSkins || ['manwoldae'];
+  const activeSkinId = state.activeCastleSkin || 'manwoldae';
   const pb = computePowerBreakdown(state);
   const maxBar = Math.max(1, pb.buildings, pb.heroes, pb.troops, pb.tech, pb.gear);
   const gearMap = state.governorGear || { helm: 2, necklace: 1, ring: 1, sword: 2, armor: 3, belt: 1 };
@@ -135,6 +141,154 @@ export const GovernorProfileModal: React.FC<{
             </div>
           </div>
 
+          {/* v20 2-Tab Switch: 성주 장비 | 성채 외형 */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#4a2b13] border-2 border-[#7d5125]">
+            <button
+              data-testid="gov-tab-gear"
+              onClick={() => {
+                playWoodClick();
+                setActiveSubTab('gear');
+              }}
+              className={[
+                'py-1.5 rounded-lg text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all',
+                activeSubTab === 'gear'
+                  ? 'ks-btn-gold text-[#361c04]'
+                  : 'text-[#f2ddb6] hover:bg-[#5e3819]',
+              ].join(' ')}
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>성주 장비</span>
+            </button>
+            <button
+              data-testid="gov-tab-skins"
+              onClick={() => {
+                playWoodClick();
+                setActiveSubTab('skins');
+              }}
+              className={[
+                'py-1.5 rounded-lg text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all',
+                activeSubTab === 'skins'
+                  ? 'ks-btn-gold text-[#361c04]'
+                  : 'text-[#f2ddb6] hover:bg-[#5e3819]',
+              ].join(' ')}
+            >
+              <Landmark className="w-3.5 h-3.5" />
+              <span>성채 외형</span>
+            </button>
+          </div>
+
+          {activeSubTab === 'skins' ? (
+            <div className="space-y-2.5" data-testid="castle-skins-panel">
+              <div className="ks-card rounded-2xl p-2.5 flex items-center justify-between">
+                <div>
+                  <div className="text-[11.5px] font-black text-[#7d3f04] flex items-center gap-1">
+                    <Crown className="w-3.5 h-3.5 text-[#b56a0e]" />
+                    <span>개경 성채 외형 (관아 스킨)</span>
+                  </div>
+                  <div className="text-[9.5px] font-bold text-[#63452a] mt-0.5">
+                    성채 외형 장착 시 영지 관아에 광휘 링과 부대 전투력 버프가 즉시 적용됩니다.
+                  </div>
+                </div>
+                <div className="px-2 py-1 rounded-lg ks-res-pill flex items-center gap-1 shrink-0">
+                  <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3.5 h-3.5 object-contain" />
+                  <span className="text-[10.5px] font-black text-[#ffe68a] tabular-nums">
+                    {formatNum(state.resources.eunbyeong)}
+                  </span>
+                </div>
+              </div>
+
+              {CASTLE_SKINS.map((skin) => {
+                const isUnlocked = unlockedSkins.includes(skin.id);
+                const isActive = activeSkinId === skin.id;
+                const canAfford = state.resources.eunbyeong >= skin.costEunbyeong;
+                return (
+                  <div
+                    key={skin.id}
+                    data-testid={'castle-skin-card-' + skin.id}
+                    className={[
+                      'ks-card rounded-2xl p-3 border-2 transition-all',
+                      isActive ? 'border-[#d4890d] ring-2 ring-[#ffe078]/80' : 'border-[#c8a873]',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-center gap-3">
+                      {/* Visual Castle Preview with Aura Ring */}
+                      <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-b from-[#3d2511] to-[#241307] border-2 border-[#b58246] flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                        {skin.buffPercent > 0 && (
+                          <div
+                            className="absolute left-1/2 top-1/2 w-14 h-10 rounded-full animate-ks-skin-aura"
+                            style={{
+                              background: `radial-gradient(ellipse at center, ${skin.auraColor} 0%, rgba(0,0,0,0) 72%)`,
+                              border: `2px solid ${skin.ringColor}`,
+                              boxShadow: `0 0 12px ${skin.auraColor}`,
+                            }}
+                          />
+                        )}
+                        <AssetImg
+                          assetKey="building_town_center"
+                          alt={skin.name}
+                          className="relative z-10 w-13 h-13 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-serif-kr text-[13px] font-black text-[#2d1b0e]">
+                            {skin.name}
+                          </span>
+                          {isActive && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#248732] text-white text-[8.5px] font-black inline-flex items-center gap-0.5">
+                              <Check className="w-2.5 h-2.5" />
+                              장착 중
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#fff1c9] border border-[#d4890d]/70 text-[9.5px] font-black text-[#8a4706]">
+                          <Sparkles className="w-3 h-3 text-[#c87b0b]" />
+                          <span>{skin.buffLabel}</span>
+                        </div>
+                        <p className="text-[9.5px] font-bold text-[#63452a] mt-1 leading-snug">
+                          {skin.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 pt-2 border-t border-[#d9be8d] flex items-center justify-between gap-2">
+                      <span className="text-[9.5px] font-black text-[#7d5125]">
+                        {isUnlocked ? '보유 중인 성채 외형' : `은병 ${skin.costEunbyeong}으로 영구 해금`}
+                      </span>
+                      <button
+                        data-testid={'castle-skin-btn-' + skin.id}
+                        disabled={isActive || (!isUnlocked && !canAfford)}
+                        onClick={() => onUnlockOrEquipCastleSkin(skin.id)}
+                        className={[
+                          'px-3 py-1.5 rounded-xl text-[10.5px] font-black flex items-center gap-1 cursor-pointer shrink-0',
+                          isActive
+                            ? 'bg-[#dfd0b2] text-[#7a6345] border border-[#b09468]'
+                            : isUnlocked
+                            ? 'ks-btn-green'
+                            : canAfford
+                            ? 'ks-btn-gold text-[#361c04]'
+                            : 'bg-[#dfd0b2] text-[#856d4f] border border-[#b09468]',
+                        ].join(' ')}
+                      >
+                        {isActive ? (
+                          <span>장착 중</span>
+                        ) : isUnlocked ? (
+                          <span>외형 장착</span>
+                        ) : (
+                          <>
+                            <Lock className="w-3 h-3" />
+                            <span>은병 {skin.costEunbyeong} 해금</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <>
           {/* 6-Slot Kingshot Governor Gear Grid (관모 · 호부 · 반지 · 시계 · 도포 · 바지) */}
           <div className="ks-card rounded-2xl p-2.5">
             <div className="flex items-center justify-between mb-2">
@@ -355,6 +509,8 @@ export const GovernorProfileModal: React.FC<{
               </div>
             ))}
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

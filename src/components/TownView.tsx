@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Shield, Skull, Sparkles, Sun, Sunset, Swords, Users, Zap,
 } from 'lucide-react';
-import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
+import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
-import type { BuildingId, EventsModalTabId, GameState, MainTab, ResourceType } from '../types';
+import type { BuildingId, EventsModalTabId, GameState, MainTab, ResourceType, TownAtmosphere } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { playCoinChime, playFanfare, playWoodClick } from '../utils/sound';
 
 export type UnifiedCombatMode = 'standard' | 'boss' | 'tiger' | 'waegu';
 
@@ -34,6 +35,7 @@ interface TownViewProps {
   onWaveVictory: (waveNum: number, kills: number, bonusRice?: number, bonusEun?: number) => void;
   onTigerFinish: (damage: number) => void;
   onWaeguVictory: (kills: number, bonusRice?: number, bonusEun?: number) => void;
+  onChangeAtmosphere: (mode: TownAtmosphere) => void;
 }
 
 interface HarvestEffect {
@@ -240,6 +242,7 @@ export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
   onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
+  onChangeAtmosphere,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   // Start camera showing BOTH upper open wilderness town clearing + valley choke + live non-stop battle!
@@ -1737,6 +1740,7 @@ export const TownView: React.FC<TownViewProps> = ({
     clientY?: number
   ) => {
     sound.harvestChime(comboIndex);
+    playCoinChime();
     onCollectBuilding(bId);
     const id = effectIdRef.current++;
     setHarvestEffects((prev) => [...prev, { id, x: pos.x, y: pos.y, amount, resource }]);
@@ -1945,7 +1949,39 @@ export const TownView: React.FC<TownViewProps> = ({
                         <AssetImg assetKey="ui_plot_wilderness" alt="미개척 황무지" className="w-[76%] h-[76%] object-contain opacity-90 drop-shadow-[0_5px_6px_rgba(0,0,0,0.4)]" />
                       )
                     ) : (
-                      <AssetImg assetKey={b.assetKey} alt={b.name} className={'w-full h-full object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.5)] ' + (isUpgrading ? 'opacity-85' : '')} />
+                      <>
+                        {b.id === 'gwana' && (() => {
+                          const skin = getActiveCastleSkin(state.activeCastleSkin);
+                          if (skin.buffPercent <= 0) return null;
+                          return (
+                            <>
+                              <div
+                                data-castle-skin-aura={skin.id}
+                                className="pointer-events-none absolute left-1/2 top-[56%] w-[154px] h-[94px] rounded-full animate-ks-skin-aura"
+                                style={{
+                                  background: `radial-gradient(ellipse at center, ${skin.auraColor} 0%, rgba(0,0,0,0) 72%)`,
+                                  border: `2.5px solid ${skin.ringColor}`,
+                                  boxShadow: `0 0 22px ${skin.auraColor}, inset 0 0 14px ${skin.auraColor}`,
+                                }}
+                              />
+                              <span
+                                data-testid="gwana-skin-badge"
+                                className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full text-[9px] font-black whitespace-nowrap shadow-md border"
+                                style={{
+                                  background: skin.id === 'celadon_palace'
+                                    ? 'linear-gradient(180deg, #42c9b2 0%, #1c7c6d 100%)'
+                                    : 'linear-gradient(180deg, #ffe27a 0%, #c87b0b 100%)',
+                                  borderColor: skin.ringColor,
+                                  color: skin.id === 'celadon_palace' ? '#ffffff' : '#331702',
+                                }}
+                              >
+                                {skin.badgeText}
+                              </span>
+                            </>
+                          );
+                        })()}
+                        <AssetImg assetKey={b.assetKey} alt={b.name} className={'relative z-10 w-full h-full object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.5)] ' + (isUpgrading ? 'opacity-85' : '')} />
+                      </>
                     )}
 
                     {/* LIVE CONSTRUCTION JUICE: Wooden Scaffolding + Rising Dust Puffs + Hammering Worker */}
@@ -2418,6 +2454,96 @@ export const TownView: React.FC<TownViewProps> = ({
         <div className="relative w-full" style={{ height: BATTLE_H }}>
           <canvas ref={canvasRef} width={WORLD_W} height={BATTLE_H} className="w-full h-full block" />
         </div>
+
+        {/* v20 Day / Golden Dusk / Lantern-Lit Night Atmospheric Wash & Flickering Torch Pools */}
+        {(() => {
+          const atmo: TownAtmosphere = state.townAtmosphere || 'day';
+          if (atmo === 'day') return null;
+          const isNight = atmo === 'night';
+          const builtFacilities = BUILDING_LIST.filter(
+            (b) => b.id !== 'wall' && (state.buildings[b.id]?.level || 0) > 0
+          );
+          const bridgeTorches = [
+            { id: 'bridge_l', x: 405, y: 892, r: isNight ? 135 : 95 },
+            { id: 'bridge_c', x: 540, y: 902, r: isNight ? 175 : 115 },
+            { id: 'bridge_r', x: 675, y: 892, r: isNight ? 135 : 95 },
+          ];
+          return (
+            <div
+              data-town-atmosphere={atmo}
+              className="pointer-events-none absolute inset-0 z-[55] overflow-hidden"
+            >
+              {/* Atmospheric Tint Wash */}
+              <div
+                className="absolute inset-0 transition-opacity duration-500"
+                style={{
+                  background: isNight
+                    ? 'linear-gradient(180deg, rgba(10,18,46,0.58) 0%, rgba(16,28,68,0.48) 52%, rgba(8,14,38,0.62) 100%)'
+                    : 'linear-gradient(180deg, rgba(176,74,18,0.28) 0%, rgba(235,126,38,0.20) 48%, rgba(82,36,16,0.32) 100%)',
+                }}
+              />
+
+              {/* Warm Golden Torch / Lantern Pools around 관아 & every built facility */}
+              {builtFacilities.map((b, idx) => {
+                const pos = TOWN_POSITIONS[b.id];
+                const isGwana = b.id === 'gwana';
+                const radius = isGwana ? (isNight ? 250 : 185) : isNight ? 155 : 115;
+                return (
+                  <div
+                    key={'lantern_' + b.id}
+                    className="absolute rounded-full animate-ks-torch"
+                    style={{
+                      left: pos.x,
+                      top: pos.y + 8,
+                      width: radius,
+                      height: Math.round(radius * 0.78),
+                      animationDelay: (idx * 0.37) % 2.4 + 's',
+                      background: isNight
+                        ? 'radial-gradient(ellipse at center, rgba(255,214,102,0.56) 0%, rgba(255,152,42,0.30) 42%, rgba(255,120,20,0) 74%)'
+                        : 'radial-gradient(ellipse at center, rgba(255,210,112,0.36) 0%, rgba(255,146,48,0.16) 46%, rgba(255,120,20,0) 75%)',
+                      mixBlendMode: 'screen',
+                    }}
+                  >
+                    {/* Crisp flickering lantern flame point */}
+                    <span
+                      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                      style={{
+                        width: isGwana ? 10 : 7,
+                        height: isGwana ? 10 : 7,
+                        background: '#fff5c4',
+                        boxShadow: '0 0 12px 4px rgba(255, 196, 66, 0.9)',
+                      }}
+                    />
+                  </div>
+                );
+              })}
+
+              {/* Valley Battle Bridge Torches (especially vivid at Night!) */}
+              {bridgeTorches.map((t, idx) => (
+                <div
+                  key={t.id}
+                  className="absolute rounded-full animate-ks-torch"
+                  style={{
+                    left: t.x,
+                    top: t.y,
+                    width: t.r,
+                    height: Math.round(t.r * 0.76),
+                    animationDelay: (0.6 + idx * 0.5) + 's',
+                    background: isNight
+                      ? 'radial-gradient(ellipse at center, rgba(255,198,84,0.58) 0%, rgba(245,124,28,0.28) 44%, rgba(245,124,28,0) 75%)'
+                      : 'radial-gradient(ellipse at center, rgba(255,196,90,0.32) 0%, rgba(245,124,28,0.14) 48%, rgba(245,124,28,0) 75%)',
+                    mixBlendMode: 'screen',
+                  }}
+                >
+                  <span
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#fff5c4]"
+                    style={{ boxShadow: '0 0 10px 3px rgba(255, 178, 56, 0.9)' }}
+                  />
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </div>
 
 
@@ -2698,6 +2824,50 @@ export const TownView: React.FC<TownViewProps> = ({
                   </div>
                 </button>
               )}
+
+              {/* v20 Compact 1-Tap Town Atmosphere Selector (낮 / 황혼 / 밤) */}
+              <div className="pt-1 border-t border-[#8f6439]/60">
+                <div className="text-[8.5px] font-black text-[#f5ddb0] px-0.5 mb-1 flex items-center justify-between">
+                  <span>영지 분위기</span>
+                  <span className="text-[#ffe478]">
+                    {(state.townAtmosphere || 'day') === 'day'
+                      ? '맑은 낮'
+                      : state.townAtmosphere === 'dusk'
+                      ? '황혼 등불'
+                      : '야간 횃불'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'day' as TownAtmosphere, label: '낮', Icon: Sun },
+                      { id: 'dusk' as TownAtmosphere, label: '황혼', Icon: Sunset },
+                      { id: 'night' as TownAtmosphere, label: '밤', Icon: Moon },
+                    ] as const
+                  ).map(({ id, label, Icon }) => {
+                    const active = (state.townAtmosphere || 'day') === id;
+                    return (
+                      <button
+                        key={id}
+                        data-testid={'atmosphere-' + id}
+                        onClick={() => {
+                          playWoodClick();
+                          onChangeAtmosphere(id);
+                        }}
+                        className={[
+                          'py-1 px-1 rounded-lg text-[9px] font-black flex items-center justify-center gap-0.5 cursor-pointer transition-all border',
+                          active
+                            ? 'bg-gradient-to-b from-[#ffe27a] to-[#d4890d] text-[#2e1603] border-[#fff5cc] shadow'
+                            : 'bg-[#2a1608]/85 text-[#e8d2ab] border-[#8f6439]/70 hover:bg-[#3a200d]',
+                        ].join(' ')}
+                      >
+                        <Icon className="w-3 h-3 shrink-0" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Right-edge Collapse Handle (◀) */}

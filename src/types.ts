@@ -281,6 +281,9 @@ export interface ActiveMarch {
   ratioLabel?: string;
   status: 'marching' | 'returning';
   rewardClaimed?: boolean;
+  isRally?: boolean;
+  rallyMaxMembers?: number;
+  rallyJoiners?: RallyJoiner[];
 }
 
 export interface IntelMission {
@@ -483,6 +486,30 @@ export interface ChatMessage {
   rally?: ChatRallyCard;
 }
 
+export type TownAtmosphere = 'day' | 'dusk' | 'night';
+export type CastleSkinId = 'manwoldae' | 'celadon_palace' | 'tripitaka_citadel';
+
+export interface CastleSkinDef {
+  id: CastleSkinId;
+  name: string;
+  subtitle: string;
+  desc: string;
+  buffLabel: string;
+  buffType: 'none' | 'def' | 'atk';
+  buffPercent: number;
+  costEunbyeong: number;
+  auraColor: string;
+  ringColor: string;
+  badgeText: string;
+}
+
+export interface RallyJoiner {
+  name: string;
+  allianceTag: string;
+  troops: number;
+  joinedAt: number;
+}
+
 export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
 
 export interface GameState {
@@ -559,6 +586,9 @@ export interface GameState {
     upgradesDone: number;
     collectionsDone?: number;
   };
+  townAtmosphere?: TownAtmosphere;
+  unlockedCastleSkins?: CastleSkinId[];
+  activeCastleSkin?: CastleSkinId;
   soundEnabled: boolean;
   lastSavedAt: number;
 }

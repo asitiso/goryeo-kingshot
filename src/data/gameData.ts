@@ -1,4 +1,6 @@
 import type {
+  CastleSkinDef,
+  CastleSkinId,
   ArenaOpponent,
   GarrisonFormation,
   HallOfGovernorsState,
@@ -2420,8 +2422,13 @@ export function computePowerBreakdown(state: GameState) {
     }
   }
   const vipAtkMult = 1 + getVipTier(state.vipLevel).combatAtkPct / 100;
-  heroes *= vipAtkMult;
-  troops *= vipAtkMult;
+  const skinDef = getActiveCastleSkin(state.activeCastleSkin);
+  const skinMult = 1 + (skinDef.buffPercent || 0) / 100;
+  heroes *= vipAtkMult * skinMult;
+  troops *= vipAtkMult * skinMult;
+  if (skinDef.buffPercent > 0) {
+    buildings += Math.round(skinDef.buffPercent * 320);
+  }
   const total = Math.round(buildings + heroes + troops + tech + gear);
   return { buildings: Math.round(buildings), heroes: Math.round(heroes), troops: Math.round(troops), tech: Math.round(tech), gear: Math.round(gear), total };
 }
@@ -3127,3 +3134,63 @@ export function buildRankingsData(
     selfEntry,
   };
 }
+
+
+// ============================================================
+// v20 CASTLE SKINS & LIVE WORLD RALLY JOINERS
+// ============================================================
+
+export const CASTLE_SKINS: CastleSkinDef[] = [
+  {
+    id: 'manwoldae',
+    name: '개경 만월대 (기본)',
+    subtitle: '고려 정통 기와 관아',
+    desc: '송악산 자락에 우뚝 선 고려 개경의 정통 기와 관아입니다. 단정하고 위엄 있는 기본 성채 외형입니다.',
+    buffLabel: '기본 외형',
+    buffType: 'none',
+    buffPercent: 0,
+    costEunbyeong: 0,
+    auraColor: 'rgba(255, 217, 94, 0)',
+    ringColor: '#b58246',
+    badgeText: '정통 기와',
+  },
+  {
+    id: 'celadon_palace',
+    name: '고려청자 궁성',
+    subtitle: '비색 청자 광휘 성채',
+    desc: '상감청자 비색 기와로 지붕을 덮은 고려 왕실 궁성입니다. 관아 주변에 은은한 비색 청자 광휘 링이 감돕니다.',
+    buffLabel: '부대 방어력 +3%',
+    buffType: 'def',
+    buffPercent: 3,
+    costEunbyeong: 300,
+    auraColor: 'rgba(54, 201, 168, 0.42)',
+    ringColor: '#5eead4',
+    badgeText: '청자 궁성',
+  },
+  {
+    id: 'tripitaka_citadel',
+    name: '호국 팔만대장경성',
+    subtitle: '황금 호국 광휘 성채',
+    desc: '외적을 물리치는 팔만대장경의 호국 서원을 새긴 황금 성채입니다. 관아 주변에 찬란한 황금 호국 광휘 링이 빛납니다.',
+    buffLabel: '부대 공격력 +3%',
+    buffType: 'atk',
+    buffPercent: 3,
+    costEunbyeong: 500,
+    auraColor: 'rgba(245, 184, 46, 0.48)',
+    ringColor: '#ffe078',
+    badgeText: '호국성',
+  },
+];
+
+export function getActiveCastleSkin(id?: CastleSkinId): CastleSkinDef {
+  return CASTLE_SKINS.find((s) => s.id === id) || CASTLE_SKINS[0];
+}
+
+export const ALLIANCE_RALLY_JOINERS_POOL: { name: string; allianceTag: string; troops: number }[] = [
+  { name: '서경 대도독', allianceTag: '고려', troops: 145 },
+  { name: '흥화진 진장', allianceTag: '고려', troops: 130 },
+  { name: '귀주 선봉장', allianceTag: '고려', troops: 160 },
+  { name: '벽란도 도감', allianceTag: '고려', troops: 115 },
+  { name: '동북면 병마사', allianceTag: '고려', troops: 150 },
+  { name: '강화도 수군장', allianceTag: '고려', troops: 125 },
+];

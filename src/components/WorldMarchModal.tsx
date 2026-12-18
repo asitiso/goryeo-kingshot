@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Flag, Shield, Swords, Users, X, Zap } from 'lucide-react';
+import { Clock, Flag, Shield, Swords, Users, X, Zap } from 'lucide-react';
 import {
   HEROES,
   HERO_LIST,
@@ -11,6 +11,7 @@ import {
 import type { GameState, WorldTile } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { playWoodClick } from '../utils/sound';
 
 interface WorldMarchModalProps {
   state: GameState;
@@ -20,6 +21,7 @@ interface WorldMarchModalProps {
     heroes: string[];
     troopMix: { infantry: number; cavalry: number; archer: number };
     ratioLabel: string;
+    isRally?: boolean;
   }) => void;
 }
 
@@ -247,9 +249,9 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
             <div className="space-y-1.5 pt-1">
               {(
                 [
-                  { key: 'infantry' as const, label: '🛡️ 신보군 (보병)', max: maxInf, color: 'accent-[#b52a20]' },
-                  { key: 'cavalry' as const, label: '🐎 신기군 (기병)', max: maxCav, color: 'accent-[#d98a0c]' },
-                  { key: 'archer' as const, label: '🏹 궁병대 (궁병)', max: maxArc, color: 'accent-[#1d7366]' },
+                  { key: 'infantry' as const, label: '신보군 (보병)', max: maxInf, color: 'accent-[#b52a20]' },
+                  { key: 'cavalry' as const, label: '신기군 (기병)', max: maxCav, color: 'accent-[#d98a0c]' },
+                  { key: 'archer' as const, label: '궁병대 (궁병)', max: maxArc, color: 'accent-[#1d7366]' },
                 ] as const
               ).map((row) => (
                 <div key={row.key} className="flex items-center gap-2 text-[10px] font-black text-[#2d1b0e]">
@@ -273,29 +275,70 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
 
           {/* Summary & March CTA */}
           <div className="flex items-center justify-between px-3 py-2 rounded-xl ks-card-inset text-[10.5px] font-black text-[#3b2412]">
-            <span>⏱️ 행군 시간: 14초</span>
-            <span>🚩 행군 대열: {state.marches.length}/4</span>
+            <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-[#8a4706]" />행군 시간: {tile.type === 'boss' ? '18초' : '14초'}</span>
+            <span className="flex items-center gap-1"><Flag className="w-3.5 h-3.5 text-[#b52a20]" />행군 대열: {state.marches.length}/4</span>
             <span className="flex items-center gap-0.5 text-[#8a4706]">
               <Zap className="w-3.5 h-3.5 text-[#248732]" />
               체력 -{staminaCost}
             </span>
           </div>
 
-          <button
-            data-testid="confirm-march-btn"
-            onClick={() => {
-              onConfirmMarch({
-                heroes: selectedHeroes,
-                troopMix,
-                ratioLabel: activePreset ? `${activePreset.name} ${activePreset.ratioText}` : '수동 편성',
-              });
-              onClose();
-            }}
-            className="w-full py-3 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Swords className="w-4 h-4" />
-            <span>{isGather ? '채집 부대 출정' : '토벌 부대 출정'}</span>
-          </button>
+          {isGather ? (
+            <button
+              data-testid="confirm-march-btn"
+              onClick={() => {
+                playWoodClick();
+                onConfirmMarch({
+                  heroes: selectedHeroes,
+                  troopMix,
+                  ratioLabel: activePreset ? `${activePreset.name} ${activePreset.ratioText}` : '수동 편성',
+                  isRally: false,
+                });
+                onClose();
+              }}
+              className="w-full py-3 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Flag className="w-4 h-4" />
+              <span>채집 부대 출정</span>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                data-testid="confirm-march-btn"
+                onClick={() => {
+                  playWoodClick();
+                  onConfirmMarch({
+                    heroes: selectedHeroes,
+                    troopMix,
+                    ratioLabel: activePreset ? `${activePreset.name} ${activePreset.ratioText}` : '수동 편성',
+                    isRally: tile.type === 'boss',
+                  });
+                  onClose();
+                }}
+                className="py-3 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Swords className="w-4 h-4" />
+                <span>{tile.type === 'boss' ? '연맹 집결 발사' : '토벌 부대 출정'}</span>
+              </button>
+              <button
+                data-testid="confirm-rally-btn"
+                onClick={() => {
+                  playWoodClick();
+                  onConfirmMarch({
+                    heroes: selectedHeroes,
+                    troopMix,
+                    ratioLabel: activePreset ? `${activePreset.name} ${activePreset.ratioText}` : '집결 편성',
+                    isRally: true,
+                  });
+                  onClose();
+                }}
+                className="py-3 rounded-xl ks-btn-red text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Users className="w-4 h-4" />
+                <span>연맹 집결 (4인)</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
