@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BUILDINGS,
   BUILDING_LIST,
@@ -11,10 +11,12 @@ import {
   VIP_TIERS,
   computeTotalPower,
   TECH_TREE,
+  TROOP_TIERS,
   createInitialGameState,
   getBuildingUpgradeCost,
 } from '../data/gameData';
 import type { BuildingId, ChatChannel, EventCenterId, GameState, GovernorGearSlot, MailEntry, MailReward, MarchReport, Resources, TroopClass, WorldTile } from '../types';
+import type { GachaPullResult } from '../types';
 import { sound } from './sound';
 
 const STORAGE_KEY = 'goryeo_kingshot_save_v7';
@@ -80,6 +82,8 @@ function loadSavedState(): GameState {
 export function useGameState() {
   const [state, setState] = useState<GameState>(loadSavedState);
   const [toast, setToast] = useState<string | null>(null);
+  const stateRef = useRef<GameState>(state);
+  stateRef.current = state;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -147,7 +151,7 @@ export function useGameState() {
                 : def.produces === 'stone'
                 ? 'eco_masonry'
                 : 'eco_smelting';
-            const techMult = 1 + (prev.tech[techId] || 0) * 0.12;
+            const techMult = 1 + (prev.tech[techId] || 0) * 0.12 + (prev.tech.eco_commerce || 0) * 0.1;
             const workerMult = 0.5 + bs.workers * 0.35;
             const rate = def.baseProdPerSec * (1 + (bs.level - 1) * 0.45) * workerMult * prodBoost * moraleMult * techMult * seoBonus;
             nextResources[def.produces] += rate;
@@ -486,23 +490,30 @@ export function useGameState() {
     });
   }, [showToast]);
 
-  const trainTroops = useCallback((type: TroopClass, count: number) => {
+  const trainTroops = useCallback((type: TroopClass, count: number, selectedTier?: number) => {
     setState((prev) => {
       const tg = prev.troops[type];
       if (tg.trainingEndAt) {
         showToast('이미 병사를 훈련 중입니다.');
         return prev;
       }
-      const riceCost = count * (8 + tg.tier * 4);
-      const woodCost = count * (5 + tg.tier * 2);
-      const ironCost = count * (4 + tg.tier * 3);
+      const safeCount = Math.max(1, Math.floor(count));
+      const tierList = type !== 'monk' ? TROOP_TIERS[type] : null;
+      const useTier = selectedTier || tg.tier || 1;
+      const tierDef = tierList ? tierList.find((t) => t.tier === useTier) || tierList[0] : null;
+      const riceCost = tierDef ? safeCount * tierDef.cost.rice : safeCount * (8 + useTier * 4);
+      const woodCost = tierDef ? safeCount * tierDef.cost.wood : safeCount * (5 + useTier * 2);
+      const ironCost = tierDef ? safeCount * tierDef.cost.iron : safeCount * (4 + useTier * 3);
       if (prev.resources.rice < riceCost || prev.resources.wood < woodCost || prev.resources.iron < ironCost) {
         showToast('훈련 자원이 부족합니다!');
         return prev;
       }
-      const sec = Math.max(8, Math.round(count * 0.6));
+      const logisticsMult = 1 + (prev.tech.gro_logistics || 0) * 0.1;
+      const baseSec = tierDef ? safeCount * tierDef.secPerUnit : safeCount * 0.6;
+      const sec = Math.max(6, Math.round(baseSec / logisticsMult));
+      const unitLabel = tierDef ? `T${tierDef.tier} ${tierDef.name}` : tg.name;
       sound.drum();
-      showToast(`${tg.name} ${count}명 훈련 시작! (${sec}초)`);
+      showToast(`${unitLabel} ${safeCount}명 훈련 시작! (${sec}초)`);
       return {
         ...prev,
         resources: {
@@ -515,7 +526,8 @@ export function useGameState() {
           ...prev.troops,
           [type]: {
             ...tg,
-            trainingCount: count,
+            tier: Math.max(tg.tier, useTier),
+            trainingCount: safeCount,
             trainingEndAt: Date.now() + sec * 1000,
             trainingTotalSec: sec,
           },
@@ -524,10 +536,55 @@ export function useGameState() {
     });
   }, [showToast]);
 
+  const speedupTraining = useCallback((type: TroopClass) => {
+    setState((prev) => {
+      const tg = prev.troops[type];
+      if (!tg.trainingEndAt || tg.trainingEndAt <= Date.now()) {
+        showToast('진행 중인 병사 훈련이 없습니다.');
+        return prev;
+      }
+      const s1 = prev.bag.speedup_1m || 0;
+      const s5 = prev.bag.speedup_5m || 0;
+      let nextBag = prev.bag;
+      let nextRes = prev.resources;
+      let reduceMs = 60_000;
+      let label = '파발 가속령(1분)';
+      if (s1 > 0) {
+        nextBag = { ...prev.bag, speedup_1m: s1 - 1 };
+      } else if (s5 > 0) {
+        nextBag = { ...prev.bag, speedup_5m: s5 - 1 };
+        reduceMs = 300_000;
+        label = '금패 가속령(5분)';
+      } else if (prev.resources.eunbyeong >= 20) {
+        nextRes = { ...prev.resources, eunbyeong: prev.resources.eunbyeong - 20 };
+        reduceMs = 300_000;
+        label = '은병 20 즉시 가속';
+      } else {
+        showToast('가속령 또는 은병(20)이 부족합니다.');
+        return prev;
+      }
+      const nextEnd = tg.trainingEndAt - reduceMs;
+      const doneNow = nextEnd <= Date.now();
+      sound.upgrade();
+      showToast(doneNow ? `${tg.name} ${tg.trainingCount}명 즉시 훈련 완료!` : `${label} 적용!`);
+      return {
+        ...prev,
+        bag: nextBag,
+        resources: nextRes,
+        troops: {
+          ...prev.troops,
+          [type]: doneNow
+            ? { ...tg, count: tg.count + tg.trainingCount, trainingCount: 0, trainingEndAt: null, trainingTotalSec: 0 }
+            : { ...tg, trainingEndAt: nextEnd },
+        },
+      };
+    });
+  }, [showToast]);
+
   const promoteTroopTier = useCallback((type: TroopClass) => {
     setState((prev) => {
       const tg = prev.troops[type];
-      if (tg.tier >= 10) return prev;
+      if (tg.tier >= 5) return prev;
       const costIron = tg.tier * 350;
       const costRice = tg.tier * 400;
       if (prev.resources.iron < costIron || prev.resources.rice < costRice) {
@@ -551,33 +608,88 @@ export function useGameState() {
     });
   }, [showToast]);
 
-  const healAllTroops = useCallback(() => {
+  const healAllTroops = useCallback((requestedCount?: number) => {
     setState((prev) => {
-      let totalInjured = 0;
-      const nextTroops = { ...prev.troops };
-      (Object.keys(nextTroops) as TroopClass[]).forEach((tc) => {
-        totalInjured += nextTroops[tc].injured;
-        nextTroops[tc] = {
-          ...nextTroops[tc],
-          count: nextTroops[tc].count + nextTroops[tc].injured,
-          injured: 0,
-        };
-      });
-      if (totalInjured === 0) {
+      const totalAvailable = (Object.keys(prev.troops) as TroopClass[]).reduce(
+        (acc, tc) => acc + prev.troops[tc].injured,
+        0
+      );
+      if (totalAvailable === 0) {
         showToast('치료할 부상병이 없습니다.');
         return prev;
       }
-      const cost = totalInjured * 5;
+      const targetHeal = requestedCount ? Math.min(totalAvailable, Math.max(1, Math.floor(requestedCount))) : totalAvailable;
+      const medDiscount = Math.max(0.5, 1 - (prev.tech.gro_medicine || 0) * 0.08);
+      const cost = Math.max(1, Math.round(targetHeal * 5 * medDiscount));
       if (prev.resources.rice < cost) {
         showToast(`치료 미곡이 부족합니다 (${cost} 필요)`);
         return prev;
       }
+      let remaining = targetHeal;
+      const nextTroops = { ...prev.troops };
+      (Object.keys(nextTroops) as TroopClass[]).forEach((tc) => {
+        if (remaining <= 0) return;
+        const healHere = Math.min(nextTroops[tc].injured, remaining);
+        if (healHere > 0) {
+          nextTroops[tc] = {
+            ...nextTroops[tc],
+            count: nextTroops[tc].count + healHere,
+            injured: nextTroops[tc].injured - healHere,
+          };
+          remaining -= healHere;
+        }
+      });
       sound.upgrade();
-      showToast(`혜민국에서 부상병 ${totalInjured}명을 모두 치료했습니다!`);
+      showToast(`혜민국에서 부상병 ${targetHeal}명을 치료해 전투력이 복구되었습니다!`);
       return {
         ...prev,
         resources: { ...prev.resources, rice: prev.resources.rice - cost },
         troops: nextTroops,
+      };
+    });
+  }, [showToast]);
+
+  const requestAllianceHealHelp = useCallback(() => {
+    setState((prev) => {
+      const now = Date.now();
+      const totalAvailable = (Object.keys(prev.troops) as TroopClass[]).reduce(
+        (acc, tc) => acc + prev.troops[tc].injured,
+        0
+      );
+      if (totalAvailable === 0) {
+        showToast('도움을 요청할 부상병이 없습니다.');
+        return prev;
+      }
+      if (prev.hospitalHelpUsedAt && now - prev.hospitalHelpUsedAt < 60_000) {
+        const waitSec = Math.ceil((60_000 - (now - prev.hospitalHelpUsedAt)) / 1000);
+        showToast(`연맹 치료 도움 재요청까지 ${waitSec}초 남았습니다.`);
+        return prev;
+      }
+      const bonusHeal = Math.min(totalAvailable, 12);
+      let remaining = bonusHeal;
+      const nextTroops = { ...prev.troops };
+      (Object.keys(nextTroops) as TroopClass[]).forEach((tc) => {
+        if (remaining <= 0) return;
+        const healHere = Math.min(nextTroops[tc].injured, remaining);
+        if (healHere > 0) {
+          nextTroops[tc] = {
+            ...nextTroops[tc],
+            count: nextTroops[tc].count + healHere,
+            injured: nextTroops[tc].injured - healHere,
+          };
+          remaining -= healHere;
+        }
+      });
+      sound.skill();
+      showToast(`[고려] 개경 의병단 연맹 도움 도착! 부상병 ${bonusHeal}명 무료 즉시 치료!`);
+      return {
+        ...prev,
+        hospitalHelpUsedAt: now,
+        troops: nextTroops,
+        alliance: {
+          ...prev.alliance,
+          points: prev.alliance.points + 30,
+        },
       };
     });
   }, [showToast]);
@@ -592,6 +704,14 @@ export function useGameState() {
       if (!def) return prev;
       const lv = prev.tech[techId] || 0;
       if (lv >= def.maxLevel) return prev;
+      if (def.prereq && def.prereq.length > 0) {
+        const unmet = def.prereq.find((p) => (prev.tech[p.id] || 0) < p.level);
+        if (unmet) {
+          const preDef = TECH_TREE.find((t) => t.id === unmet.id);
+          showToast(`선행 연구 필요: ${preDef?.name || unmet.id} Lv.${unmet.level}`);
+          return prev;
+        }
+      }
       const mult = Math.pow(1.4, lv);
       const cost = {
         rice: Math.round((def.baseCost.rice || 0) * mult),
@@ -608,7 +728,8 @@ export function useGameState() {
         showToast('연구 자원이 부족합니다!');
         return prev;
       }
-      const sec = Math.max(10, Math.round(def.baseSec * (1 + lv * 0.35)));
+      const scholarSpeed = 1 + (prev.tech.gro_scholar || 0) * 0.08;
+      const sec = Math.max(8, Math.round((def.baseSec * (1 + lv * 0.35)) / scholarSpeed));
       sound.upgrade();
       showToast(`국자감 연구 시작: ${def.name} Lv.${lv + 1}`);
       return {
@@ -621,6 +742,57 @@ export function useGameState() {
           iron: prev.resources.iron - cost.iron,
         },
         activeResearch: { techId, endAt: Date.now() + sec * 1000, totalSec: sec },
+      };
+    });
+  }, [showToast]);
+
+  const speedupResearch = useCallback(() => {
+    setState((prev) => {
+      if (!prev.activeResearch || prev.activeResearch.endAt <= Date.now()) {
+        showToast('진행 중인 연구가 없습니다.');
+        return prev;
+      }
+      const s1 = prev.bag.speedup_1m || 0;
+      const s5 = prev.bag.speedup_5m || 0;
+      let nextBag = prev.bag;
+      let nextRes = prev.resources;
+      let reduceMs = 60_000;
+      let label = '파발 가속령(1분)';
+      if (s1 > 0) {
+        nextBag = { ...prev.bag, speedup_1m: s1 - 1 };
+      } else if (s5 > 0) {
+        nextBag = { ...prev.bag, speedup_5m: s5 - 1 };
+        reduceMs = 300_000;
+        label = '금패 가속령(5분)';
+      } else if (prev.resources.eunbyeong >= 20) {
+        nextRes = { ...prev.resources, eunbyeong: prev.resources.eunbyeong - 20 };
+        reduceMs = 300_000;
+        label = '은병 20 즉시 가속';
+      } else {
+        showToast('가속령 또는 은병(20)이 부족합니다.');
+        return prev;
+      }
+      const nextEnd = prev.activeResearch.endAt - reduceMs;
+      const doneNow = nextEnd <= Date.now();
+      const def = TECH_TREE.find((t) => t.id === prev.activeResearch?.techId);
+      sound.upgrade();
+      if (doneNow) {
+        const nextLv = (prev.tech[prev.activeResearch.techId] || 0) + 1;
+        showToast(`연구 완료: ${def?.name || '국자감 기술'} Lv.${nextLv}!`);
+        return {
+          ...prev,
+          bag: nextBag,
+          resources: nextRes,
+          tech: { ...prev.tech, [prev.activeResearch.techId]: nextLv },
+          activeResearch: null,
+        };
+      }
+      showToast(`${label} 적용!`);
+      return {
+        ...prev,
+        bag: nextBag,
+        resources: nextRes,
+        activeResearch: { ...prev.activeResearch, endAt: nextEnd },
       };
     });
   }, [showToast]);
@@ -663,49 +835,144 @@ export function useGameState() {
     });
   }, [showToast]);
 
-  const recruitHeroes = useCallback((times: 1 | 10): { heroId: string; isNew: boolean; shards: number }[] => {
-    const results: { heroId: string; isNew: boolean; shards: number }[] = [];
-    setState((prev) => {
-      const tokens = prev.bag.recruit_token || 0;
-      const eunCost = times === 10 ? 900 : 100;
-      const useTokens = tokens >= times;
-      if (!useTokens && prev.resources.eunbyeong < eunCost) {
-        showToast(`모집령 또는 은병(${eunCost})이 부족합니다!`);
-        return prev;
-      }
-      const nextHeroes = { ...prev.heroes };
-      for (let i = 0; i < times; i++) {
-        const roll = Math.random();
-        const pool =
-          roll < 0.25
-            ? HERO_LIST.filter((h) => h.rarity === 'SSR')
-            : roll < 0.65
-            ? HERO_LIST.filter((h) => h.rarity === 'SR')
-            : HERO_LIST.filter((h) => h.rarity === 'R');
-        const picked = pool[Math.floor(Math.random() * pool.length)];
-        const cur = nextHeroes[picked.id];
-        const isNew = !cur.unlocked;
-        const shards = isNew ? 10 : picked.rarity === 'SSR' ? 12 : 10;
-        nextHeroes[picked.id] = {
-          ...cur,
-          unlocked: true,
-          shards: cur.shards + shards,
-        };
-        results.push({ heroId: picked.id, isNew, shards });
-      }
-      sound.victory();
-      return {
-        ...prev,
-        bag: useTokens ? { ...prev.bag, recruit_token: tokens - times } : prev.bag,
-        resources: useTokens
-          ? prev.resources
-          : { ...prev.resources, eunbyeong: prev.resources.eunbyeong - eunCost },
-        heroes: nextHeroes,
-        stats: { ...prev.stats, recruitsDone: prev.stats.recruitsDone + times },
+  const recruitHeroes = useCallback(
+    (banner: 'normal' | 'advanced' = 'advanced', times: 1 | 10 = 1, useFree = false): GachaPullResult[] => {
+      const prev = stateRef.current;
+      const now = Date.now();
+      const prevTavern = prev.tavern || {
+        normalFreeUsed: false,
+        advancedFreeAt: 0,
+        pityCount: 0,
+        totalNormalPulls: 0,
+        totalAdvancedPulls: 0,
       };
-    });
-    return results;
-  }, [showToast]);
+
+      const canFreeNormal = banner === 'normal' && times === 1 && !prevTavern.normalFreeUsed;
+      const canFreeAdvanced = banner === 'advanced' && times === 1 && prevTavern.advancedFreeAt <= now;
+      const isFree = useFree && (canFreeNormal || canFreeAdvanced);
+
+      const silverKeys = prev.bag.silver_key || 0;
+      const goldTokens = prev.bag.recruit_token || 0;
+      const eunCost = banner === 'normal' ? (times === 10 ? 450 : 50) : times === 10 ? 900 : 100;
+
+      const payWithKey = !isFree && banner === 'normal' && silverKeys >= times;
+      const payWithToken = !isFree && banner === 'advanced' && goldTokens >= times;
+
+      if (!isFree && !payWithKey && !payWithToken && prev.resources.eunbyeong < eunCost) {
+        showToast(
+          banner === 'normal'
+            ? `은열쇠 또는 은병(${eunCost})이 부족합니다!`
+            : `황금 모집령 또는 은병(${eunCost})이 부족합니다!`
+        );
+        return [];
+      }
+
+      const results: GachaPullResult[] = [];
+      const nextHeroes = { ...prev.heroes };
+      const nextBag = { ...prev.bag };
+      let nextPity = prevTavern.pityCount;
+
+      const itemBundles = [
+        { itemId: 'xp_book', itemName: '병법 서책', itemIcon: '📜', itemCount: 3 },
+        { itemId: 'speedup_1m', itemName: '파발 가속령(1분)', itemIcon: '⚡', itemCount: 2 },
+        { itemId: 'chest_rice', itemName: '개경 군량미 상자', itemIcon: '🌾', itemCount: 1 },
+        { itemId: 'chest_wood', itemName: '송악 목재 상자', itemIcon: '🪵', itemCount: 1 },
+      ];
+
+      for (let i = 0; i < times; i++) {
+        if (banner === 'normal') {
+          const roll = Math.random();
+          if (roll < 0.36) {
+            const bundle = itemBundles[Math.floor(Math.random() * itemBundles.length)];
+            nextBag[bundle.itemId] = (nextBag[bundle.itemId] || 0) + bundle.itemCount;
+            results.push({
+              kind: 'item',
+              itemId: bundle.itemId,
+              itemName: bundle.itemName,
+              itemIcon: bundle.itemIcon,
+              itemCount: bundle.itemCount,
+              rarity: 'R',
+            });
+          } else {
+            const pool =
+              roll < 0.42
+                ? HERO_LIST.filter((h) => h.rarity === 'SSR')
+                : roll < 0.72
+                ? HERO_LIST.filter((h) => h.rarity === 'SR')
+                : HERO_LIST.filter((h) => h.rarity === 'R');
+            const picked = pool[Math.floor(Math.random() * pool.length)];
+            const cur = nextHeroes[picked.id];
+            const isNew = !cur.unlocked;
+            const shards = 10;
+            nextHeroes[picked.id] = { ...cur, unlocked: true, shards: cur.shards + shards };
+            results.push({ kind: 'hero', heroId: picked.id, isNew, shards, rarity: picked.rarity });
+          }
+        } else {
+          // Advanced banner with 10-pull SSR pity guarantee!
+          nextPity += 1;
+          const guaranteedSsr = nextPity >= 10;
+          const roll = Math.random();
+          const isSsr = guaranteedSsr || roll < 0.24;
+          const isSr = !isSsr && roll < 0.70;
+          if (isSsr) nextPity = 0;
+
+          if (!isSsr && !isSr && roll > 0.88) {
+            const bundle = itemBundles[Math.floor(Math.random() * itemBundles.length)];
+            nextBag[bundle.itemId] = (nextBag[bundle.itemId] || 0) + bundle.itemCount * 2;
+            results.push({
+              kind: 'item',
+              itemId: bundle.itemId,
+              itemName: bundle.itemName,
+              itemIcon: bundle.itemIcon,
+              itemCount: bundle.itemCount * 2,
+              rarity: 'R',
+            });
+          } else {
+            const pool = isSsr
+              ? HERO_LIST.filter((h) => h.rarity === 'SSR')
+              : isSr
+              ? HERO_LIST.filter((h) => h.rarity === 'SR')
+              : HERO_LIST.filter((h) => h.rarity === 'R');
+            const picked = pool[Math.floor(Math.random() * pool.length)];
+            const cur = nextHeroes[picked.id];
+            const isNew = !cur.unlocked;
+            const shards = 10;
+            nextHeroes[picked.id] = { ...cur, unlocked: true, shards: cur.shards + shards };
+            results.push({ kind: 'hero', heroId: picked.id, isNew, shards, rarity: picked.rarity });
+          }
+        }
+      }
+
+      if (payWithKey) nextBag.silver_key = silverKeys - times;
+      if (payWithToken) nextBag.recruit_token = goldTokens - times;
+
+      const nextResources =
+        isFree || payWithKey || payWithToken
+          ? prev.resources
+          : { ...prev.resources, eunbyeong: prev.resources.eunbyeong - eunCost };
+
+      const nextTavern = {
+        normalFreeUsed: prevTavern.normalFreeUsed || (isFree && banner === 'normal'),
+        advancedFreeAt: isFree && banner === 'advanced' ? now + 24 * 60 * 60 * 1000 : prevTavern.advancedFreeAt,
+        pityCount: nextPity,
+        totalNormalPulls: prevTavern.totalNormalPulls + (banner === 'normal' ? times : 0),
+        totalAdvancedPulls: prevTavern.totalAdvancedPulls + (banner === 'advanced' ? times : 0),
+      };
+
+      sound.victory();
+      setState((curr) => ({
+        ...curr,
+        bag: nextBag,
+        resources: nextResources,
+        heroes: nextHeroes,
+        tavern: nextTavern,
+        stats: { ...curr.stats, recruitsDone: curr.stats.recruitsDone + times },
+      }));
+
+      return results;
+    },
+    [showToast]
+  );
 
   const upgradeHero = useCallback((heroId: string, action: 'level' | 'star' | 'gear') => {
     setState((prev) => {
@@ -1923,9 +2190,12 @@ export function useGameState() {
     speedupBuilding,
     assignWorker,
     trainTroops,
+    speedupTraining,
     promoteTroopTier,
     healAllTroops,
+    requestAllianceHealHelp,
     startResearch,
+    speedupResearch,
     issueEdict,
     recruitHeroes,
     upgradeHero,

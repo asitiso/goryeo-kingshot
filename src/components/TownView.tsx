@@ -20,6 +20,10 @@ interface TownViewProps {
   onOpenEvents: (tab?: 'tiger' | 'waegu' | 'growth') => void;
   onOpenEdicts: () => void;
   onOpenChat: () => void;
+  onOpenTraining: (tc: 'infantry' | 'archer' | 'cavalry') => void;
+  onOpenAcademy: () => void;
+  onOpenTavern: () => void;
+  onOpenHospital: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
@@ -169,7 +173,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenEvents, onOpenEdicts, onOpenChat, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenEvents, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -2101,11 +2105,12 @@ export const TownView: React.FC<TownViewProps> = ({
                 };
               }
               if (ringBuildingId === 'barracks' || ringBuildingId === 'archery' || ringBuildingId === 'stables') {
+                const tc = ringBuildingId === 'barracks' ? 'infantry' : ringBuildingId === 'archery' ? 'archer' : 'cavalry';
                 return {
                   label: '훈련',
                   icon: <Swords className="w-6 h-6 text-[#ffe8a3]" />,
                   btnClass: 'ks-radial-btn text-[#fff5dc]',
-                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding(ringBuildingId); },
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onOpenTraining(tc); },
                 };
               }
               if (ringBuildingId === 'gukjagam') {
@@ -2113,7 +2118,7 @@ export const TownView: React.FC<TownViewProps> = ({
                   label: '연구',
                   icon: <BookOpen className="w-6 h-6 text-[#ffe8a3]" />,
                   btnClass: 'ks-radial-btn text-[#fff5dc]',
-                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding(ringBuildingId); },
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onOpenAcademy(); },
                 };
               }
               if (ringBuildingId === 'gwana') {
@@ -2129,7 +2134,7 @@ export const TownView: React.FC<TownViewProps> = ({
                   label: '치료',
                   icon: <HeartPulse className="w-6 h-6 text-[#ff9f96]" />,
                   btnClass: 'ks-radial-btn text-[#fff5dc]',
-                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('hyeminguk'); },
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onOpenHospital(); },
                 };
               }
               if (ringBuildingId === 'gaekgwan') {
@@ -2137,7 +2142,7 @@ export const TownView: React.FC<TownViewProps> = ({
                   label: '모집',
                   icon: <Sparkles className="w-6 h-6 text-[#ffe8a3]" />,
                   btnClass: 'ks-radial-btn text-[#fff5dc]',
-                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('gaekgwan'); },
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onOpenTavern(); },
                 };
               }
               if (ringBuildingId === 'wall') {
@@ -2469,10 +2474,11 @@ export const TownView: React.FC<TownViewProps> = ({
 
               {/* Shortcut 2: 병사 훈련 */}
               <button
+                data-drawer-training="true"
                 onClick={() => {
-                  const pos = TOWN_POSITIONS.barracks;
-                  jumpCamera(pos.x, pos.y, 0.80, 'barracks');
+                  sound.tap();
                   setLeftDrawerOpen(false);
+                  onOpenTraining('infantry');
                 }}
                 className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
               >
@@ -2482,19 +2488,18 @@ export const TownView: React.FC<TownViewProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="text-[10px] font-black text-[#fff5dc] leading-tight">병사 훈련</div>
                   <div className="text-[8.5px] font-bold text-[#a6e6b0] truncate">
-                    {state.buildings.barracks.level > 0
-                      ? '병영 Lv.' + state.buildings.barracks.level + ' · 훈련 이동'
-                      : '병영 미건설 · 부지 이동'}
+                    신보군·궁병·신기군 T1~T5 훈련
                   </div>
                 </div>
               </button>
 
               {/* Shortcut 3: 학당 연구 */}
               <button
+                data-drawer-academy="true"
                 onClick={() => {
-                  const pos = TOWN_POSITIONS.gukjagam;
-                  jumpCamera(pos.x, pos.y, 0.80, 'gukjagam');
+                  sound.tap();
                   setLeftDrawerOpen(false);
+                  onOpenAcademy();
                 }}
                 className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
               >
@@ -2504,12 +2509,33 @@ export const TownView: React.FC<TownViewProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="text-[10px] font-black text-[#fff5dc] leading-tight">학당 연구</div>
                   <div className="text-[8.5px] font-bold text-[#9de3f5] truncate">
-                    {state.buildings.gukjagam.level > 0
-                      ? '국자감 Lv.' + state.buildings.gukjagam.level + ' · 연구 이동'
-                      : '국자감 미건설 · 부지 이동'}
+                    {state.activeResearch ? '국자감 연구 진행 중 · 가속' : '성장·경제·전투 3트리 연구'}
                   </div>
                 </div>
               </button>
+
+              {/* Shortcut 4: 혜민국 치료 (when wounded > 0) */}
+              {Object.values(state.troops).reduce((a, t) => a + t.injured, 0) > 0 && (
+                <button
+                  data-drawer-hospital="true"
+                  onClick={() => {
+                    sound.tap();
+                    setLeftDrawerOpen(false);
+                    onOpenHospital();
+                  }}
+                  className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#e07a5f] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ff9f96]/80 flex items-center justify-center shrink-0">
+                    <HeartPulse className="w-4 h-4 text-[#ff9f96]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10px] font-black text-[#fff5dc] leading-tight">혜민국 치료</div>
+                    <div className="text-[8.5px] font-bold text-[#ffb4a8] truncate">
+                      부상병 {Object.values(state.troops).reduce((a, t) => a + t.injured, 0)}명 대기
+                    </div>
+                  </div>
+                </button>
+              )}
             </div>
 
             {/* Right-edge Collapse Handle (◀) */}

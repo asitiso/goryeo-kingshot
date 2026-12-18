@@ -38,8 +38,12 @@ interface BuildingModalProps {
   onHealAll: () => void;
   onStartResearch: (techId: string) => void;
   onIssueEdict: (edictId: string) => void;
-  onRecruit: (times: 1 | 10) => { heroId: string; isNew: boolean; shards: number }[];
+  onRecruit: (banner: 'normal' | 'advanced', times: 1 | 10, useFree?: boolean) => import('../types').GachaPullResult[];
   onStartDefense: () => void;
+  onOpenTraining: (tc: 'infantry' | 'archer' | 'cavalry') => void;
+  onOpenAcademy: () => void;
+  onOpenTavern: () => void;
+  onOpenHospital: () => void;
 }
 
 export const BuildingModal: React.FC<BuildingModalProps> = ({
@@ -56,6 +60,10 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
   onIssueEdict,
   onRecruit,
   onStartDefense,
+  onOpenTraining,
+  onOpenAcademy,
+  onOpenTavern,
+  onOpenHospital,
 }) => {
   const def = BUILDINGS[buildingId];
   const bs = state.buildings[buildingId];
@@ -88,9 +96,12 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
       : null;
 
   const handleRecruit = (times: 1 | 10) => {
-    const res = onRecruit(times);
-    if (res.length > 0) {
-      setGachaResults(res);
+    const res = onRecruit('advanced', times, false);
+    const mapped = res
+      .filter((r) => r.kind === 'hero' && r.heroId)
+      .map((r) => ({ heroId: r.heroId!, isNew: Boolean(r.isNew), shards: r.shards || 10 }));
+    if (mapped.length > 0) {
+      setGachaResults(mapped);
     }
   };
 
@@ -100,7 +111,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#d6a954]/35 bg-[#ecdbb7]">
           <div className="flex items-center gap-2.5">
-            <div className="w-12 h-12 rounded-xl bg-[#271e16] border border-[#e6b85c]/50 p-1 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-[#5a361a] border border-[#e6b85c]/50 p-1 flex items-center justify-center shrink-0">
               <AssetImg assetKey={displayAssetKey} className="w-full h-full object-contain" />
             </div>
             <div>
@@ -314,7 +325,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   <AssetImg assetKey="icon_scroll" alt="조정 교서" className="w-5 h-5 object-contain shrink-0" />
                   조정 교서 (6종 발령)
                 </h4>
-                <span className="text-[10px] text-[#9be8d2]">
+                <span className="text-[10px] text-[#1b6e5e]">
                   민심 {state.morale}% · 건강 {state.health}%
                 </span>
               </div>
@@ -359,11 +370,60 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             </div>
           )}
 
+          {/* v14 Quick Launch to Dedicated Kingshot Modals */}
+          {(buildingId === 'barracks' || buildingId === 'archery' || buildingId === 'stables') && (
+            <button
+              onClick={() => {
+                sound.tap();
+                onOpenTraining(buildingId === 'barracks' ? 'infantry' : buildingId === 'archery' ? 'archer' : 'cavalry');
+              }}
+              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Swords className="w-4 h-4" />
+              병사 훈련소 입장 (T1 ~ T5)
+            </button>
+          )}
+          {buildingId === 'gukjagam' && (
+            <button
+              onClick={() => {
+                sound.tap();
+                onOpenAcademy();
+              }}
+              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4" />
+              국자감 3트리 기술 연구소 입장
+            </button>
+          )}
+          {buildingId === 'hyeminguk' && (
+            <button
+              onClick={() => {
+                sound.tap();
+                onOpenHospital();
+              }}
+              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <HeartPulse className="w-4 h-4" />
+              혜민국 부상병 치료실 입장
+            </button>
+          )}
+          {buildingId === 'gaekgwan' && (
+            <button
+              onClick={() => {
+                sound.tap();
+                onOpenTavern();
+              }}
+              className="w-full py-2.5 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              개경 객관 영웅 모집 입장
+            </button>
+          )}
           {/* BARRACKS / ARCHERY / STABLES: Troop Training & Tier Promotion */}
           {bs.level > 0 && troopClassForBuilding && (
             <div className="space-y-2.5">
               {/* Counter Triangle Banner */}
-              <div className="rounded-xl bg-[#182622] border border-[#5ca490]/45 p-2 text-center text-[11px] font-bold text-[#a9eedb]">
+              <div className="rounded-xl bg-[#f3e1bc] border-2 border-[#b98d4b] p-2 text-center text-[11px] font-black text-[#4d2809]">
                 병종 상성: 신보군(보병) &gt; 신기군(기병) &gt; 고려 궁병 &gt; 신보군(보병)
               </div>
 
@@ -499,7 +559,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           {/* HYEMINGUK: Infirmary Healing */}
           {bs.level > 0 && buildingId === 'hyeminguk' && (
             <div className="rounded-xl bg-[#e7d4ad] border border-[#5ca490]/45 p-3 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-black text-[#9be8d2]">
+              <div className="flex items-center gap-2 text-xs font-black text-[#1b6e5e]">
                 <HeartPulse className="w-4 h-4" />
                 <span>부상병 치료 및 백성 구호</span>
               </div>
@@ -566,7 +626,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                     }`}
                   />
                   <div className="relative z-10 text-xs font-black text-center mb-2 flex items-center justify-center gap-1.5">
-                    <span className={revealTier === 'SSR' ? 'text-[#7d3f04]' : 'text-[#9be8d2]'}>
+                    <span className={revealTier === 'SSR' ? 'text-[#7d3f04]' : 'text-[#1b6e5e]'}>
                       {revealTier === 'SSR'
                         ? '👑 황금 대길! 고려 전설 명장 출현!'
                         : revealTier === 'SR'
@@ -588,10 +648,10 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                           style={{ animationDelay: `${idx * 70}ms` }}
                           className={`relative overflow-hidden rounded-lg p-1 text-center border animate-card-reveal ${
                             h.rarity === 'SSR'
-                              ? 'border-[#ffd873] bg-[#4a3210]/90 shadow-[0_0_12px_rgba(255,216,115,0.5)]'
+                              ? 'border-[#ffd873] bg-[#fae090] shadow-[0_0_12px_rgba(255,216,115,0.5)]'
                               : h.rarity === 'SR'
-                              ? 'border-[#6bb9a4] bg-[#193b32]/90 shadow-[0_0_10px_rgba(107,185,164,0.4)]'
-                              : 'border-[#8a7a66] bg-[#241e18]/85'
+                              ? 'border-[#6bb9a4] bg-[#e7d4ff] shadow-[0_0_10px_rgba(107,185,164,0.4)]'
+                              : 'border-[#8a7a66] bg-[#efe0be]'
                           }`}
                         >
                           {h.rarity !== 'R' && (

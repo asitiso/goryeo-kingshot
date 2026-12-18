@@ -110,6 +110,45 @@ export interface TechDef {
   baseCost: Partial<Resources>;
   baseSec: number;
   effectPerLevel: string;
+  percentPerLevel: number;
+  effectLabel: string;
+  row: number; // 0..3 visual tree row
+  col: number; // 0 | 1 | 2 visual tree column (0=left, 1=center, 2=right)
+  prereq?: { id: string; level: number }[];
+  icon: string;
+}
+
+export interface TroopTierDef {
+  tier: number; // 1..5
+  name: string;
+  hanja: string;
+  atk: number;
+  def: number;
+  hp: number;
+  power: number;
+  cost: { rice: number; wood: number; iron: number };
+  secPerUnit: number;
+  unlockBuildingLevel: number;
+}
+
+export interface GachaPullResult {
+  kind: 'hero' | 'item';
+  heroId?: string;
+  isNew?: boolean;
+  shards?: number;
+  itemId?: string;
+  itemName?: string;
+  itemIcon?: string;
+  itemCount?: number;
+  rarity: HeroRarity;
+}
+
+export interface TavernState {
+  normalFreeUsed: boolean;
+  advancedFreeAt: number; // timestamp ms
+  pityCount: number; // 0..9, 10th pull guarantees SSR
+  totalNormalPulls: number;
+  totalAdvancedPulls: number;
 }
 
 export interface EdictDef {
@@ -342,6 +381,8 @@ export interface GameState {
     claimedMilestones?: Record<EventCenterId, number[]>;
     growthMissionsClaimed?: string[];
   };
+  tavern?: TavernState;
+  hospitalHelpUsedAt?: number;
   mails?: MailEntry[];
   chatMessages?: ChatMessage[];
   chatUnread?: number;

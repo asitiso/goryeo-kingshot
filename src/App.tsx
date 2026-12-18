@@ -10,6 +10,10 @@ import { WorldMapView } from './components/WorldMapView';
 import { EventsModal } from './components/EventsModal';
 import { MailModal } from './components/MailModal';
 import { ChatDrawer } from './components/ChatDrawer';
+import { TavernModal } from './components/TavernModal';
+import { TrainingModal } from './components/TrainingModal';
+import { AcademyModal } from './components/AcademyModal';
+import { HospitalModal } from './components/HospitalModal';
 import { AllianceView } from './components/AllianceView';
 import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
@@ -40,6 +44,10 @@ export default function App() {
   const [showVip, setShowVip] = useState(false);
   const [showMail, setShowMail] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  const [showTavern, setShowTavern] = useState(false);
+  const [trainingClass, setTrainingClass] = useState<'infantry' | 'archer' | 'cavalry' | null>(null);
+  const [showAcademy, setShowAcademy] = useState(false);
+  const [showHospital, setShowHospital] = useState(false);
 
   useEffect(() => {
     sound.setEnabled(game.state.soundEnabled);
@@ -147,6 +155,10 @@ export default function App() {
                   onUpgradeBuilding={game.startBuildingUpgrade}
                   onSpeedupBuilding={game.speedupBuilding}
                   onSwitchTab={setActiveTab}
+                  onOpenTraining={(tc) => setTrainingClass(tc)}
+                  onOpenAcademy={() => setShowAcademy(true)}
+                  onOpenTavern={() => setShowTavern(true)}
+                  onOpenHospital={() => setShowHospital(true)}
                   onWaveVictory={game.recordWaveVictory}
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
@@ -177,10 +189,7 @@ export default function App() {
                 <HeroesView
                   state={game.state}
                   onUpgradeHero={game.upgradeHero}
-                  onOpenTavern={() => {
-                    setActiveTab('town');
-                    setSelectedBuilding('gaekgwan');
-                  }}
+                  onOpenTavern={() => setShowTavern(true)}
                 />
               )}
 
@@ -233,6 +242,22 @@ export default function App() {
                 onIssueEdict={game.issueEdict}
                 onRecruit={game.recruitHeroes}
                 onStartDefense={() => launchUnifiedBattle('boss')}
+                onOpenTraining={(tc) => {
+                  setSelectedBuilding(null);
+                  setTrainingClass(tc);
+                }}
+                onOpenAcademy={() => {
+                  setSelectedBuilding(null);
+                  setShowAcademy(true);
+                }}
+                onOpenTavern={() => {
+                  setSelectedBuilding(null);
+                  setShowTavern(true);
+                }}
+                onOpenHospital={() => {
+                  setSelectedBuilding(null);
+                  setShowHospital(true);
+                }}
               />
             )}
 
@@ -259,6 +284,46 @@ export default function App() {
                 onMarkRead={game.markMailRead}
                 onClaimMail={game.claimMail}
                 onClaimAll={game.claimAllMails}
+              />
+            )}
+
+            {/* v14 Kingshot Hero Tavern Gacha Modal (객관 모집) */}
+            {showTavern && (
+              <TavernModal
+                state={game.state}
+                onClose={() => setShowTavern(false)}
+                onRecruit={game.recruitHeroes}
+              />
+            )}
+
+            {/* v14 Kingshot Troop Training Modal (병사 훈련 T1~T5) */}
+            {trainingClass && (
+              <TrainingModal
+                state={game.state}
+                initialClass={trainingClass}
+                onClose={() => setTrainingClass(null)}
+                onTrain={game.trainTroops}
+                onSpeedupTraining={game.speedupTraining}
+              />
+            )}
+
+            {/* v14 Kingshot Academy 3-Tree Visual Tech Graph (국자감 연구) */}
+            {showAcademy && (
+              <AcademyModal
+                state={game.state}
+                onClose={() => setShowAcademy(false)}
+                onStartResearch={game.startResearch}
+                onSpeedupResearch={game.speedupResearch}
+              />
+            )}
+
+            {/* v14 Kingshot Hospital Healing Modal (혜민국 치료) */}
+            {showHospital && (
+              <HospitalModal
+                state={game.state}
+                onClose={() => setShowHospital(false)}
+                onHealTroops={game.healAllTroops}
+                onRequestAllianceHelp={game.requestAllianceHealHelp}
               />
             )}
 
