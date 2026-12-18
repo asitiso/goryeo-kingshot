@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   BookOpen,
+  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Zap,
@@ -106,6 +107,8 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
 }) => {
   const [topTab, setTopTab] = useState<TopSubTab>('roster');
   const [selectedId, setSelectedId] = useState<string>('gang_gamchan');
+  const [classFilter, setClassFilter] = useState<'all' | 'infantry' | 'cavalry' | 'archer'>('all');
+  const [sortBy, setSortBy] = useState<'power' | 'level'>('power');
   const [innerTab, setInnerTab] = useState<InnerTab>('skills');
   const [skillTrack, setSkillTrack] = useState<'conquest' | 'expedition'>('expedition');
   const [selectedGearSlot, setSelectedGearSlot] = useState<HeroGearSlot>('helm');
@@ -133,12 +136,33 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   const starSeg = selectedState.starSegments || 0;
   const segShardNeed = Math.max(2, selectedState.stars * 2);
 
+  const filteredSortedHeroes = useMemo(() => {
+    const rarityRank: Record<string, number> = { SSR: 3, SR: 2, R: 1 };
+    const filtered = HERO_LIST.filter((h) => classFilter === 'all' || h.troopClass === classFilter);
+    return [...filtered].sort((a, b) => {
+      const ua = state.heroes[a.id]?.unlocked ? 1 : 0;
+      const ub = state.heroes[b.id]?.unlocked ? 1 : 0;
+      if (ub !== ua) return ub - ua;
+      if (sortBy === 'level') {
+        const la = getEffectiveHeroLevel(a.id, state);
+        const lb = getEffectiveHeroLevel(b.id, state);
+        if (lb !== la) return lb - la;
+      } else {
+        const pa = getHeroStats(a.id, state).power;
+        const pb = getHeroStats(b.id, state).power;
+        if (pb !== pa) return pb - pa;
+      }
+      return (rarityRank[b.rarity] || 0) - (rarityRank[a.rarity] || 0);
+    });
+  }, [classFilter, sortBy, state]);
+
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const currentHeroIdx = HERO_LIST.findIndex((h) => h.id === selectedDef.id);
+  const navList = filteredSortedHeroes.length > 0 ? filteredSortedHeroes : HERO_LIST;
+  const currentHeroIdx = Math.max(0, navList.findIndex((h) => h.id === selectedDef.id));
   const stepHero = (dir: -1 | 1) => {
-    const nextIdx = (currentHeroIdx + dir + HERO_LIST.length) % HERO_LIST.length;
+    const nextIdx = (currentHeroIdx + dir + navList.length) % navList.length;
     sound.tap();
-    setSelectedId(HERO_LIST[nextIdx].id);
+    setSelectedId(navList[nextIdx].id);
   };
   const onStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const t = e.touches[0];
@@ -272,9 +296,62 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
          ============================================================ */}
       {topTab === 'roster' && (
         <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 pb-4">
+          {/* v28 1-Tap Class Filter Chips + Power/Level Sort Toggle */}
+          <div className="flex items-center justify-between gap-1.5" data-testid="hero-filter-bar">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'all' as const, label: '전체' },
+                  { id: 'infantry' as const, label: '보병' },
+                  { id: 'cavalry' as const, label: '기병' },
+                  { id: 'archer' as const, label: '궁병' },
+                ] as const
+              ).map((chip) => {
+                const active = classFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    data-testid={'hero-filter-' + chip.id}
+                    onClick={() => {
+                      sound.tap();
+                      setClassFilter(chip.id);
+                      const list = HERO_LIST.filter((hh) => chip.id === 'all' || hh.troopClass === chip.id);
+                      if (list.length > 0 && !list.some((hh) => hh.id === selectedId)) {
+                        const firstUnlocked = list.find((hh) => state.heroes[hh.id]?.unlocked) || list[0];
+                        setSelectedId(firstUnlocked.id);
+                      }
+                    }}
+                    className={[
+                      'min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-black shrink-0 cursor-pointer active:scale-95 transition-all',
+                      active
+                        ? 'ks-btn-gold text-[#2b1504] shadow-sm'
+                        : 'ks-card-inset text-[#5c3b1a] border border-[#b98d4b]',
+                    ].join(' ')}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              data-testid="hero-sort-toggle"
+              onClick={() => {
+                sound.tap();
+                setSortBy((prev) => (prev === 'power' ? 'level' : 'power'));
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl ks-btn-wood border border-[#c99546] text-[10.5px] font-black text-[#ffe478] flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+              title="명장 정렬 기준 전환"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#ffd95e]" />
+              <span>{sortBy === 'power' ? '전투력순' : '레벨순'}</span>
+            </button>
+          </div>
+
           {/* Compact Horizontal Hero Selector Ribbon */}
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {HERO_LIST.map((h) => {
+            {filteredSortedHeroes.map((h) => {
               const hs = state.heroes[h.id];
               const isSel = h.id === selectedDef.id;
               const hEffLv = getEffectiveHeroLevel(h.id, state);
@@ -356,7 +433,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
               </button>
               <div className="flex flex-col items-center min-w-0">
                 <div className="text-[10px] font-black text-[#6e441c] leading-none">
-                  좌우 스와이프로 명장 전환 ({currentHeroIdx + 1}/{HERO_LIST.length})
+                  좌우 스와이프로 명장 전환 ({currentHeroIdx + 1}/{navList.length})
                 </div>
                 <div className="text-[13px] font-black text-[#2d1b0e] truncate mt-0.5">
                   {selectedDef.name} · {selectedDef.title}

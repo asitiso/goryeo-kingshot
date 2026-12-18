@@ -93,7 +93,13 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
     });
   };
 
-  const applyPreset = (preset: (typeof TROOP_RATIO_PRESETS)[number]) => {
+  const QUICK_RATIO_PRESETS = [
+    { id: 'balanced', name: '균형', ratioText: '5:2:3', inf: 50, cav: 20, arc: 30 },
+    { id: 'siege', name: '공성', ratioText: '4:2:4', inf: 40, cav: 20, arc: 40 },
+    { id: 'defense', name: '수성', ratioText: '6:2:2', inf: 60, cav: 20, arc: 20 },
+  ] as const;
+
+  const applyQuickRatio = (preset: (typeof QUICK_RATIO_PRESETS)[number]) => {
     sound.tap();
     setActivePresetId(preset.id);
     setTroopMix(computeFromRatio(preset.inf, preset.cav, preset.arc));
@@ -111,7 +117,7 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
     return heroPow + totalSent * 55;
   }, [selectedHeroes, state, totalSent]);
 
-  const activePreset = TROOP_RATIO_PRESETS.find((p) => p.id === activePresetId);
+  const activePreset = QUICK_RATIO_PRESETS.find((p) => p.id === activePresetId) || TROOP_RATIO_PRESETS.find((p) => p.id === activePresetId);
 
   return (
     <div
@@ -318,24 +324,47 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              {TROOP_RATIO_PRESETS.map((p) => {
+            {/* v28 44px 1-Tap Troop Ratio Preset Pills */}
+            <div className="grid grid-cols-3 gap-1.5" data-testid="march-quick-ratio-bar">
+              {QUICK_RATIO_PRESETS.map((p) => {
                 const active = activePresetId === p.id;
                 return (
                   <button
                     key={p.id}
+                    type="button"
                     data-testid={`ratio-preset-${p.id}`}
-                    onClick={() => applyPreset(p)}
+                    onClick={() => applyQuickRatio(p)}
                     className={[
-                      'py-1.5 px-1 rounded-xl flex flex-col items-center cursor-pointer transition-all',
-                      active ? 'ks-btn-gold' : 'ks-card-inset text-[#4a2b13] border border-[#b98d4b]',
+                      'min-h-[44px] py-2 px-1.5 rounded-xl flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-all',
+                      active ? 'ks-btn-gold text-[#2b1504] shadow-sm' : 'ks-card-inset text-[#4a2b13] border border-[#b98d4b]',
                     ].join(' ')}
                   >
-                    <span className="text-[10px] font-black leading-tight">{p.name}</span>
-                    <span className="text-[9px] font-black opacity-90 tabular-nums">{p.ratioText}</span>
+                    <span className="text-[11px] font-black leading-tight">{p.name} {p.ratioText}</span>
+                    <span className="text-[8.5px] font-bold opacity-85 tabular-nums mt-0.5">
+                      보{p.inf}% · 기{p.cav}% · 궁{p.arc}%
+                    </span>
                   </button>
                 );
               })}
+            </div>
+
+            {/* v28 Inline Visual Counter Triangle Guide Bar */}
+            <div
+              data-testid="march-counter-triangle"
+              className="px-2.5 py-1.5 rounded-xl bg-[#efe0bf] border border-[#cfa86a] flex items-center justify-between gap-1 text-[9.5px] font-black text-[#4a280d]"
+            >
+              <div className="flex items-center gap-1 flex-wrap">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#b52a20]/15 text-[#9c1f16] border border-[#b52a20]/35">보병</span>
+                <span className="text-[#8a5312]">▶</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#d98a0c]/15 text-[#8a4d04] border border-[#d98a0c]/40">기병</span>
+                <span className="text-[#8a5312]">▶</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#1d7366]/15 text-[#14574d] border border-[#1d7366]/35">궁병</span>
+                <span className="text-[#8a5312]">▶</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#b52a20]/15 text-[#9c1f16] border border-[#b52a20]/35">보병</span>
+              </div>
+              <span className="px-1.5 py-0.5 rounded-full bg-[#3e2412] text-[#ffe478] text-[9px] shrink-0">
+                상성 +10%
+              </span>
             </div>
 
             {/* Live Sliders */}

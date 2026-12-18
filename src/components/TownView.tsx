@@ -237,7 +237,7 @@ interface LiveFloatText {
 }
 interface LiveVfx {
   id: number;
-  kind: 'slash_crescent' | 'shockwave' | 'ring' | 'explosion' | 'smoke' | 'heal' | 'boss_telegraph' | 'spark';
+  kind: 'slash_crescent' | 'shockwave' | 'ring' | 'explosion' | 'smoke' | 'heal' | 'boss_telegraph' | 'spark' | 'move_ripple';
   x: number; y: number;
   vx?: number; vy?: number;
   angle?: number;
@@ -259,6 +259,8 @@ export const TownView: React.FC<TownViewProps> = ({
   const [cam, setCam] = useState({ x: WORLD_W * 0.5, y: 905, zoom: 0.62 });
   const [smoothCam, setSmoothCam] = useState(false);
   const [highlightBuildingId, setHighlightBuildingId] = useState<BuildingId | null>(null);
+  const [killStreak, setKillStreak] = useState(0);
+  const lastStreakRef = useRef(0);
   const [clock, setClock] = useState(() => performance.now() / 1000);
   const [harvestEffects, setHarvestEffects] = useState<HarvestEffect[]>([]);
   const [buildBursts, setBuildBursts] = useState<
@@ -456,7 +458,7 @@ export const TownView: React.FC<TownViewProps> = ({
     waveNum: state.defenseWave, mode: combatMode as UnifiedCombatMode,
     gateHp: 1100, gateMaxHp: 1100, specialQueue: [] as EnemyKind[],
     spawnTimer: 0.45, watchtowerCd: 0.5, wallCannonCd: 1.1, rapidFireTimer: 0, rapidFireCd: 0, emergencyHealCd: 0,
-    kills: 0, waveKills: 0, tigerDamage: 0, lootRice: 0, lootEun: 0, shake: 0, nextId: 1,
+    kills: 0, waveKills: 0, streak: 0, streakTimer: 0, moveTarget: null as { x: number; y: number } | null, tigerDamage: 0, lootRice: 0, lootEun: 0, shake: 0, nextId: 1,
     heroes: [] as LiveHero[], guards: [] as LiveGuard[], enemies: [] as LiveEnemy[],
     projectiles: [] as LiveProjectile[], loots: [] as LiveLoot[], floats: [] as LiveFloatText[], vfx: [] as LiveVfx[],
   });
@@ -540,7 +542,7 @@ export const TownView: React.FC<TownViewProps> = ({
     sim.gateMaxHp = computeDefenseMaxHp(st);
     sim.gateHp = sim.gateMaxHp;
     sim.enemies = []; sim.projectiles = []; sim.loots = []; sim.vfx = [];
-    sim.kills = 0; sim.waveKills = 0; sim.tigerDamage = 0; sim.lootRice = 0; sim.lootEun = 0;
+    sim.kills = 0; sim.waveKills = 0; sim.streak = 0; sim.streakTimer = 0; sim.moveTarget = null; sim.tigerDamage = 0; sim.lootRice = 0; sim.lootEun = 0;
     sim.spawnTimer = 0.65;
 
     const squadIds = (st.squad.length > 0 ? st.squad : ['gang_gamchan', 'yang_gyu', 'cheok_jungyeong'])
@@ -855,6 +857,7 @@ export const TownView: React.FC<TownViewProps> = ({
         const leaderHero = sim.heroes.find((hh) => hh.isLeader);
         const hIdx = sim.heroes.indexOf(h);
         if (h.isLeader && joyRef.current.active && joyMag > 0.05) {
+          sim.moveTarget = null;
           const vx = joyRef.current.dx * h.speed * 1.18;
           const vy = joyRef.current.dy * h.speed * 1.18;
           h.x = Math.max(210, Math.min(W - 210, h.x + vx * dt));
@@ -899,6 +902,23 @@ export const TownView: React.FC<TownViewProps> = ({
                 sim.floats.push({ id: sim.nextId++, x: nearE.x, y: nearE.y - 24, text: '-' + dmg, color: '#fff9e6', age: 0, size: 15 });
               }
             }
+          }
+        } else if (h.isLeader && sim.moveTarget) {
+          const mdx = sim.moveTarget.x - h.x;
+          const mdy = sim.moveTarget.y - h.y;
+          const mdist = Math.hypot(mdx, mdy);
+          if (mdist <= 14) {
+            sim.moveTarget = null;
+            h.isMoving = false;
+          } else {
+            const spd = h.speed * 1.16;
+            const vx = (mdx / mdist) * spd;
+            const vy = (mdy / mdist) * spd;
+            h.x = Math.max(210, Math.min(W - 210, h.x + vx * dt));
+            h.y = Math.max(46, Math.min(H - 28, h.y + vy * dt));
+            h.isMoving = true;
+            h.walkPhase += dt * 11;
+            if (Math.abs(vx) > 2) h.facingLeft = vx < 0;
           }
         } else if (!h.isLeader && leaderHero && joyRef.current.active && joyMag > 0.08 && Math.hypot(leaderHero.x - h.x, leaderHero.y - h.y) > 130) {
           // Allied heroes subtly rally toward the moving Commander
@@ -1130,6 +1150,8 @@ export const TownView: React.FC<TownViewProps> = ({
         if (e.hp <= 0) {
           sim.kills += 1;
           sim.waveKills += 1;
+          sim.streak += 1;
+          sim.streakTimer = 5.5;
           const isBig = e.kind === 'boss' || e.kind === 'tiger';
           const dropCount = isBig ? 4 : 2;
           for (let d = 0; d < dropCount; d++) {
@@ -1153,6 +1175,14 @@ export const TownView: React.FC<TownViewProps> = ({
         } else aliveEnemies.push(e);
       }
       sim.enemies = aliveEnemies;
+      if (sim.streakTimer > 0) {
+        sim.streakTimer = Math.max(0, sim.streakTimer - dt);
+        if (sim.streakTimer <= 0) sim.streak = 0;
+      }
+      if (sim.streak !== lastStreakRef.current) {
+        lastStreakRef.current = sim.streak;
+        setKillStreak(sim.streak);
+      }
 
       // Seamless non-stop wave progression in standard mode
       if (sim.mode === 'standard' && sim.waveKills >= KILLS_PER_WAVE) {
@@ -1802,6 +1832,27 @@ export const TownView: React.FC<TownViewProps> = ({
       setFloatingJoy({ active: false, originX: 0, originY: 0, dx: 0, dy: 0 });
       if (movedDist < 8) {
         spawnTapRipple(e.clientX, e.clientY);
+        const rect = viewportRef.current?.getBoundingClientRect();
+        if (rect) {
+          const c = camRef.current;
+          const lx = e.clientX - rect.left;
+          const ly = e.clientY - rect.top;
+          const wx = c.x + (lx - rect.width / 2) / c.zoom;
+          const wy = c.y + (ly - rect.height / 2) / c.zoom;
+          const battleX = Math.max(210, Math.min(WORLD_W - 210, wx));
+          const battleY = Math.max(46, Math.min(BATTLE_H - 28, wy - TOWN_H));
+          simRef.current.moveTarget = { x: battleX, y: battleY };
+          simRef.current.vfx.push({
+            id: simRef.current.nextId++,
+            kind: 'move_ripple',
+            x: battleX,
+            y: battleY,
+            radius: 44,
+            color: '#ffe478',
+            age: 0,
+            maxAge: 0.65,
+          });
+        }
       }
       pointersRef.current.delete(e.pointerId);
       return;
@@ -2859,6 +2910,36 @@ export const TownView: React.FC<TownViewProps> = ({
                   />
                 </div>
               ))}
+
+              {/* v28 Softly Drifting Golden Fireflies across the Goryeo Valley */}
+              {[
+                { x: 220, y: 310, d: 0, s: 5 }, { x: 380, y: 245, d: 0.6, s: 4 },
+                { x: 520, y: 360, d: 1.2, s: 6 }, { x: 670, y: 270, d: 1.9, s: 4 },
+                { x: 810, y: 345, d: 0.4, s: 5 }, { x: 300, y: 495, d: 2.3, s: 5 },
+                { x: 475, y: 530, d: 1.5, s: 4 }, { x: 620, y: 470, d: 2.8, s: 6 },
+                { x: 760, y: 580, d: 0.9, s: 5 }, { x: 250, y: 710, d: 1.7, s: 4 },
+                { x: 430, y: 760, d: 3.1, s: 5 }, { x: 590, y: 720, d: 2.1, s: 5 },
+                { x: 740, y: 790, d: 0.3, s: 4 }, { x: 340, y: 980, d: 1.4, s: 5 },
+                { x: 540, y: 1050, d: 2.6, s: 6 }, { x: 720, y: 1010, d: 0.8, s: 4 },
+              ].map((f, idx) => (
+                <div
+                  key={'firefly_' + idx}
+                  data-town-firefly="true"
+                  className="absolute rounded-full animate-ks-firefly"
+                  style={{
+                    left: f.x,
+                    top: f.y,
+                    width: f.s,
+                    height: f.s,
+                    animationDelay: f.d + 's',
+                    animationDuration: (3.8 + (idx % 4) * 0.75) + 's',
+                    background: isNight ? '#fff3a8' : '#ffe082',
+                    boxShadow: isNight
+                      ? '0 0 12px 4px rgba(255, 224, 102, 0.92)'
+                      : '0 0 9px 3px rgba(255, 198, 72, 0.75)',
+                  }}
+                />
+              ))}
             </div>
           );
         })()}
@@ -2994,6 +3075,156 @@ export const TownView: React.FC<TownViewProps> = ({
                 <span className="text-[9px] font-black text-[#d9f5c8] tabular-nums">
                   개척 {builtCount}/{BUILDING_LIST.length}
                 </span>
+              </div>
+
+              {/* v28 Unified Queue Section: 건설 · 훈련 · 연구 · 행군 (1-Tap 도움/가속/이동) */}
+              <div
+                data-testid="town-unified-queue"
+                className="rounded-xl bg-[#2c1708]/95 border border-[#b57d3b] p-1.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[9.5px] font-black text-[#ffe478] flex items-center gap-1">
+                    <Zap className="w-3 h-3 text-[#7bf28a]" />
+                    통합 대기열
+                  </span>
+                  <span className="text-[8.5px] font-bold text-[#e5cfa4] tabular-nums">
+                    활성 {activeUpgrades.length + (state.activeResearch ? 1 : 0) + state.marches.length + Object.values(state.troops).filter((tr) => (tr.trainingEndAt || 0) > now).length}건
+                  </span>
+                </div>
+
+                {activeUpgrades.length > 0 ? (
+                  activeUpgrades.map((b) => {
+                    const bs = state.buildings[b.id];
+                    const remSec = Math.max(0, Math.ceil(((bs.upgradeEndAt ?? now) - now) / 1000));
+                    const totalSec = Math.max(15, (bs.level + 1) * 20);
+                    const pct = Math.min(96, Math.max(12, Math.round(((totalSec - remSec) / totalSec) * 100)));
+                    const pos = TOWN_POSITIONS[b.id];
+                    return (
+                      <div
+                        key={'uq_' + b.id}
+                        data-testid={'queue-row-build-' + b.id}
+                        onClick={() => {
+                          setLeftDrawerOpen(false);
+                          jumpCamera(pos.x, pos.y + 18, 0.86, b.id);
+                        }}
+                        className="rounded-lg bg-[#3e230e] border border-[#9e6e36] p-1.5 space-y-1 cursor-pointer active:scale-[0.98] transition-all"
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[9.5px] font-black text-[#fff5dc]">
+                          <span className="truncate">건설 · {b.name}</span>
+                          <span className="text-[#ffe478] tabular-nums shrink-0">{formatSec(remSec)}</span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-[#1f0f04] overflow-hidden border border-[#6e4620]">
+                          <div
+                            className="h-full bg-gradient-to-r from-[#f5b427] to-[#7bf28a] transition-all duration-300"
+                            style={{ width: pct + '%' }}
+                          />
+                        </div>
+                        <div className="flex items-center gap-1 pt-0.5">
+                          <button
+                            type="button"
+                            data-testid={'queue-help-' + b.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.tap();
+                              onSpeedupBuilding(b.id, 'alliance');
+                            }}
+                            className="flex-1 min-h-[34px] px-1.5 py-1 rounded-lg ks-btn-green text-[9px] font-black cursor-pointer active:scale-95"
+                          >
+                            연맹 도움
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={'queue-speed-' + b.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.tap();
+                              onSpeedupBuilding(b.id, 'item1m');
+                            }}
+                            className="flex-1 min-h-[34px] px-1.5 py-1 rounded-lg ks-btn-gold text-[9px] font-black text-[#2b1504] cursor-pointer active:scale-95"
+                          >
+                            즉시 가속
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeftDrawerOpen(false);
+                      const pos = TOWN_POSITIONS.gwana;
+                      jumpCamera(pos.x, pos.y + 18, 0.86, 'gwana');
+                    }}
+                    className="w-full min-h-[36px] px-2 py-1.5 rounded-lg bg-[#3e230e]/90 border border-[#7c5328] flex items-center justify-between text-[9px] font-bold text-[#e6d0a6] cursor-pointer active:scale-[0.98]"
+                  >
+                    <span>건설 대기 중 · 관아로 이동</span>
+                    <span className="text-[#ffe478] font-black">이동 ▶</span>
+                  </button>
+                )}
+
+                {(() => {
+                  const trainingEntries = (['infantry', 'archer', 'cavalry'] as const)
+                    .map((tc) => ({ tc, tr: state.troops[tc] }))
+                    .filter((x) => (x.tr.trainingEndAt || 0) > now);
+                  const tcLabel: Record<'infantry' | 'archer' | 'cavalry', { name: string; bid: BuildingId }> = {
+                    infantry: { name: '보병 훈련', bid: 'barracks' },
+                    archer: { name: '궁병 훈련', bid: 'archery' },
+                    cavalry: { name: '기병 훈련', bid: 'stables' },
+                  };
+                  return (
+                    <>
+                      {trainingEntries.map(({ tc, tr }) => {
+                        const rem = Math.max(0, Math.ceil(((tr.trainingEndAt || now) - now) / 1000));
+                        const meta = tcLabel[tc];
+                        const pos = TOWN_POSITIONS[meta.bid];
+                        return (
+                          <button
+                            key={'uq_tr_' + tc}
+                            type="button"
+                            onClick={() => {
+                              setLeftDrawerOpen(false);
+                              jumpCamera(pos.x, pos.y + 18, 0.86, meta.bid);
+                            }}
+                            className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-[#3e230e] border border-[#9e6e36] flex items-center justify-between gap-1 text-[9px] font-black text-[#fff5dc] cursor-pointer"
+                          >
+                            <span className="truncate">{meta.name}</span>
+                            <span className="text-[#7bf28a] tabular-nums shrink-0">{formatSec(rem)} · 이동</span>
+                          </button>
+                        );
+                      })}
+                      {state.activeResearch && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLeftDrawerOpen(false);
+                            const pos = TOWN_POSITIONS.gukjagam;
+                            jumpCamera(pos.x, pos.y + 18, 0.86, 'gukjagam');
+                          }}
+                          className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-[#3e230e] border border-[#56a89b] flex items-center justify-between gap-1 text-[9px] font-black text-[#d6fff5] cursor-pointer"
+                        >
+                          <span className="truncate">연구 진행 중</span>
+                          <span className="text-[#ffe478] tabular-nums shrink-0">
+                            {formatSec(Math.max(0, Math.ceil((state.activeResearch.endAt - now) / 1000)))} · 이동
+                          </span>
+                        </button>
+                      )}
+                      {state.marches.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLeftDrawerOpen(false);
+                            onSwitchTab('world');
+                          }}
+                          className="w-full min-h-[36px] px-2 py-1 rounded-lg bg-[#3e230e] border border-[#d66545] flex items-center justify-between gap-1 text-[9px] font-black text-[#ffd8cc] cursor-pointer"
+                        >
+                          <span className="truncate">행군 {state.marches.length}부대 출정 중</span>
+                          <span className="text-[#ffe478] shrink-0">월드 ▶</span>
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Shortcut 0: 창고 접속 보급 (Online Supply Chest) */}
@@ -3400,6 +3631,31 @@ export const TownView: React.FC<TownViewProps> = ({
       {bannerText && (
         <div className="pointer-events-none absolute top-[62px] left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full ks-ribbon text-[10px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
           <span className="game-outline-sm">{bannerText}</span>
+        </div>
+      )}
+
+      {/* v28 Valley Defense Kill Streak Combo Badge (연속 격파 ×3 / ×5 / ×10 / ×20) */}
+      {killStreak >= 3 && (
+        <div
+          key={'streak-' + killStreak}
+          data-testid="valley-kill-streak-badge"
+          className="pointer-events-none absolute top-[92px] left-1/2 z-30 animate-ks-combo-pop"
+        >
+          <div
+            className={[
+              'px-3.5 py-1 rounded-full border-2 shadow-[0_4px_14px_rgba(0,0,0,0.55)] flex items-center gap-1.5 whitespace-nowrap',
+              killStreak >= 10
+                ? 'bg-gradient-to-r from-[#8f1d14] via-[#d95319] to-[#8f1d14] border-[#ffe478] text-[#fff6c2]'
+                : killStreak >= 5
+                ? 'bg-gradient-to-r from-[#6e3608] via-[#b8670c] to-[#6e3608] border-[#ffd95e] text-[#fff6cc]'
+                : 'bg-[#3e220d]/95 border-[#f5b427] text-[#ffe478]',
+            ].join(' ')}
+          >
+            <Flame className="w-3.5 h-3.5 text-[#ffe478] shrink-0" />
+            <span className="text-[11px] font-black game-outline-sm tabular-nums">
+              연속 격파 ×{killStreak}
+            </span>
+          </div>
         </div>
       )}
 

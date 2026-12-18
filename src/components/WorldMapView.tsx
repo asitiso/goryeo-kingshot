@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CloudFog, Compass, Crown, Eye, Flag, Flame, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
+  Bookmark, CloudFog, Trash2, Compass, Crown, Eye, Flag, Flame, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec, getActivePetSkill } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
@@ -38,6 +38,30 @@ interface WorldMapViewProps {
 }
 
 const MAP_SIZE = 2000;
+
+type BookmarkTag = 'important' | 'ally' | 'enemy';
+interface WorldBookmark {
+  id: string;
+  name: string;
+  tag: BookmarkTag;
+  x: number;
+  y: number;
+  coordX: number;
+  coordY: number;
+  fixed?: boolean;
+}
+
+const BOOKMARK_STORAGE_KEY = 'goryeo_kingshot_world_bookmarks_v28';
+const DEFAULT_BOOKMARKS: WorldBookmark[] = [
+  { id: 'bm_own_castle', name: '내 개경 성채', tag: 'ally', x: 1000, y: 1000, coordX: 420, coordY: 618, fixed: true },
+  { id: 'bm_manwoldae', name: '만월대 왕성', tag: 'important', x: 320, y: 320, coordX: 168, coordY: 224, fixed: true },
+];
+
+const BOOKMARK_TAG_META: Record<BookmarkTag, { label: string; badge: string }> = {
+  important: { label: '중요', badge: 'bg-[#ffe478] text-[#4a2604] border-[#c98b18]' },
+  ally: { label: '아군', badge: 'bg-[#c8f7dc] text-[#115e2a] border-[#2da14f]' },
+  enemy: { label: '적군', badge: 'bg-[#ffd3ce] text-[#8f1d14] border-[#d64538]' },
+};
 
 // Stylized cartoon cloud positions placed around rings 2..5
 const CLOUD_CLUSTERS = [
@@ -179,6 +203,77 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   }, [state.marchReports]);
 
   const unreadCount = (state.marchReports || []).filter((r) => !r.read).length;
+
+  const [bookmarks, setBookmarks] = useState<WorldBookmark[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(BOOKMARK_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as WorldBookmark[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_BOOKMARKS;
+  });
+  const [showBookmarksModal, setShowBookmarksModal] = useState(false);
+  const [bookmarkFilter, setBookmarkFilter] = useState<'all' | BookmarkTag>('all');
+  const [bookmarkPulse, setBookmarkPulse] = useState<{ id: number; x: number; y: number; name: string } | null>(null);
+  const [bookmarkSaveTag, setBookmarkSaveTag] = useState<BookmarkTag>('important');
+  const [bookmarkToast, setBookmarkToast] = useState<string | null>(null);
+  const bmPulseTimerRef = useRef<number | null>(null);
+  const bmToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(bookmarks));
+    } catch {
+      /* ignore */
+    }
+  }, [bookmarks]);
+
+  const jumpToBookmark = (bm: WorldBookmark) => {
+    sound.tap();
+    setShowBookmarksModal(false);
+    panToSmooth(bm.x, bm.y, 0.65);
+    setBookmarkPulse({ id: Date.now(), x: bm.x, y: bm.y, name: bm.name });
+    if (bmPulseTimerRef.current) window.clearTimeout(bmPulseTimerRef.current);
+    bmPulseTimerRef.current = window.setTimeout(() => setBookmarkPulse(null), 3200);
+  };
+
+  const handleSaveTileBookmark = (tile: WorldTile, tag: BookmarkTag) => {
+    sound.victory();
+    const wx = tile.x * 20;
+    const wy = tile.y * 20;
+    const cx = Math.round(wx * 0.42);
+    const cy = Math.round(wy * 0.618);
+    setBookmarks((prev) => {
+      const exists = prev.find((b) => Math.abs(b.x - wx) < 8 && Math.abs(b.y - wy) < 8);
+      if (exists) {
+        return prev.map((b) => (b.id === exists.id ? { ...b, tag, name: tile.name } : b));
+      }
+      return [
+        {
+          id: 'bm_' + Date.now(),
+          name: tile.name,
+          tag,
+          x: wx,
+          y: wy,
+          coordX: cx,
+          coordY: cy,
+        },
+        ...prev,
+      ];
+    });
+    setBookmarkToast('책갈피 저장 완료: ' + tile.name + ' (' + BOOKMARK_TAG_META[tag].label + ')');
+    if (bmToastTimerRef.current) window.clearTimeout(bmToastTimerRef.current);
+    bmToastTimerRef.current = window.setTimeout(() => setBookmarkToast(null), 2200);
+  };
+
+  const handleDeleteBookmark = (id: string) => {
+    sound.tap();
+    setBookmarks((prev) => prev.filter((b) => b.id !== id));
+  };
 
   const stopInertia = () => {
     if (inertiaRafRef.current !== null) {
@@ -720,7 +815,26 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         ))}
 
         {/* Post-Impact Sword-Clash Shockwave Bursts */}
-        {clashEffects.map((c) => (
+        {/* v28 Golden Bookmark Target Pulse Ring */}
+          {bookmarkPulse && (
+            <div
+              key={bookmarkPulse.id}
+              data-testid="world-bookmark-pulse"
+              className="pointer-events-none absolute z-[34]"
+              style={{ left: bookmarkPulse.x, top: bookmarkPulse.y }}
+            >
+              <div className="w-28 h-28 rounded-full border-[5px] border-[#ffe478] shadow-[0_0_24px_rgba(255,217,94,0.95)] animate-ks-bookmark-pulse" />
+              <div
+                className="w-20 h-20 rounded-full border-[4px] border-[#fff5c4] animate-ks-bookmark-pulse"
+                style={{ animationDelay: '0.35s' }}
+              />
+              <div className="absolute -translate-x-1/2 -translate-y-[66px] px-2.5 py-1 rounded-full bg-[#3a1f0b]/95 border-2 border-[#ffd95e] text-[13px] font-black text-[#ffe478] whitespace-nowrap shadow-lg">
+                {bookmarkPulse.name}
+              </div>
+            </div>
+          )}
+
+          {clashEffects.map((c) => (
           <div
             key={c.id}
             data-testid="world-clash-vfx"
@@ -1016,8 +1130,28 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         <span className="text-[10px] font-bold text-[#ffe478]">· {regionName}</span>
       </button>
 
-      {/* v26 Bottom-Right: 1-Tap 44px+ 내 성채로 Floating Pill + 만월대 + Zoom (+/-) */}
+      {/* v28 Bookmark Saved Toast */}
+      {bookmarkToast && (
+        <div
+          data-testid="world-bookmark-toast"
+          className="absolute top-[74px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-[#248732] border-2 border-[#b5ffd0] text-[#fffdf5] text-[11px] font-black shadow-xl whitespace-nowrap animate-ks-modal-pop"
+        >
+          {bookmarkToast}
+        </div>
+      )}
+
+      {/* v26/v28 Bottom-Right: 1-Tap 44px+ 책갈피 + 내 성채로 Floating Pill + 만월대 + Zoom (+/-) */}
       <div className="absolute right-2 bottom-3 z-30 flex flex-col items-end gap-1.5">
+        <button
+          type="button"
+          data-testid="world-bookmark-btn"
+          onClick={() => { sound.tap(); setShowBookmarksModal(true); }}
+          className="min-h-[44px] px-3.5 py-2 rounded-full ks-btn-wood border-2 border-[#ffd95e] shadow-[0_3px_0_#2b1404,0_6px_14px_rgba(0,0,0,0.45)] text-[11px] font-black text-[#ffe478] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+          title="월드맵 좌표 책갈피 열기"
+        >
+          <Bookmark className="w-4 h-4 text-[#ffd95e]" />
+          <span>책갈피 ({bookmarks.length})</span>
+        </button>
         <button
           type="button"
           data-testid="world-return-castle-btn"
@@ -1172,6 +1306,112 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         </div>
       )}
 
+      {/* v28 World Map Coordinate Bookmarks Modal (책갈피) */}
+      {showBookmarksModal && (
+        <div
+          className="absolute inset-0 z-40 bg-[#261408]/65 flex items-end justify-center p-3"
+          onClick={() => setShowBookmarksModal(false)}
+        >
+          <div
+            data-testid="world-bookmark-modal"
+            className="w-full ks-panel rounded-2xl p-3.5 animate-ks-modal-pop max-h-[72dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-1.5">
+                <Bookmark className="w-4 h-4 text-[#8f4c06]" />
+                <h3 className="font-serif-kr text-sm font-black text-[#2d1b0e]">월드맵 좌표 책갈피</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBookmarksModal(false)}
+                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Tag Filter Tabs */}
+            <div className="grid grid-cols-4 gap-1.5 mb-2.5">
+              {(
+                [
+                  { id: 'all' as const, label: '전체' },
+                  { id: 'important' as const, label: '중요' },
+                  { id: 'ally' as const, label: '아군' },
+                  { id: 'enemy' as const, label: '적군' },
+                ] as const
+              ).map((tab) => {
+                const active = bookmarkFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => { sound.tap(); setBookmarkFilter(tab.id); }}
+                    className={[
+                      'min-h-[38px] py-1.5 rounded-xl text-[10.5px] font-black cursor-pointer transition-all',
+                      active ? 'ks-btn-gold text-[#2b1504]' : 'ks-card-inset text-[#5c3b1a] border border-[#b98d4b]',
+                    ].join(' ')}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bookmark Rows */}
+            <div className="overflow-y-auto space-y-1.5 pr-0.5">
+              {bookmarks
+                .filter((bm) => bookmarkFilter === 'all' || bm.tag === bookmarkFilter)
+                .map((bm) => (
+                  <div
+                    key={bm.id}
+                    data-testid={'world-bookmark-row-' + bm.id}
+                    className="min-h-[48px] px-2.5 py-2 rounded-xl ks-card border border-[#c8a873] flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className={'px-1.5 py-0.5 rounded-md text-[8.5px] font-black border shrink-0 ' + BOOKMARK_TAG_META[bm.tag].badge}>
+                          {BOOKMARK_TAG_META[bm.tag].label}
+                        </span>
+                        <span className="text-[11.5px] font-black text-[#2d1b0e] truncate">{bm.name}</span>
+                      </div>
+                      <div className="text-[9.5px] font-bold text-[#6e4a23] mt-0.5 tabular-nums">
+                        좌표 X:{bm.coordX} · Y:{bm.coordY}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        data-testid={'world-bookmark-jump-' + bm.id}
+                        onClick={() => jumpToBookmark(bm)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl ks-btn-green text-[10.5px] font-black flex items-center gap-1 cursor-pointer active:scale-95"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>이동</span>
+                      </button>
+                      {!bm.fixed && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBookmark(bm.id)}
+                          className="w-9 h-9 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer active:scale-95"
+                          title="책갈피 삭제"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-[#ffb4a8]" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              {bookmarks.filter((bm) => bookmarkFilter === 'all' || bm.tag === bookmarkFilter).length === 0 && (
+                <div className="py-5 text-center text-[11px] font-bold text-[#7c5830]">
+                  저장된 좌표가 없습니다. 지도 타일을 탭해 책갈피에 저장해 보세요!
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Selected Tile Detail Parchment Modal */}
       {selectedTile && (
         <div className="absolute inset-0 z-40 bg-[#261408]/65 flex items-end justify-center p-3" onClick={() => setSelectedTile(null)}>
@@ -1190,6 +1430,36 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 </div>
               </div>
               <button onClick={() => setSelectedTile(null)} className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+
+            {/* v28 1-Tap Tile Bookmark Bar */}
+            <div className="mb-2.5 px-2.5 py-1.5 rounded-xl ks-card-inset flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                {(['important', 'ally', 'enemy'] as BookmarkTag[]).map((tg) => (
+                  <button
+                    key={tg}
+                    type="button"
+                    onClick={() => { sound.tap(); setBookmarkSaveTag(tg); }}
+                    className={[
+                      'px-2 py-1 rounded-lg text-[9.5px] font-black border cursor-pointer transition-all',
+                      bookmarkSaveTag === tg
+                        ? BOOKMARK_TAG_META[tg].badge + ' ring-1 ring-[#6e3d05]'
+                        : 'bg-[#fffaf0] text-[#6b4b2a] border-[#c8a873]',
+                    ].join(' ')}
+                  >
+                    {BOOKMARK_TAG_META[tg].label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                data-testid="tile-bookmark-save-btn"
+                onClick={() => handleSaveTileBookmark(selectedTile, bookmarkSaveTag)}
+                className="min-h-[36px] px-2.5 py-1 rounded-lg ks-btn-gold text-[10px] font-black text-[#2b1504] flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+                <span>책갈피 저장</span>
+              </button>
             </div>
 
             <div className="flex gap-2">

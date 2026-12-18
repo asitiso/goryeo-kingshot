@@ -63,11 +63,11 @@ interface ConquestViewProps {
  *   4: BR (후열 우) — backline sniper priority #1 (BR -> BM -> BL)
  */
 const SLOT_META = [
-  { idx: 0, code: 'FL', label: '전열 좌', badge: '2인 압박', badgeStyle: 'bg-[#f5d89a] text-[#6e3d05] border-[#c88d2c]', laneHint: '적 FL 집중' },
-  { idx: 1, code: 'FR', label: '전열 우', badge: '3인 집중 압박', badgeStyle: 'bg-[#f7c4bc] text-[#8f1d14] border-[#c94a3c]', laneHint: '탱커 핵심 · 적 FR 집중' },
-  { idx: 2, code: 'BL', label: '후열 좌', badge: '적 FL 지원', badgeStyle: 'bg-[#e6d5b3] text-[#5c3b1a] border-[#bfa06a]', laneHint: 'FL과 협공' },
-  { idx: 3, code: 'BM', label: '후열 중', badge: '적 FR 지원', badgeStyle: 'bg-[#e6d5b3] text-[#5c3b1a] border-[#bfa06a]', laneHint: 'FR과 협공' },
-  { idx: 4, code: 'BR', label: '후열 우', badge: '저격 1순위', badgeStyle: 'bg-[#e8d2f5] text-[#5d2687] border-[#9d67c7]', laneHint: 'BR→BM→BL 타격' },
+  { idx: 0, code: 'FL', shortLabel: '전좌', label: '전열 좌', badge: '2인 압박', badgeStyle: 'bg-[#f5d89a] text-[#6e3d05] border-[#c88d2c]', laneHint: '적 전열 좌 집중' },
+  { idx: 1, code: 'FR', shortLabel: '전우', label: '전열 우', badge: '3인 집중 압박', badgeStyle: 'bg-[#f7c4bc] text-[#8f1d14] border-[#c94a3c]', laneHint: '탱커 핵심 · 적 전열 우 집중' },
+  { idx: 2, code: 'BL', shortLabel: '후좌', label: '후열 좌', badge: '전열 좌 지원', badgeStyle: 'bg-[#e6d5b3] text-[#5c3b1a] border-[#bfa06a]', laneHint: '전열 좌와 협공' },
+  { idx: 3, code: 'BM', shortLabel: '후중', label: '후열 중', badge: '전열 우 지원', badgeStyle: 'bg-[#e6d5b3] text-[#5c3b1a] border-[#bfa06a]', laneHint: '전열 우와 협공' },
+  { idx: 4, code: 'BR', shortLabel: '후우', label: '후열 우', badge: '저격 1순위', badgeStyle: 'bg-[#e8d2f5] text-[#5d2687] border-[#9d67c7]', laneHint: '후열 우→중→좌 타격' },
 ] as const;
 
 // Canvas positions for 360x212 battlefield (left = Allies, right = Enemies)
@@ -414,7 +414,7 @@ function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio
       sim.vfxEffects.push({ kind: 'sniper_streak', x: unit.x, y: unit.y - 10, tx: target.x, ty: target.y - 10, t: 0, dur: 0.52, color: '#ff4238' });
       sim.floats.push({ x: target.x, y: target.y - 28, text: '후열 저격! -' + dmg, color: '#ff9f43', t: 0, dur: 1.1, big: true });
       if (unit.side === 'ally' && sim.laneEvents.length < 8) {
-        sim.laneEvents.push(unit.name + ': 후열 저격(' + SLOT_META[target.slot].code + ') -' + dmg);
+        sim.laneEvents.push(unit.name + ': 후열 저격(' + SLOT_META[target.slot].label + ') -' + dmg);
       }
     }
     sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + '!', color: '#ffd95e', t: 0, dur: 1.1, big: true });
@@ -870,6 +870,84 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   const petBonuses = getPetCombatBonuses(state);
   const activePetSkill = getActivePetSkill(state);
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
+  const [formationNotice, setFormationNotice] = useState<string | null>(null);
+  const [swappedSlots, setSwappedSlots] = useState<[number, number] | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const flashFormationNotice = (msg: string, pair?: [number, number]) => {
+    setFormationNotice(msg);
+    if (pair) setSwappedSlots(pair);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setFormationNotice(null);
+      setSwappedSlots(null);
+    }, 1800);
+  };
+
+  const handleSlotTap = (slotIdx: number) => {
+    sound.tap();
+    if (editingSlot === null) {
+      setEditingSlot(slotIdx);
+      return;
+    }
+    if (editingSlot === slotIdx) {
+      setEditingSlot(null);
+      return;
+    }
+    // 1-Tap Instant Swap between editingSlot and slotIdx!
+    const fromHeroId = state.squad[editingSlot];
+    const toHeroId = state.squad[slotIdx];
+    if (onSetSquadSlot) {
+      if (fromHeroId) {
+        onSetSquadSlot(slotIdx, fromHeroId);
+      } else if (toHeroId) {
+        onSetSquadSlot(editingSlot, toHeroId);
+      }
+      flashFormationNotice(
+        SLOT_META[editingSlot].label + ' ↔ ' + SLOT_META[slotIdx].label + ' 자리 교체 완료!',
+        [editingSlot, slotIdx]
+      );
+    }
+    setEditingSlot(null);
+  };
+
+  const handleAutoFormation = () => {
+    if (!onSetSquadSlot) return;
+    sound.victory();
+    const unlocked = HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked);
+    const ranked = [...unlocked].sort((a, b) => getHeroStats(b.id, state).power - getHeroStats(a.id, state).power);
+    const frontlinePool = ranked.filter((h) => h.troopClass === 'infantry' || h.troopClass === 'cavalry');
+    const backlinePool = ranked.filter((h) => h.troopClass === 'archer');
+
+    const picked: string[] = [];
+    const pickUnique = (pool: typeof ranked) => {
+      const found = pool.find((h) => !picked.includes(h.id));
+      if (found) {
+        picked.push(found.id);
+        return found.id;
+      }
+      const fallback = ranked.find((h) => !picked.includes(h.id));
+      if (fallback) {
+        picked.push(fallback.id);
+        return fallback.id;
+      }
+      return '';
+    };
+
+    // Slot 1 (전열 우 - 3인 집중 압박 탱커 핵심) gets #1 frontline tank, Slot 0 (전열 좌) gets #2 frontline
+    const slot1 = pickUnique(frontlinePool);
+    const slot0 = pickUnique(frontlinePool);
+    // Backline slots 2, 3, 4 prioritize Archers/DPS
+    const slot2 = pickUnique(backlinePool);
+    const slot3 = pickUnique(backlinePool);
+    const slot4 = pickUnique(backlinePool);
+    const ordered = [slot0, slot1, slot2, slot3, slot4];
+    ordered.forEach((hid, idx) => {
+      if (hid) onSetSquadSlot(idx, hid);
+    });
+    setEditingSlot(null);
+    flashFormationNotice('최적 자동 편성 완료 · 전열 탱커 / 후열 궁병 배치!');
+  };
   const [activeBattle, setActiveBattle] = useState<BattleRequest | null>(null);
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
   const [autoSkill, setAutoSkill] = useState(true);
@@ -1191,12 +1269,36 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
           className="ks-card rounded-2xl p-2.5 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-[#8f4c06]" />
-              <span className="text-[11px] font-black text-[#2d1b0e]">5v5 정벌 진형 (전열 2 · 후열 3)</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 text-[#8f4c06] shrink-0" />
+                <span className="text-[11px] font-black text-[#2d1b0e] truncate">5v5 정벌 진형 (전열 2 · 후열 3)</span>
+              </div>
+              <div className="text-[9.5px] font-black text-[#8f4c06] mt-0.5">
+                진형 전투력 {formatNum(squadPower)} · 두 칸 탭으로 즉시 교체
+              </div>
             </div>
-            <span className="text-[10.5px] font-black text-[#8f4c06]">전투력 {formatNum(squadPower)}</span>
+            {onSetSquadSlot && (
+              <button
+                type="button"
+                data-testid="conquest-auto-formation-btn"
+                onClick={handleAutoFormation}
+                className="min-h-[44px] px-3 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black text-[#2b1504] flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform shadow-sm"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#8a4504]" />
+                <span>최적 자동 편성</span>
+              </button>
+            )}
           </div>
+
+          {formationNotice && (
+            <div
+              data-testid="conquest-formation-notice"
+              className="px-2.5 py-1 rounded-xl bg-[#248732] border border-[#b5ffd0] text-[#fffdf5] text-[10px] font-black text-center shadow-sm animate-ks-modal-pop"
+            >
+              {formationNotice}
+            </div>
+          )}
 
           {/* Frontline Row: FL (2인 압박) & FR (3인 집중 압박) */}
           <div className="grid grid-cols-2 gap-2">
@@ -1209,14 +1311,15 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 <button
                   key={meta.code}
                   data-testid={'formation-slot-' + meta.code}
-                  onClick={() => {
-                    sound.tap();
-                    setEditingSlot(isSelected ? null : slotIdx);
-                  }}
+                  onClick={() => handleSlotTap(slotIdx)}
                   className={
-                    'rounded-xl p-2 border-2 text-left transition-all cursor-pointer flex items-center gap-2 ' +
+                    'rounded-xl p-2 border-2 text-left transition-all cursor-pointer flex items-center gap-2 active:scale-[0.98] ' +
                     (isSelected
-                      ? 'bg-[#fff2c2] border-[#d98719] shadow-md'
+                      ? 'bg-[#fff2c2] border-[#e08b12] ring-2 ring-[#ffd95e] shadow-md scale-[1.02]'
+                      : swappedSlots?.includes(slotIdx)
+                      ? 'bg-[#e6faea] border-[#248732] ring-2 ring-[#7bf28a] shadow-md animate-ks-ring-pulse'
+                      : editingSlot !== null
+                      ? 'bg-[#fff7e2] border-[#d99d3b] border-dashed'
                       : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742]')
                   }
                 >
@@ -1243,11 +1346,11 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
             })}
           </div>
 
-          {/* Lane Pressure Hint Strip */}
-          <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-[#eedcb8] border border-[#d1b077] text-[9px] font-bold text-[#66411c]">
-            <span>FL+BL → 적 FL 집중</span>
-            <span>FR+BM+BR → 적 FR 3인 압박</span>
-            <span>저격: BR→BM→BL</span>
+          {/* Lane Pressure Hint Strip (100% Korean) */}
+          <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-[#eedcb8] border border-[#d1b077] text-[8.5px] font-bold text-[#66411c]">
+            <span>전좌+후좌 → 적 전좌</span>
+            <span>전우+후중+후우 → 3인 압박</span>
+            <span>저격: 후우→중→좌</span>
           </div>
 
           {/* Backline Row: BL · BM · BR */}
@@ -1261,14 +1364,15 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 <button
                   key={meta.code}
                   data-testid={'formation-slot-' + meta.code}
-                  onClick={() => {
-                    sound.tap();
-                    setEditingSlot(isSelected ? null : slotIdx);
-                  }}
+                  onClick={() => handleSlotTap(slotIdx)}
                   className={
-                    'rounded-xl p-1.5 border-2 text-center transition-all cursor-pointer flex flex-col items-center ' +
+                    'rounded-xl p-1.5 border-2 text-center transition-all cursor-pointer flex flex-col items-center active:scale-[0.98] ' +
                     (isSelected
-                      ? 'bg-[#fff2c2] border-[#d98719] shadow-md'
+                      ? 'bg-[#fff2c2] border-[#e08b12] ring-2 ring-[#ffd95e] shadow-md scale-[1.03]'
+                      : swappedSlots?.includes(slotIdx)
+                      ? 'bg-[#e6faea] border-[#248732] ring-2 ring-[#7bf28a] shadow-md animate-ks-ring-pulse'
+                      : editingSlot !== null
+                      ? 'bg-[#fff7e2] border-[#d99d3b] border-dashed'
                       : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742]')
                   }
                 >
@@ -1298,7 +1402,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
             <div className="rounded-xl p-2 bg-[#efe0bf] border border-[#c9a15d] space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-black text-[#4a2b0f]">
-                  {SLOT_META[editingSlot].label} ({SLOT_META[editingSlot].code}) 배치할 영웅 선택
+                  {SLOT_META[editingSlot].label} 배치 · 다른 진형 칸을 탭하면 즉시 자리 교체
                 </span>
                 <button
                   onClick={() => setEditingSlot(null)}
@@ -1329,7 +1433,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                       <span>{h.name}</span>
                       {curSlot !== -1 && (
                         <span className="text-[8px] px-1 rounded bg-[#3b200a] text-[#ffd966]">
-                          {SLOT_META[curSlot].code}
+                          {SLOT_META[curSlot].shortLabel}
                         </span>
                       )}
                     </button>
@@ -1918,7 +2022,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                           <div className="w-full h-1.5 rounded-full bg-[#361c08] mt-0.5 overflow-hidden">
                             <div className="h-full bg-[#f5b422]" style={{ width: u.rage + '%' }} />
                           </div>
-                          <span className="text-[8px] font-black text-[#4a2b0f] mt-0.5">{SLOT_META[u.slot].code}</span>
+                          <span className="text-[8px] font-black text-[#4a2b0f] mt-0.5">{SLOT_META[u.slot].shortLabel}</span>
                         </button>
                       );
                     })}
@@ -2028,7 +2132,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                               </span>
                             </div>
                             <div className="text-[10px] font-bold text-[#6e461d] mt-0.5">
-                              배치 [{SLOT_META[mvpUnit.slot].code}] · 누적 피해량{' '}
+                              배치 [{SLOT_META[mvpUnit.slot].label}] · 누적 피해량{' '}
                               <strong className="text-[#a3380d] tabular-nums">{formatNum(mvpUnit.totalDmg)}</strong>
                             </div>
                           </div>
@@ -2046,7 +2150,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                             return (
                               <div key={u.slot} className="flex items-center gap-2 text-[9.5px] font-black">
                                 <span className="w-16 text-[#3b200a] truncate">
-                                  [{SLOT_META[u.slot].code}] {u.name}
+                                  [{SLOT_META[u.slot].shortLabel}] {u.name}
                                 </span>
                                 <div className="flex-1 h-2 rounded-full bg-[#e8d5ae] overflow-hidden">
                                   <div className="h-full bg-gradient-to-r from-[#e89c1e] to-[#ffd452]" style={{ width: pct + '%' }} />
