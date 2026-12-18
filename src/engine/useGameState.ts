@@ -44,8 +44,26 @@ import {
   getGovernorCharmCost,
   getGovernorGearTierInfo,
   getHeroStats,
+  PET_DEFS,
+  KHITAN_DIFFICULTIES,
+  KHITAN_HQ_WAVES,
+  KHITAN_MILESTONES,
+  KHITAN_ONLINE_WAVES,
+  MOBILIZATION_MILESTONES,
+  createInitialAllianceMobilization,
+  createInitialKhitanVengeance,
+  createInitialMobilizationTasks,
+  createInitialPetsState,
+  getPetCombatBonuses,
+  getPetFeedCost,
+  getPetStarCost,
+  rollPetRefinement,
 } from '../data/gameData';
 import type {
+  KhitanDefenseStrategy,
+  MobilizationTask,
+  MobilizationTaskKind,
+  PetId,
   RoyalOfficeId,
   ActiveMarch,
   RallyJoiner,
@@ -107,7 +125,6 @@ function loadSavedState(): GameState {
       mealTier: parsed.mealTier || initial.mealTier,
       sickVillagers: typeof parsed.sickVillagers === 'number' ? parsed.sickVillagers : initial.sickVillagers,
       troops: { ...initial.troops, ...(parsed.troops || {}) },
-      bag: { ...initial.bag, ...(parsed.bag || {}) },
       alliance: {
         ...initial.alliance,
         ...(parsed.alliance || {}),
@@ -131,6 +148,23 @@ function loadSavedState(): GameState {
       vipPoints: typeof parsed.vipPoints === 'number' ? parsed.vipPoints : initial.vipPoints,
       vipDailyChestClaimed: parsed.vipDailyChestClaimed ?? false,
       vipDailyPointsClaimed: parsed.vipDailyPointsClaimed ?? false,
+      bag: {
+        ...initial.bag,
+        ...(parsed.bag || {}),
+        pet_food: typeof parsed.bag?.pet_food === 'number' ? parsed.bag.pet_food : initial.bag.pet_food,
+        pet_seal: typeof parsed.bag?.pet_seal === 'number' ? parsed.bag.pet_seal : initial.bag.pet_seal,
+        pet_refine_stone: typeof parsed.bag?.pet_refine_stone === 'number' ? parsed.bag.pet_refine_stone : initial.bag.pet_refine_stone,
+      },
+      pets: parsed.pets?.pets
+        ? {
+            ...createInitialPetsState(),
+            ...parsed.pets,
+            pets: {
+              ...createInitialPetsState().pets,
+              ...parsed.pets.pets,
+            },
+          }
+        : createInitialPetsState(),
       embassy: parsed.embassy
         ? {
             ...createInitialEmbassyState(),
@@ -157,6 +191,20 @@ function loadSavedState(): GameState {
           : [],
       },
       events: {
+        khitanVengeance: parsed.events?.khitanVengeance
+          ? { ...createInitialKhitanVengeance(), ...parsed.events.khitanVengeance }
+          : createInitialKhitanVengeance(),
+        allianceMobilization: parsed.events?.allianceMobilization
+          ? {
+              ...createInitialAllianceMobilization(),
+              ...parsed.events.allianceMobilization,
+              tasks:
+                Array.isArray(parsed.events.allianceMobilization.tasks) &&
+                parsed.events.allianceMobilization.tasks.length === 6
+                  ? parsed.events.allianceMobilization.tasks
+                  : createInitialMobilizationTasks(1),
+            }
+          : createInitialAllianceMobilization(),
         ...initial.events,
         ...(parsed.events || {}),
         eventScores: {
@@ -2094,7 +2142,8 @@ export function useGameState() {
         const isGather =
           tile.type === 'rice' || tile.type === 'wood' || tile.type === 'stone' || tile.type === 'iron';
         const isRally = Boolean(config?.isRally || tile.type === 'boss');
-        const marchSec = isRally ? 18 : 14;
+        const petBonuses = getPetCombatBonuses(prev);
+        const marchSec = Math.max(6, Math.round((isRally ? 18 : 14) / (1 + (petBonuses.marchSpeedPct || 0) / 100)));
         const rallyJoiners = !isGather
           ? ALLIANCE_RALLY_JOINERS_POOL.slice(0, 3).map((j, idx) => ({
               ...j,
@@ -4552,6 +4601,770 @@ export function useGameState() {
     [showToast]
   );
 
+
+  // v23: Helper to advance an accepted Alliance Mobilization task when matching gameplay action occurs
+  const applyMobilizationProgress = (
+    prev: GameState,
+    kind: MobilizationTaskKind,
+    amount: number
+  ): GameState['events']['allianceMobilization'] => {
+    const mob = prev.events.allianceMobilization || createInitialAllianceMobilization();
+    if (!mob.activeTaskId) return mob;
+    const tasks = mob.tasks.map((t) => {
+      if (t.id !== mob.activeTaskId || t.kind !== kind || t.status !== 'accepted') return t;
+      const nextProg = Math.min(t.target, t.progress + amount);
+      return { ...t, progress: nextProg };
+    });
+    return { ...mob, tasks };
+  };
+
+  // v23: Royal Hunting Grounds & Spirit Beasts (왕실 수렵장 · 영수)
+  const feedPet = useCallback(
+    (petId: PetId, times: 1 | 5) => {
+      setState((prev) => {
+        const petsState = prev.pets || createInitialPetsState();
+        const pet = petsState.pets[petId];
+        if (!pet) return prev;
+        if (pet.level >= 50) {
+          showToast(PET_DEFS[petId].name + '은(는) 이미 최고 레벨(Lv.50)입니다.');
+          return prev;
+        }
+        let food = prev.bag.pet_food || 0;
+        let curLv = pet.level;
+        let gained = 0;
+        let spent = 0;
+        for (let i = 0; i < times && curLv < 50; i++) {
+          const cost = getPetFeedCost(curLv);
+          if (food < cost) break;
+          food -= cost;
+          spent += cost;
+          curLv += 1;
+          gained += 1;
+        }
+        if (gained === 0) {
+          showToast('영수 사료가 부족합니다! (필요: ' + getPetFeedCost(pet.level) + '개)');
+          return prev;
+        }
+        playCoinChime();
+        showToast(
+          PET_DEFS[petId].name +
+            ' 사료 급여 완료! Lv.' +
+            curLv +
+            ' (+' +
+            gained +
+            '레벨 · 사료 -' +
+            spent +
+            ')'
+        );
+        const nextMob = applyMobilizationProgress(prev, 'pet_feed', gained);
+        return {
+          ...prev,
+          bag: { ...prev.bag, pet_food: food },
+          pets: {
+            ...petsState,
+            totalFeeds: (petsState.totalFeeds || 0) + gained,
+            pets: {
+              ...petsState.pets,
+              [petId]: { ...pet, level: curLv },
+            },
+          },
+          events: {
+            ...prev.events,
+            allianceMobilization: nextMob,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const breakthroughPet = useCallback(
+    (petId: PetId) => {
+      setState((prev) => {
+        const petsState = prev.pets || createInitialPetsState();
+        const pet = petsState.pets[petId];
+        if (!pet) return prev;
+        if (pet.stars >= 5) {
+          showToast(PET_DEFS[petId].name + '은(는) 이미 5성 최고 돌파 상태입니다.');
+          return prev;
+        }
+        const cost = getPetStarCost(pet.stars);
+        const seals = prev.bag.pet_seal || 0;
+        if (seals < cost) {
+          showToast('영수 인장이 부족합니다! (필요: ' + cost + '개)');
+          return prev;
+        }
+        playFanfare();
+        const nextStars = pet.stars + 1;
+        showToast(PET_DEFS[petId].name + ' ' + nextStars + '성 돌파 성공! 패시브·세련 상한 대폭 상승!');
+        return {
+          ...prev,
+          bag: { ...prev.bag, pet_seal: seals - cost },
+          pets: {
+            ...petsState,
+            pets: {
+              ...petsState.pets,
+              [petId]: { ...pet, stars: nextStars },
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const rollPetRefine = useCallback(
+    (petId: PetId) => {
+      setState((prev) => {
+        const petsState = prev.pets || createInitialPetsState();
+        const pet = petsState.pets[petId];
+        if (!pet) return prev;
+        const stones = prev.bag.pet_refine_stone || 0;
+        if (stones < 1) {
+          showToast('영수 세련석이 부족합니다! (거란의 복수·연맹 총동원 보상으로 획득)');
+          return prev;
+        }
+        playAnvilClang();
+        const rolled = rollPetRefinement(pet.stars, pet.level);
+        showToast(PET_DEFS[petId].name + ' 세련 완료! 아래에서 유지 또는 적용을 선택하세요.');
+        return {
+          ...prev,
+          bag: { ...prev.bag, pet_refine_stone: stones - 1 },
+          pets: {
+            ...petsState,
+            pets: {
+              ...petsState.pets,
+              [petId]: { ...pet, pendingRefinement: rolled },
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const resolvePetRefine = useCallback(
+    (petId: PetId, action: 'keep' | 'apply') => {
+      setState((prev) => {
+        const petsState = prev.pets || createInitialPetsState();
+        const pet = petsState.pets[petId];
+        if (!pet || !pet.pendingRefinement) return prev;
+        if (action === 'apply') {
+          sound.upgrade();
+          showToast(PET_DEFS[petId].name + ' 신규 세련 능력치를 영구 적용했습니다!');
+          return {
+            ...prev,
+            pets: {
+              ...petsState,
+              pets: {
+                ...petsState.pets,
+                [petId]: {
+                  ...pet,
+                  refinement: pet.pendingRefinement,
+                  pendingRefinement: null,
+                },
+              },
+            },
+          };
+        }
+        playWoodClick();
+        showToast('기존 세련 능력치를 유지했습니다.');
+        return {
+          ...prev,
+          pets: {
+            ...petsState,
+            pets: {
+              ...petsState.pets,
+              [petId]: {
+                ...pet,
+                pendingRefinement: null,
+              },
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const activatePetSkill = useCallback(
+    (petId: PetId) => {
+      setState((prev) => {
+        const petsState = prev.pets || createInitialPetsState();
+        const def = PET_DEFS[petId];
+        if (!def) return prev;
+        const now = Date.now();
+        playFanfare();
+        showToast(def.name + ' 액티브 스킬 [' + def.skillName + '] 발동! (' + def.skillDesc + ')');
+        return {
+          ...prev,
+          pets: {
+            ...petsState,
+            activeSkill: {
+              petId,
+              activatedAt: now,
+              expiresAt: now + def.skillDurationSec * 1000,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  // v23: Khitan Vengeance (거란의 복수 — 20웨이브 연맹 방어전)
+  const setKhitanDifficulty = useCallback(
+    (level: number) => {
+      setState((prev) => {
+        const kv = prev.events.khitanVengeance || createInitialKhitanVengeance();
+        const clamped = Math.max(1, Math.min(5, level));
+        playWoodClick();
+        return {
+          ...prev,
+          events: {
+            ...prev.events,
+            khitanVengeance: {
+              ...kv,
+              difficulty: clamped,
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const setKhitanStrategy = useCallback(
+    (strategy: KhitanDefenseStrategy) => {
+      setState((prev) => {
+        const kv = prev.events.khitanVengeance || createInitialKhitanVengeance();
+        playWoodClick();
+        showToast(
+          strategy === 'reinforce'
+            ? '연맹원 주둔 지원 파견 전환! 격파 점수 +35% 보너스 적용'
+            : '본성 수성 진형 전환! 방벽 수비 집중'
+        );
+        return {
+          ...prev,
+          events: {
+            ...prev.events,
+            khitanVengeance: {
+              ...kv,
+              strategy,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const resetKhitanRun = useCallback(() => {
+    setState((prev) => {
+      const kv = prev.events.khitanVengeance || createInitialKhitanVengeance();
+      sound.tap();
+      showToast('거란의 복수 20웨이브 방어전을 1웨이브부터 새로 시작합니다!');
+      return {
+        ...prev,
+        events: {
+          ...prev.events,
+          khitanVengeance: {
+            ...kv,
+            currentWave: 0,
+            failures: 0,
+            eliminated: false,
+            waveResults: {},
+            lastLog: null,
+          },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const defendKhitanWaves = useCallback(
+    (wavesToRun: 1 | 5) => {
+      setState((prev) => {
+        const kv = prev.events.khitanVengeance || createInitialKhitanVengeance();
+        if (kv.eliminated) {
+          showToast('성채 방어 2회 실패로 탈락했습니다. 재도전을 눌러 새로 시작하세요.');
+          return prev;
+        }
+        if (kv.currentWave >= 20) {
+          showToast('이미 20웨이브 거란의 복수를 모두 완수했습니다! 재도전으로 추가 점수를 얻을 수 있습니다.');
+          return prev;
+        }
+
+        const diffDef =
+          KHITAN_DIFFICULTIES.find((d) => d.level === kv.difficulty) || KHITAN_DIFFICULTIES[1];
+        const garrisonHeroes =
+          prev.wallGarrison?.heroes?.filter((hid) => prev.heroes[hid]?.unlocked).slice(0, 3) || [];
+        const usedHeroes =
+          garrisonHeroes.length > 0
+            ? garrisonHeroes
+            : prev.squad.filter((hid) => prev.heroes[hid]?.unlocked).slice(0, 3);
+
+        let curWave = kv.currentWave;
+        let failures = kv.failures;
+        let eliminated: boolean = kv.eliminated;
+        let personalPoints = kv.personalPoints;
+        let alliancePoints = kv.alliancePoints;
+        const waveResults = { ...kv.waveResults };
+        let lastLog = kv.lastLog;
+
+        let totalWoundedInf = 0;
+        let totalWoundedCav = 0;
+        let totalWoundedArc = 0;
+        let totalKilledAll = 0;
+        let totalPtsEarned = 0;
+        let wavesDone = 0;
+        let lastSim: ExpeditionBattleResult | null = null;
+        let lastSpecialTag: 'online_raid' | 'hq_assault' | undefined;
+
+        const baseAllyInf = Math.max(80, prev.troops.infantry?.count || 0);
+        const baseAllyCav = Math.max(60, prev.troops.cavalry?.count || 0);
+        const baseAllyArc = Math.max(80, prev.troops.archer?.count || 0);
+
+        for (let step = 0; step < wavesToRun; step++) {
+          if (curWave >= 20 || eliminated) break;
+          const nextWave = curWave + 1;
+          const isOnline = KHITAN_ONLINE_WAVES.includes(nextWave);
+          const isHq = KHITAN_HQ_WAVES.includes(nextWave);
+          const specialTag: 'online_raid' | 'hq_assault' | undefined = isHq
+            ? 'hq_assault'
+            : isOnline
+            ? 'online_raid'
+            : undefined;
+          lastSpecialTag = specialTag;
+
+          // Scale enemy force smoothly by wave & difficulty; home defense gets a home-wall advantage
+          const waveScale = (0.34 + nextWave * 0.042) * diffDef.enemyScale * (isHq ? 1.24 : isOnline ? 1.14 : 1.0);
+          const totalAlly = baseAllyInf + baseAllyCav + baseAllyArc;
+          const enemyTotal = Math.max(60, Math.round(totalAlly * waveScale));
+          const enemyTroops = {
+            infantry: Math.round(enemyTotal * 0.35),
+            cavalry: Math.round(enemyTotal * 0.4),
+            archer: Math.max(10, enemyTotal - Math.round(enemyTotal * 0.75)),
+          };
+
+          const stratMult = kv.strategy === 'home' ? 0.92 : 1.04;
+          const sim = simulateKingshotExpeditionBattle({
+            state: prev,
+            allyHeroes: usedHeroes,
+            allyTroops: {
+              infantry: baseAllyInf,
+              cavalry: baseAllyCav,
+              archer: baseAllyArc,
+            },
+            enemyTroops,
+            enemyTier: Math.min(5, Math.max(1, Math.ceil(nextWave / 5))),
+            enemyStatMult: (0.72 + kv.difficulty * 0.07) * stratMult,
+            isRally: isHq,
+            seed: Date.now() + nextWave * 137 + step * 31,
+          });
+          lastSim = sim;
+
+          const win = sim.result === 'victory';
+          waveResults[nextWave] = win ? 'victory' : 'defeat';
+          curWave = nextWave;
+          wavesDone += 1;
+
+          const reinforceBonus = kv.strategy === 'reinforce' ? 1.35 : 1.0;
+          const specialBonus = isHq ? 1.6 : isOnline ? 1.3 : 1.0;
+          const earned = Math.round(
+            (win ? 420 : 160) * diffDef.mult * reinforceBonus * specialBonus + sim.enemyKilled * 0.8
+          );
+          const allyEarned = Math.round(earned * 1.45);
+          personalPoints += earned;
+          alliancePoints += allyEarned;
+          totalPtsEarned += earned;
+          totalKilledAll += sim.enemyKilled;
+
+          // Route seriously wounded to Hyeminguk (혜민국)
+          const hwInf = Math.min(Math.max(0, (prev.troops.infantry?.count || 0) - totalWoundedInf), Math.max(1, Math.round(sim.allyWoundedByType.infantry * 0.35)));
+          const hwCav = Math.min(Math.max(0, (prev.troops.cavalry?.count || 0) - totalWoundedCav), Math.max(1, Math.round(sim.allyWoundedByType.cavalry * 0.35)));
+          const hwArc = Math.min(Math.max(0, (prev.troops.archer?.count || 0) - totalWoundedArc), Math.max(1, Math.round(sim.allyWoundedByType.archer * 0.35)));
+          totalWoundedInf += hwInf;
+          totalWoundedCav += hwCav;
+          totalWoundedArc += hwArc;
+
+          if (!win) {
+            failures += 1;
+            if (failures >= 2) {
+              eliminated = true;
+            }
+          }
+
+          lastLog = {
+            wave: nextWave,
+            result: win ? 'victory' : 'defeat',
+            specialTag,
+            enemyKilled: sim.enemyKilled,
+            heavyWounded: hwInf + hwCav + hwArc,
+            pointsEarned: earned,
+            alliancePointsEarned: allyEarned,
+            strategy: kv.strategy,
+            timestamp: Date.now(),
+          };
+        }
+
+        const totalHeavyWounded = totalWoundedInf + totalWoundedCav + totalWoundedArc;
+        const nextTroops = {
+          ...prev.troops,
+          infantry: {
+            ...prev.troops.infantry,
+            count: Math.max(20, (prev.troops.infantry?.count || 0) - totalWoundedInf),
+            injured: (prev.troops.infantry?.injured || 0) + totalWoundedInf,
+          },
+          cavalry: {
+            ...prev.troops.cavalry,
+            count: Math.max(20, (prev.troops.cavalry?.count || 0) - totalWoundedCav),
+            injured: (prev.troops.cavalry?.injured || 0) + totalWoundedCav,
+          },
+          archer: {
+            ...prev.troops.archer,
+            count: Math.max(20, (prev.troops.archer?.count || 0) - totalWoundedArc),
+            injured: (prev.troops.archer?.injured || 0) + totalWoundedArc,
+          },
+        };
+
+        const reportMail: MailEntry | null = lastSim
+          ? {
+              id: 'khitan_' + Date.now(),
+              category: 'battle',
+              title:
+                '거란의 복수 ' +
+                curWave +
+                '웨이브 ' +
+                (lastLog?.result === 'victory' ? '방어 성공' : '방어 실패'),
+              sender: '연맹 방위사령부',
+              body:
+                diffDef.name +
+                ' · ' +
+                (kv.strategy === 'reinforce' ? '연맹원 주둔 지원(+35% 점수)' : '본성 수성') +
+                '으로 ' +
+                wavesDone +
+                '웨이브 방어 완료! 거란군 ' +
+                totalKilledAll.toLocaleString() +
+                '명 격파, 중상자 ' +
+                totalHeavyWounded +
+                '명 혜민국 이송, 방어 점수 +' +
+                totalPtsEarned.toLocaleString() +
+                '점 획득.',
+              createdAt: Date.now(),
+              read: false,
+              claimed: true,
+              rewards: { eunbyeong: wavesDone * 25, rice: wavesDone * 350 },
+              battle: {
+                result: lastLog?.result || 'victory',
+                location:
+                  lastSpecialTag === 'hq_assault'
+                    ? '개경 연맹 본부 총공격 방어선'
+                    : lastSpecialTag === 'online_raid'
+                    ? '접속 성주 집중 공습 방어선'
+                    : '고려 북방 성채 방어선',
+                enemiesKilled: totalKilledAll,
+                heroes: usedHeroes,
+                waveOrStage: '거란의 복수 ' + curWave + '/20 웨이브',
+                allyTroops: lastSim.allyStartTroops,
+                enemyTroops: lastSim.enemyStartTroops,
+                allyLightWounded: lastSim.allyLightWounded,
+                allyHeavyWounded: totalHeavyWounded,
+                enemyLightWounded: lastSim.enemyLightWounded,
+                enemyHeavyWounded: lastSim.enemyHeavyWounded,
+                heroDamages: lastSim.heroDamages,
+                formulaAnalysis: {
+                  totalRounds: lastSim.totalRounds,
+                  skillMod: lastSim.skillMod,
+                  counterTriggers: lastSim.counterTriggers,
+                  cavalryFlanks: lastSim.cavalryFlanks,
+                  joinerSkillsApplied: lastSim.joinerSkillsApplied,
+                  roundLogs: lastSim.roundLogs,
+                  troopStatSummary: lastSim.troopStatSummary,
+                },
+              },
+            }
+          : null;
+
+        if (eliminated) {
+          sound.drum();
+          showToast('성채 방어 2회 실패로 방어전 탈락! 중상자는 혜민국으로 이송되었습니다.');
+        } else {
+          sound.victory();
+          showToast(
+            '거란의 복수 ' +
+              curWave +
+              '웨이브 방어 완료! 점수 +' +
+              totalPtsEarned.toLocaleString() +
+              ' (혜민국 중상 ' +
+              totalHeavyWounded +
+              '명)'
+          );
+        }
+
+        const nextMob = applyMobilizationProgress(prev, 'khitan', wavesDone);
+
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            rice: prev.resources.rice + wavesDone * 350,
+            eunbyeong: prev.resources.eunbyeong + wavesDone * 25,
+          },
+          troops: nextTroops,
+          events: {
+            ...prev.events,
+            khitanVengeance: {
+              ...kv,
+              currentWave: curWave,
+              failures,
+              eliminated,
+              personalPoints,
+              alliancePoints,
+              waveResults,
+              lastLog,
+            },
+            allianceMobilization: nextMob,
+          },
+          mails: reportMail ? [reportMail, ...(prev.mails || [])].slice(0, 30) : prev.mails,
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimKhitanMilestone = useCallback(
+    (pts: number) => {
+      setState((prev) => {
+        const kv = prev.events.khitanVengeance || createInitialKhitanVengeance();
+        const ms = KHITAN_MILESTONES.find((m) => m.pts === pts);
+        if (!ms) return prev;
+        if (kv.claimedMilestones.includes(pts)) return prev;
+        if (kv.personalPoints < pts) {
+          showToast('개인 방어 점수 ' + ms.label + '점 달성 후 수령할 수 있습니다.');
+          return prev;
+        }
+        playFanfare();
+        showToast('거란의 복수 ' + ms.label + '점 보물함 수령! (' + ms.rewardText + ')');
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + ms.eunbyeong,
+          },
+          bag: {
+            ...prev.bag,
+            pet_food: (prev.bag.pet_food || 0) + ms.petFood,
+            pet_seal: (prev.bag.pet_seal || 0) + ms.petSeal,
+            pet_refine_stone: (prev.bag.pet_refine_stone || 0) + ms.refineStone,
+            universal_shard: (prev.bag.universal_shard || 0) + ms.shards,
+          },
+          events: {
+            ...prev.events,
+            khitanVengeance: {
+              ...kv,
+              claimedMilestones: [...kv.claimedMilestones, pts],
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  // v23: Alliance Mobilization (연맹 총동원 — 6칸 임무 게시판)
+  const acceptMobilizationTask = useCallback(
+    (taskId: string) => {
+      setState((prev) => {
+        const mob = prev.events.allianceMobilization || createInitialAllianceMobilization();
+        if (mob.attemptsLeft <= 0) {
+          showToast('남은 도전 횟수가 없습니다 (0/' + mob.maxAttempts + ').');
+          return prev;
+        }
+        const targetTask = mob.tasks.find((t) => t.id === taskId);
+        if (!targetTask) return prev;
+
+        // Reflect any already-completed session actions smoothly so players who just fed a pet or defended Khitan see real progress
+        let initialProg = targetTask.progress;
+        if (targetTask.kind === 'pet_feed' && (prev.pets?.totalFeeds || 0) > 0) {
+          initialProg = Math.min(targetTask.target, Math.max(initialProg, prev.pets?.totalFeeds || 0));
+        } else if (targetTask.kind === 'khitan' && (prev.events.khitanVengeance?.currentWave || 0) > 0) {
+          initialProg = Math.min(targetTask.target, Math.max(initialProg, prev.events.khitanVengeance?.currentWave || 0));
+        } else if (targetTask.kind === 'donate' && (prev.alliance.myDonations || 0) > 14) {
+          initialProg = Math.min(targetTask.target, Math.max(initialProg, (prev.alliance.myDonations || 0) - 14));
+        }
+
+        const tasks: MobilizationTask[] = mob.tasks.map((t) => {
+          if (t.id === taskId) {
+            return { ...t, status: 'accepted', progress: initialProg };
+          }
+          if (t.status === 'accepted') {
+            return { ...t, status: 'open' };
+          }
+          return t;
+        });
+        sound.tap();
+        showToast('연맹 총동원 임무 [' + targetTask.title + '] 수락! 조건 달성 후 즉시 완료하세요.');
+        return {
+          ...prev,
+          events: {
+            ...prev.events,
+            allianceMobilization: {
+              ...mob,
+              tasks,
+              activeTaskId: taskId,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const refreshMobilizationTask = useCallback(
+    (taskId: string) => {
+      setState((prev) => {
+        const mob = prev.events.allianceMobilization || createInitialAllianceMobilization();
+        const freshPool = createInitialMobilizationTasks(Date.now() % 10000);
+        const targetIdx = mob.tasks.findIndex((t) => t.id === taskId);
+        if (targetIdx === -1) return prev;
+        const old = mob.tasks[targetIdx];
+        const candidates = freshPool.filter((f) => f.slotType === old.slotType);
+        const pick = candidates[(mob.completedCount + targetIdx + Math.floor(Math.random() * candidates.length)) % candidates.length] || freshPool[targetIdx];
+        const bonusPts = Math.round(pick.points * (0.95 + Math.random() * 0.3));
+        const nextTask: MobilizationTask = {
+          ...pick,
+          id: pick.id + '_' + targetIdx + '_' + (Date.now() % 999),
+          points: bonusPts,
+          status: 'open',
+          progress: 0,
+        };
+        const nextTasks = [...mob.tasks];
+        nextTasks[targetIdx] = nextTask;
+        playWoodClick();
+        showToast('임무 게시판 슬롯을 새로고침했습니다! (' + nextTask.title + ' · ' + nextTask.points + '점)');
+        return {
+          ...prev,
+          events: {
+            ...prev.events,
+            allianceMobilization: {
+              ...mob,
+              tasks: nextTasks,
+              activeTaskId: mob.activeTaskId === taskId ? null : mob.activeTaskId,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const completeMobilizationTask = useCallback(
+    (taskId: string) => {
+      setState((prev) => {
+        const mob = prev.events.allianceMobilization || createInitialAllianceMobilization();
+        const idx = mob.tasks.findIndex((t) => t.id === taskId);
+        if (idx === -1) return prev;
+        const task = mob.tasks[idx];
+        if (task.status !== 'accepted') {
+          showToast('먼저 임무를 수락해 주세요.');
+          return prev;
+        }
+        if (task.progress < task.target) {
+          showToast('임무 조건(' + task.progress + '/' + task.target + ')을 먼저 달성해 주세요.');
+          return prev;
+        }
+        if (mob.attemptsLeft <= 0) {
+          showToast('남은 도전 횟수가 없습니다.');
+          return prev;
+        }
+
+        const freshPool = createInitialMobilizationTasks((Date.now() % 9000) + 11);
+        const replacement = freshPool[idx] || freshPool[0];
+        const nextTasks = [...mob.tasks];
+        nextTasks[idx] = {
+          ...replacement,
+          id: replacement.id + '_r' + (mob.completedCount + 1),
+          points: Math.round(replacement.points * 1.08),
+          status: 'open',
+          progress: 0,
+        };
+
+        playFanfare();
+        showToast(
+          '연맹 총동원 [' +
+            task.title +
+            '] 완수! 개인·연맹 점수 +' +
+            task.points +
+            '점 (남은 도전 ' +
+            (mob.attemptsLeft - 1) +
+            '/' +
+            mob.maxAttempts +
+            ')'
+        );
+
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + 60,
+          },
+          events: {
+            ...prev.events,
+            allianceMobilization: {
+              ...mob,
+              attemptsLeft: Math.max(0, mob.attemptsLeft - 1),
+              personalPoints: mob.personalPoints + task.points,
+              alliancePoints: mob.alliancePoints + task.points * 2,
+              completedCount: mob.completedCount + 1,
+              tasks: nextTasks,
+              activeTaskId: null,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimMobilizationMilestone = useCallback(
+    (pts: number) => {
+      setState((prev) => {
+        const mob = prev.events.allianceMobilization || createInitialAllianceMobilization();
+        const ms = MOBILIZATION_MILESTONES.find((m) => m.pts === pts);
+        if (!ms) return prev;
+        if (mob.claimedMilestones.includes(pts)) return prev;
+        if (mob.alliancePoints < pts) {
+          showToast('연맹 누적 점수 ' + ms.label + '점 달성 후 수령할 수 있습니다.');
+          return prev;
+        }
+        playFanfare();
+        showToast('연맹 총동원 ' + ms.label + '점 보물함 수령! (' + ms.rewardText + ')');
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + ms.eunbyeong,
+          },
+          bag: {
+            ...prev.bag,
+            pet_food: (prev.bag.pet_food || 0) + ms.petFood,
+            pet_seal: (prev.bag.pet_seal || 0) + ms.petSeal,
+            pet_refine_stone: (prev.bag.pet_refine_stone || 0) + ms.refineStone,
+            speedup_5m: (prev.bag.speedup_5m || 0) + ms.speedups,
+          },
+          events: {
+            ...prev.events,
+            allianceMobilization: {
+              ...mob,
+              claimedMilestones: [...mob.claimedMilestones, pts],
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -4654,6 +5467,20 @@ export function useGameState() {
     repairWall,
     setWallGarrisonHeroes,
     setWallGarrisonFormation,
+    feedPet,
+    breakthroughPet,
+    rollPetRefine,
+    resolvePetRefine,
+    activatePetSkill,
+    setKhitanDifficulty,
+    setKhitanStrategy,
+    resetKhitanRun,
+    defendKhitanWaves,
+    claimKhitanMilestone,
+    acceptMobilizationTask,
+    refreshMobilizationTask,
+    completeMobilizationTask,
+    claimMobilizationMilestone,
     toggleSound,
     resetGame,
   };

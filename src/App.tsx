@@ -23,6 +23,7 @@ import { ShopView } from './components/ShopView';
 import { GovernorProfileModal, StorehouseSupplyModal, VipModal } from './components/GovernorVipModals';
 import { CastleBattleModal } from './components/CastleBattleModal';
 import { EmbassyModal } from './components/EmbassyModal';
+import { PetModal } from './components/PetModal';
 import { GarrisonModal } from './components/GarrisonModal';
 import { FacilityOverviewModal } from './components/FacilityOverviewModal';
 import { RankingsModal } from './components/RankingsModal';
@@ -50,6 +51,7 @@ export default function App() {
   const [showSupply, setShowSupply] = useState(false);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
   const [showEmbassy, setShowEmbassy] = useState(false);
+  const [showPets, setShowPets] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showVip, setShowVip] = useState(false);
   const [showMail, setShowMail] = useState(false);
@@ -153,6 +155,7 @@ export default function App() {
               onOpenProfile={() => setShowProfile(true)}
               onOpenVip={() => setShowVip(true)}
               onOpenMail={() => setShowMail(true)}
+              onOpenPets={() => setShowPets(true)}
               onReset={game.resetGame}
             />
 
@@ -181,6 +184,7 @@ export default function App() {
                   onOpenFacilities={() => setShowFacilities(true)}
                   onOpenGarrison={() => setShowGarrison(true)}
                   onOpenEmbassy={() => setShowEmbassy(true)}
+                  onOpenPets={() => setShowPets(true)}
                   onWaveVictory={game.recordWaveVictory}
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
@@ -195,6 +199,7 @@ export default function App() {
                   onSpeedupMarch={game.speedupMarch}
                   onMarkReportsRead={game.markMarchReportsRead}
                   onOpenCastleBattle={() => setShowCastleBattle(true)}
+                  onOpenPets={() => setShowPets(true)}
                   onExpandZone={game.expandWorldZone}
                   onRefillStamina={game.refillStamina}
                   onRunIntelMission={game.runIntelMission}
@@ -227,6 +232,7 @@ export default function App() {
                   onToggleDrillCamp={game.toggleDrillCampHero}
                   onResetHeroLevel={game.resetHeroLevel}
                   onOpenTavern={() => setShowTavern(true)}
+                  onOpenPets={() => setShowPets(true)}
                 />
               )}
 
@@ -322,6 +328,15 @@ export default function App() {
                 onRecordWaegu={game.recordWaeguVictory}
                 onStartWaeguDefense={() => launchUnifiedBattle('waegu')}
                 onClaimMilestone={game.claimEventMilestone}
+                onSetKhitanDifficulty={game.setKhitanDifficulty}
+                onSetKhitanStrategy={game.setKhitanStrategy}
+                onDefendKhitanWaves={game.defendKhitanWaves}
+                onResetKhitanRun={game.resetKhitanRun}
+                onClaimKhitanMilestone={game.claimKhitanMilestone}
+                onAcceptMobilizationTask={game.acceptMobilizationTask}
+                onRefreshMobilizationTask={game.refreshMobilizationTask}
+                onCompleteMobilizationTask={game.completeMobilizationTask}
+                onClaimMobilizationMilestone={game.claimMobilizationMilestone}
                 onSpinRoulette={game.spinHeroRoulette}
                 onClaimRouletteChest={game.claimRouletteBonusChest}
                 onOpenCastleBattle={() => {
@@ -462,6 +477,19 @@ export default function App() {
               />
             )}
 
+            {/* v23 Royal Hunting Grounds & Spirit Beasts Modal (왕실 수렵장 · 영수) */}
+            {showPets && (
+              <PetModal
+                state={game.state}
+                onClose={() => setShowPets(false)}
+                onFeedPet={game.feedPet}
+                onBreakthroughPet={game.breakthroughPet}
+                onRollRefine={game.rollPetRefine}
+                onResolveRefine={game.resolvePetRefine}
+                onActivateSkill={game.activatePetSkill}
+              />
+            )}
+
             {/* v22 Embassy Modal (사신관 · 연맹 도움 · 지원군 주둔) */}
             {showEmbassy && (
               <EmbassyModal
@@ -516,6 +544,10 @@ export default function App() {
                 onOpenEmbassy={() => {
                   setShowFacilities(false);
                   setShowEmbassy(true);
+                }}
+                onOpenPets={() => {
+                  setShowFacilities(false);
+                  setShowPets(true);
                 }}
               />
             )}

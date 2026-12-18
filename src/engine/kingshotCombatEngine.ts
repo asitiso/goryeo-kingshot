@@ -1,4 +1,4 @@
-import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats } from '../data/gameData';
+import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats, getPetCombatBonuses } from '../data/gameData';
 import type { GameState, GovernorGearSlot, HeroGearSlot, RallyJoiner } from '../types';
 
 export type ExpeditionTroopType = 'infantry' | 'cavalry' | 'archer';
@@ -151,6 +151,13 @@ export function computeExpeditionAccountStats(state: GameState, heroIds: string[
       hpBonus += pct * 0.45;
     }
   }
+
+  // v23: Royal Spirit Beasts (영수) permanent refinement + active skill buffs
+  const petBonuses = getPetCombatBonuses(state);
+  atkBonus += petBonuses.atkPct / 100;
+  lethalityBonus += petBonuses.lethalityPct / 100;
+  defBonus += petBonuses.defPct / 100;
+  hpBonus += petBonuses.hpPct / 100;
 
   // v22: Alliance Tech combat bonuses + captured Sanctuary buffs
   const alTech = getAllianceTechBonuses(state);

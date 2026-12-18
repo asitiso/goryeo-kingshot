@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Mail, Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
-import { formatNum, computeTotalPower, getActiveRoyalOffice } from '../data/gameData';
+import { formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -14,6 +14,7 @@ interface TopHudProps {
   onOpenProfile: () => void;
   onOpenVip: () => void;
   onOpenMail: () => void;
+  onOpenPets?: () => void;
   onReset: () => void;
 }
 
@@ -26,8 +27,23 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenProfile,
   onOpenVip,
   onOpenMail,
+  onOpenPets,
   onReset,
 }) => {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!state.pets?.activeSkill) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [state.pets?.activeSkill]);
+  const activePet = getActivePetSkill(state, now);
+  const petCountdown = activePet
+    ? String(Math.floor(activePet.remainingSec / 3600)).padStart(2, '0') +
+      ':' +
+      String(Math.floor((activePet.remainingSec % 3600) / 60)).padStart(2, '0') +
+      ':' +
+      String(activePet.remainingSec % 60).padStart(2, '0')
+    : '';
   const gwanaLv = state.buildings.gwana.level;
   const activeOffice = getActiveRoyalOffice(state);
   const unreadMailCount = (state.mails || []).filter((m) => !m.read || (!m.claimed && m.rewards)).length;
@@ -93,6 +109,20 @@ export const TopHud: React.FC<TopHudProps> = ({
                 >
                   {activeOffice.name} +{activeOffice.buffPct}%
                 </span>
+              )}
+              {activePet && (
+                <button
+                  type="button"
+                  data-testid="tophud-pet-buff-pill"
+                  onClick={() => {
+                    sound.tap();
+                    onOpenPets?.();
+                  }}
+                  className="ml-1 px-1.5 py-0.5 rounded bg-[#92400e] border border-[#ffd95e] text-[8.5px] font-black text-[#fff6df] leading-none whitespace-nowrap cursor-pointer tabular-nums"
+                  title={activePet.def.name + ' · ' + activePet.def.skillDesc}
+                >
+                  {activePet.def.skillName} {petCountdown}
+                </button>
               )}
             </div>
           </div>

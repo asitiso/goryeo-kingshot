@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
 } from 'lucide-react';
-import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec } from '../data/gameData';
+import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec, getActivePetSkill } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -25,6 +25,7 @@ interface WorldMapViewProps {
   onSpeedupMarch: (marchId: string) => void;
   onMarkReportsRead: () => void;
   onOpenCastleBattle: () => void;
+  onOpenPets?: () => void;
   onExpandZone: () => void;
   onRefillStamina: (mode: 'item' | 'eunbyeong') => void;
   onRunIntelMission: (missionId: string) => void;
@@ -74,7 +75,7 @@ function getRegionName(cx: number, cy: number): string {
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
   state, onDispatchMarch,
   onSpeedupMarch,
-  onMarkReportsRead, onOpenCastleBattle, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
+  onMarkReportsRead, onOpenCastleBattle, onOpenPets, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState({ x: MAP_SIZE * 0.5, y: MAP_SIZE * 0.5, zoom: 0.56 });
@@ -586,6 +587,23 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         )}
       </div>
 
+      {(() => {
+        const ap = getActivePetSkill(state, Date.now());
+        if (!ap) return null;
+        return (
+          <button
+            type="button"
+            data-testid="world-pet-buff-badge"
+            onClick={() => { sound.tap(); onOpenPets?.(); }}
+            className="absolute top-[98px] left-2 z-30 px-2.5 py-1 rounded-xl bg-[#492710]/95 border-2 border-[#ffd95e] text-[9.5px] font-black text-[#ffe68a] flex items-center gap-1.5 shadow-lg cursor-pointer tabular-nums"
+          >
+            <Sparkles className="w-3 h-3 text-[#7bf28a]" />
+            <span>{ap.def.skillName}</span>
+            <span className="text-[#7bf28a]">{formatSec(ap.remainingSec)}</span>
+          </button>
+        );
+      })()}
+
       {/* Top-Right: Reports & Castle Battle Shortcut */}
       <div className="absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5">
         <button
@@ -603,6 +621,16 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           <Crown className="w-3.5 h-3.5 text-[#ffe478]" />
           <span>왕성전</span>
         </button>
+        {onOpenPets && (
+          <button
+            data-testid="world-pets-btn"
+            onClick={() => { sound.tap(); onOpenPets(); }}
+            className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#ffe478]" />
+            <span>영수</span>
+          </button>
+        )}
 
         {/* Floating Kingshot Watchtower Intel Medallion (정찰탑 첩보) */}
         {(() => {

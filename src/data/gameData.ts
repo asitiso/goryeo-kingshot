@@ -1,5 +1,14 @@
 import type {
+  AllianceMobilizationState,
   AllianceTechBranch,
+  KhitanVengeanceState,
+  MobilizationTask,
+  PetDef,
+  PetId,
+  PetInstanceState,
+  PetRefinementGrade,
+  PetRefinementSet,
+  PetsState,
   CastleSkinDef,
   EmbassyState,
   RoyalOfficeDef,
@@ -1634,6 +1643,33 @@ export const BAG_ITEM_DEFS: Record<string, BagItemDef> = {
     usable: false,
     usageHint: '영웅 → 전용 무기 강화',
   },
+  pet_food: {
+    name: '영수 사료',
+    desc: '왕실 수렵장 영수의 레벨을 올려 영구 전투력과 능력치를 강화합니다.',
+    category: 'misc',
+    rarity: 'uncommon',
+    icon: '사료',
+    usable: false,
+    usageHint: '왕실 수렵장 · 영수 사료 급여',
+  },
+  pet_seal: {
+    name: '영수 인장',
+    desc: '영수의 성급을 돌파해 고유 패시브와 세련 상한을 확장합니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '인장',
+    usable: false,
+    usageHint: '왕실 수렵장 · 영수 돌파',
+  },
+  pet_refine_stone: {
+    name: '영수 세련석',
+    desc: '영수의 4대 전투 능력치(공격·살상·방어·체력)를 세련 재조정합니다.',
+    category: 'misc',
+    rarity: 'rare',
+    icon: '세련',
+    usable: false,
+    usageHint: '왕실 수렵장 · 영수 세련',
+  },
 };
 
 export interface AllianceTechDef {
@@ -2421,6 +2457,9 @@ export function createInitialGameState(): GameState {
       charm_guide: 28,
       gear_parts: 28,
       exclusive_stone: 8,
+      pet_food: 140,
+      pet_seal: 20,
+      pet_refine_stone: 30,
     },
     marches: [],
     marchReports: [],
@@ -2509,6 +2548,8 @@ export function createInitialGameState(): GameState {
       bearDamageChestsClaimed: [],
       bearRallyHeroes: ['yang_gyu', 'gang_gamchan', 'cheok_jungyeong'],
       hallOfGovernors: createInitialHallOfGovernors(),
+      khitanVengeance: createInitialKhitanVengeance(),
+      allianceMobilization: createInitialAllianceMobilization(),
       heroRoulette: {
         freeSpinUsed: false,
         totalSpins: 0,
@@ -2802,6 +2843,8 @@ export function computePowerBreakdown(state: GameState) {
   if (skinDef.buffPercent > 0) {
     buildings += Math.round(skinDef.buffPercent * 320);
   }
+  const petPower = getTotalPetPower(state);
+  gear += petPower;
   const total = Math.round(buildings + heroes + troops + tech + gear);
   return { buildings: Math.round(buildings), heroes: Math.round(heroes), troops: Math.round(troops), tech: Math.round(tech), gear: Math.round(gear), total };
 }
@@ -3567,3 +3610,424 @@ export const ALLIANCE_RALLY_JOINERS_POOL: { name: string; allianceTag: string; t
   { name: '동북면 병마사', allianceTag: '고려', troops: 150 },
   { name: '강화도 수군장', allianceTag: '고려', troops: 125 },
 ];
+
+
+// ============================================================================
+// v23: 왕실 수렵장 · 영수 (Real Kingshot Pets System)
+// ============================================================================
+
+export const PET_DEFS: Record<PetId, PetDef> = {
+  baekdu_tiger: {
+    id: 'baekdu_tiger',
+    name: '백두산 백호',
+    hanja: '白頭山 白虎',
+    rarity: 'SSR',
+    roleLabel: '공격형',
+    habitat: '백두산 천지 영봉',
+    desc: '고려 북방을 수호하는 영험한 백호. 포효 한 번으로 아군 장병의 살상력을 극대화합니다.',
+    skillName: '백호의 포효',
+    skillDesc: '2시간 동안 출정 부대 살상력 +15%',
+    skillEffect: 'lethality',
+    skillBonusPct: 15,
+    skillDurationSec: 7200,
+    basePower: 4200,
+    accentColor: '#d97706',
+  },
+  gaema_wolf: {
+    id: 'gaema_wolf',
+    name: '개마고원 청랑',
+    hanja: '蓋馬高原 靑狼',
+    rarity: 'SR',
+    roleLabel: '채집·기동형',
+    habitat: '개마고원 설원',
+    desc: '날렵한 기동력으로 전장을 누비는 푸른 늑대. 월드 채집 속도와 병참 적재량을 크게 높입니다.',
+    skillName: '청랑의 약탈',
+    skillDesc: '2시간 동안 월드 채집 속도·적재량 +25%',
+    skillEffect: 'gather',
+    skillBonusPct: 25,
+    skillDurationSec: 7200,
+    basePower: 3100,
+    accentColor: '#2563eb',
+  },
+  jiri_bear: {
+    id: 'jiri_bear',
+    name: '지리산 흑곰',
+    hanja: '智異山 黑熊',
+    rarity: 'SR',
+    roleLabel: '방어형',
+    habitat: '지리산 천왕봉 고목림',
+    desc: '철벽 같은 가죽과 강인한 근력을 지닌 수호 영수. 성채 수성과 전선 버티기에 탁월합니다.',
+    skillName: '흑곰의 강피',
+    skillDesc: '2시간 동안 아군 방어력·체력 +15%',
+    skillEffect: 'defense_hp',
+    skillBonusPct: 15,
+    skillDurationSec: 7200,
+    basePower: 3300,
+    accentColor: '#15803d',
+  },
+  songak_hawk: {
+    id: 'songak_hawk',
+    name: '송악산 황매',
+    hanja: '松嶽山 黃鷹',
+    rarity: 'R',
+    roleLabel: '행군형',
+    habitat: '개경 송악산 절벽',
+    desc: '개경 하늘을 가르는 황금 매. 부대의 행군과 집결 기동 속도를 비약적으로 끌어올립니다.',
+    skillName: '황매의 시선',
+    skillDesc: '2시간 동안 행군·집결 속도 +25%',
+    skillEffect: 'march_speed',
+    skillBonusPct: 25,
+    skillDurationSec: 7200,
+    basePower: 2400,
+    accentColor: '#b45309',
+  },
+};
+
+export const PET_LIST: PetDef[] = [
+  PET_DEFS.baekdu_tiger,
+  PET_DEFS.gaema_wolf,
+  PET_DEFS.jiri_bear,
+  PET_DEFS.songak_hawk,
+];
+
+export const PET_GRADE_META: Record<
+  PetRefinementGrade,
+  { label: string; bg: string; text: string; border: string }
+> = {
+  common: { label: '일반', bg: '#e8e2d0', text: '#57534e', border: '#a8a29e' },
+  rare: { label: '희귀', bg: '#dbeafe', text: '#1d4ed8', border: '#60a5fa' },
+  epic: { label: '영웅', bg: '#f3e8ff', text: '#7e22ce', border: '#c084fc' },
+  legendary: { label: '전설', bg: '#fef3c7', text: '#b45309', border: '#f59e0b' },
+};
+
+export function createInitialPetsState(): PetsState {
+  return {
+    pets: {
+      baekdu_tiger: {
+        id: 'baekdu_tiger',
+        level: 5,
+        stars: 1,
+        refinement: {
+          atk: { value: 3.4, grade: 'rare' },
+          lethality: { value: 4.1, grade: 'epic' },
+          def: { value: 2.0, grade: 'common' },
+          hp: { value: 2.4, grade: 'common' },
+        },
+        pendingRefinement: null,
+      },
+      gaema_wolf: {
+        id: 'gaema_wolf',
+        level: 3,
+        stars: 1,
+        refinement: {
+          atk: { value: 2.1, grade: 'common' },
+          lethality: { value: 2.2, grade: 'common' },
+          def: { value: 1.9, grade: 'common' },
+          hp: { value: 2.5, grade: 'rare' },
+        },
+        pendingRefinement: null,
+      },
+      jiri_bear: {
+        id: 'jiri_bear',
+        level: 3,
+        stars: 1,
+        refinement: {
+          atk: { value: 1.8, grade: 'common' },
+          lethality: { value: 1.7, grade: 'common' },
+          def: { value: 3.5, grade: 'rare' },
+          hp: { value: 3.8, grade: 'rare' },
+        },
+        pendingRefinement: null,
+      },
+      songak_hawk: {
+        id: 'songak_hawk',
+        level: 2,
+        stars: 1,
+        refinement: {
+          atk: { value: 1.6, grade: 'common' },
+          lethality: { value: 1.9, grade: 'common' },
+          def: { value: 1.5, grade: 'common' },
+          hp: { value: 1.8, grade: 'common' },
+        },
+        pendingRefinement: null,
+      },
+    },
+    activeSkill: null,
+    totalFeeds: 0,
+  };
+}
+
+export function getPetFeedCost(level: number): number {
+  return 6 + Math.floor(level * 1.4);
+}
+
+export function getPetStarCost(stars: number): number {
+  return stars * 4;
+}
+
+export function rollPetRefinement(stars: number, level: number): PetRefinementSet {
+  const starScale = 1 + (stars - 1) * 0.22 + Math.min(0.4, level * 0.008);
+  const rollOne = () => {
+    const r = Math.random();
+    let grade: PetRefinementGrade = 'common';
+    let min = 1.4;
+    let max = 2.6;
+    if (r >= 0.88) {
+      grade = 'legendary';
+      min = 6.2;
+      max = 8.8;
+    } else if (r >= 0.62) {
+      grade = 'epic';
+      min = 4.2;
+      max = 6.1;
+    } else if (r >= 0.30) {
+      grade = 'rare';
+      min = 2.7;
+      max = 4.1;
+    }
+    const raw = (min + Math.random() * (max - min)) * starScale;
+    return {
+      value: Math.round(raw * 10) / 10,
+      grade,
+    };
+  };
+  return {
+    atk: rollOne(),
+    lethality: rollOne(),
+    def: rollOne(),
+    hp: rollOne(),
+  };
+}
+
+export function getPetPower(pet: PetInstanceState): number {
+  const def = PET_DEFS[pet.id];
+  const refSum =
+    pet.refinement.atk.value +
+    pet.refinement.lethality.value +
+    pet.refinement.def.value +
+    pet.refinement.hp.value;
+  return Math.round(
+    def.basePower + pet.level * 260 + (pet.stars - 1) * 1800 + refSum * 220
+  );
+}
+
+export function getTotalPetPower(state: GameState): number {
+  const petsState = state.pets;
+  if (!petsState?.pets) return 0;
+  let sum = 0;
+  for (const p of Object.values(petsState.pets)) {
+    sum += getPetPower(p);
+  }
+  return sum;
+}
+
+export function getActivePetSkill(state: GameState, now = Date.now()) {
+  const active = state.pets?.activeSkill;
+  if (!active || active.expiresAt <= now) return null;
+  const def = PET_DEFS[active.petId];
+  if (!def) return null;
+  return {
+    def,
+    activatedAt: active.activatedAt,
+    expiresAt: active.expiresAt,
+    remainingSec: Math.min(def.skillDurationSec, Math.max(0, Math.ceil((active.expiresAt - now) / 1000))),
+  };
+}
+
+export function getPetCombatBonuses(state: GameState, now = Date.now()) {
+  const petsState = state.pets || createInitialPetsState();
+  let atkPct = 0;
+  let lethalityPct = 0;
+  let defPct = 0;
+  let hpPct = 0;
+  let gatherPct = 0;
+  let marchSpeedPct = 0;
+
+  for (const pet of Object.values(petsState.pets)) {
+    const levelPassive = pet.level * 0.12 + (pet.stars - 1) * 1.1;
+    atkPct += pet.refinement.atk.value + levelPassive * 0.5;
+    lethalityPct += pet.refinement.lethality.value + levelPassive * 0.4;
+    defPct += pet.refinement.def.value + levelPassive * 0.5;
+    hpPct += pet.refinement.hp.value + levelPassive * 0.4;
+  }
+
+  const active = getActivePetSkill(state, now);
+  if (active) {
+    if (active.def.skillEffect === 'lethality') {
+      lethalityPct += active.def.skillBonusPct;
+    } else if (active.def.skillEffect === 'defense_hp') {
+      defPct += active.def.skillBonusPct;
+      hpPct += active.def.skillBonusPct;
+    } else if (active.def.skillEffect === 'gather') {
+      gatherPct += active.def.skillBonusPct;
+    } else if (active.def.skillEffect === 'march_speed') {
+      marchSpeedPct += active.def.skillBonusPct;
+    }
+  }
+
+  return {
+    atkPct: Math.round(atkPct * 10) / 10,
+    lethalityPct: Math.round(lethalityPct * 10) / 10,
+    defPct: Math.round(defPct * 10) / 10,
+    hpPct: Math.round(hpPct * 10) / 10,
+    gatherPct,
+    marchSpeedPct,
+    activeSkill: active,
+  };
+}
+
+// ============================================================================
+// v23: 거란의 복수 — 20웨이브 연맹 방어전 (Real Kingshot Viking Vengeance)
+// ============================================================================
+
+export const KHITAN_DIFFICULTIES = [
+  { level: 1, name: '1단계 · 압록강 척후', mult: 1.0, enemyScale: 0.72, desc: '입문 연맹용 정찰대 공습' },
+  { level: 2, name: '2단계 · 흥화진 선봉', mult: 1.25, enemyScale: 0.88, desc: '정예 기병이 합류하는 공습' },
+  { level: 3, name: '3단계 · 통주 주력군', mult: 1.55, enemyScale: 1.05, desc: '표준 연맹 방어전 난이도' },
+  { level: 4, name: '4단계 · 귀주 기동군', mult: 1.85, enemyScale: 1.25, desc: '고위 성주 집중 공습 강화' },
+  { level: 5, name: '5단계 · 소배압 대군', mult: 2.2, enemyScale: 1.48, desc: '최고 보상 · 극한 연맹 수성전' },
+] as const;
+
+export const KHITAN_ONLINE_WAVES = [7, 14, 17];
+export const KHITAN_HQ_WAVES = [10, 20];
+
+export const KHITAN_MILESTONES = [
+  { pts: 1200, label: '1,200', rewardText: '영수 사료 ×20 · 은병 120', petFood: 20, petSeal: 0, refineStone: 4, eunbyeong: 120, shards: 0 },
+  { pts: 3000, label: '3,000', rewardText: '영수 세련석 ×8 · 은병 220', petFood: 25, petSeal: 2, refineStone: 8, eunbyeong: 220, shards: 0 },
+  { pts: 5500, label: '5,500', rewardText: '영수 인장 ×5 · 은병 350', petFood: 35, petSeal: 5, refineStone: 10, eunbyeong: 350, shards: 2 },
+  { pts: 8500, label: '8,500', rewardText: '영수 인장 ×8 · 만능 조각 ×4', petFood: 50, petSeal: 8, refineStone: 14, eunbyeong: 500, shards: 4 },
+  { pts: 12000, label: '12,000', rewardText: '영수 인장 ×12 · 은병 800 · 만능 조각 ×6', petFood: 80, petSeal: 12, refineStone: 20, eunbyeong: 800, shards: 6 },
+];
+
+export function createInitialKhitanVengeance(): KhitanVengeanceState {
+  return {
+    difficulty: 2,
+    currentWave: 0,
+    failures: 0,
+    eliminated: false,
+    strategy: 'home',
+    personalPoints: 0,
+    alliancePoints: 4800,
+    claimedMilestones: [],
+    waveResults: {},
+    lastLog: null,
+  };
+}
+
+// ============================================================================
+// v23: 연맹 총동원 — 6칸 임무 게시판 (Real Kingshot Alliance Mobilization)
+// ============================================================================
+
+export const MOBILIZATION_TIERS = [
+  { id: 'bronze', name: '청동 연맹', minPts: 0, badgeBg: '#78350f', badgeText: '#fde68a', border: '#d97706' },
+  { id: 'silver', name: '백은 연맹', minPts: 4000, badgeBg: '#334155', badgeText: '#f1f5f9', border: '#94a3b8' },
+  { id: 'gold', name: '황금 연맹', minPts: 8000, badgeBg: '#92400e', badgeText: '#fef08a', border: '#facc15' },
+  { id: 'celadon', name: '청자 연맹', minPts: 13000, badgeBg: '#115e59', badgeText: '#ccfbf1', border: '#2dd4bf' },
+] as const;
+
+export function getMobilizationTier(alliancePoints: number) {
+  let tier: (typeof MOBILIZATION_TIERS)[number] = MOBILIZATION_TIERS[0];
+  for (const t of MOBILIZATION_TIERS) {
+    if (alliancePoints >= t.minPts) tier = t;
+  }
+  return tier;
+}
+
+export const MOBILIZATION_MILESTONES = [
+  { pts: 3000, label: '3,000', rewardText: '영수 사료 ×20 · 은병 150', eunbyeong: 150, petFood: 20, petSeal: 0, refineStone: 4, speedups: 2 },
+  { pts: 5500, label: '5,500', rewardText: '영수 세련석 ×8 · 가속령 ×4', eunbyeong: 220, petFood: 25, petSeal: 2, refineStone: 8, speedups: 4 },
+  { pts: 8500, label: '8,500', rewardText: '영수 인장 ×6 · 은병 380', eunbyeong: 380, petFood: 35, petSeal: 6, refineStone: 10, speedups: 5 },
+  { pts: 11500, label: '11,500', rewardText: '영수 인장 ×10 · 가속령 ×8', eunbyeong: 520, petFood: 45, petSeal: 10, refineStone: 14, speedups: 8 },
+  { pts: 15000, label: '15,000', rewardText: '청자 보물함 · 은병 800 · 인장 ×15', eunbyeong: 800, petFood: 60, petSeal: 15, refineStone: 20, speedups: 10 },
+];
+
+export function createInitialMobilizationTasks(seed = 1): MobilizationTask[] {
+  const s = seed;
+  return [
+    {
+      id: 'mob_p_train_' + s,
+      slotType: 'personal',
+      kind: 'train',
+      title: '병력 훈련 동원',
+      desc: '병영·궁사장·마구간에서 병력 40명 이상 훈련',
+      target: 40,
+      progress: 0,
+      points: 420,
+      rarity: 'rare',
+      status: 'open',
+    },
+    {
+      id: 'mob_p_pet_' + s,
+      slotType: 'personal',
+      kind: 'pet_feed',
+      title: '영수 사료 급여',
+      desc: '왕실 수렵장 영수에게 사료 1회 이상 급여',
+      target: 1,
+      progress: 0,
+      points: 380,
+      rarity: 'epic',
+      status: 'open',
+    },
+    {
+      id: 'mob_p_speedup_' + s,
+      slotType: 'personal',
+      kind: 'speedup',
+      title: '가속령 긴급 투입',
+      desc: '건설·연구·훈련에 가속령 1회 이상 사용',
+      target: 1,
+      progress: 0,
+      points: 340,
+      rarity: 'common',
+      status: 'open',
+    },
+    {
+      id: 'mob_a_donate_' + s,
+      slotType: 'alliance',
+      kind: 'donate',
+      title: '연맹 과학 공동 기부',
+      desc: '연맹 과학 트리에 기부 1회 이상 참여',
+      target: 1,
+      progress: 0,
+      points: 460,
+      rarity: 'rare',
+      status: 'open',
+    },
+    {
+      id: 'mob_a_khitan_' + s,
+      slotType: 'alliance',
+      kind: 'khitan',
+      title: '거란 공습 공동 방어',
+      desc: '거란의 복수 웨이브 방어 1회 이상 완수',
+      target: 1,
+      progress: 0,
+      points: 540,
+      rarity: 'epic',
+      status: 'open',
+    },
+    {
+      id: 'mob_a_gather_' + s,
+      slotType: 'alliance',
+      kind: 'gather',
+      title: '연맹 군량 자원 채집',
+      desc: '월드 자원지 채집 출정 또는 영지 수확 1회',
+      target: 1,
+      progress: 0,
+      points: 360,
+      rarity: 'common',
+      status: 'open',
+    },
+  ];
+}
+
+export function createInitialAllianceMobilization(): AllianceMobilizationState {
+  return {
+    attemptsLeft: 8,
+    maxAttempts: 8,
+    personalPoints: 0,
+    alliancePoints: 4200,
+    claimedMilestones: [],
+    tasks: createInitialMobilizationTasks(1),
+    activeTaskId: null,
+    completedCount: 0,
+  };
+}

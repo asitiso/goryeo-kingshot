@@ -6,7 +6,7 @@ import {
   Hammer,
   RotateCcw,
   Shield,
-  Sparkles,
+  Crown, Sparkles,
   Star,
   Swords,
   Users,
@@ -39,6 +39,7 @@ interface HeroesViewProps {
   onToggleDrillCamp: (heroId: string) => void;
   onResetHeroLevel: (heroId: string) => void;
   onOpenTavern: () => void;
+  onOpenPets?: () => void;
 }
 
 type TopSubTab = 'roster' | 'drill';
@@ -82,6 +83,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   onToggleDrillCamp,
   onResetHeroLevel,
   onOpenTavern,
+  onOpenPets,
 }) => {
   const [topTab, setTopTab] = useState<TopSubTab>('roster');
   const [selectedId, setSelectedId] = useState<string>('gang_gamchan');
@@ -136,23 +138,38 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="min-w-0">
             <h2 className="font-serif-kr text-[13.5px] font-black text-[#ffe478] game-outline-sm flex items-center gap-1.5">
-              <span>⚔️</span>
+              <Swords className="w-3.5 h-3.5 text-[#ffd95e] shrink-0" />
               <span>고려 명장 · 킹샷 영웅 육성</span>
             </h2>
             <p className="text-[9.5px] font-bold text-[#f3dfb8] truncate">
               정벌/원정 이중 스킬 · 4부위 망치 마스터리 · 훈련소 무료 레벨 동기화
             </p>
           </div>
-          <button
-            onClick={() => {
-              sound.tap();
-              onOpenTavern();
-            }}
-            className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>객관 모집</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenPets && (
+              <button
+                data-testid="heroes-open-pets"
+                onClick={() => {
+                  sound.tap();
+                  onOpenPets();
+                }}
+                className="px-2 py-1.5 rounded-xl ks-btn-green text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Crown className="w-3 h-3" />
+                <span>영수</span>
+              </button>
+            )}
+            <button
+              onClick={() => {
+                sound.tap();
+                onOpenTavern();
+              }}
+              className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>객관 모집</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">

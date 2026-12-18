@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Shield, Skull, Sparkles, Sun, Sunset, Swords, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Users, Zap,
 } from 'lucide-react';
 import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -30,6 +30,7 @@ interface TownViewProps {
   onOpenFacilities: () => void;
   onOpenGarrison: () => void;
   onOpenEmbassy: () => void;
+  onOpenPets: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
@@ -241,7 +242,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onOpenEmbassy, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onOpenEmbassy, onOpenPets, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
   onChangeAtmosphere,
 }) => {
@@ -2780,6 +2781,28 @@ export const TownView: React.FC<TownViewProps> = ({
                       : nextSupplyMilestone
                       ? formatSec(Math.max(0, nextSupplyMilestone.delaySec - supplyElapsedSec)) + ' 후 보급'
                       : '오늘 보급 모두 완료'}
+                  </div>
+                </div>
+              </button>
+
+              {/* v23 Shortcut: 왕실 수렵장 · 영수 */}
+              <button
+                type="button"
+                data-testid="town-drawer-pets"
+                onClick={() => {
+                  sound.tap();
+                  setLeftDrawerOpen(false);
+                  onOpenPets();
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#492710]/95 border border-[#d49b3b] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="relative w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ffd95e]/90 flex items-center justify-center shrink-0">
+                  <Crown className="w-4 h-4 text-[#ffd95e]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#ffe68a] leading-tight">영수 · 왕실 수렵장</div>
+                  <div className="text-[8.5px] font-bold text-[#f3dfb8] truncate">
+                    백호·청랑·흑곰·황매 육성·세련
                   </div>
                 </div>
               </button>

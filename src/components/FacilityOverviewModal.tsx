@@ -46,6 +46,7 @@ export const FacilityOverviewModal: React.FC<{
   onOpenBuilding: (id: BuildingId) => void;
   onOpenGarrison: () => void;
   onOpenEmbassy: () => void;
+  onOpenPets?: () => void;
 }> = ({
   state,
   onClose,
@@ -54,6 +55,7 @@ export const FacilityOverviewModal: React.FC<{
   onOpenBuilding,
   onOpenGarrison,
   onOpenEmbassy,
+  onOpenPets,
 }) => {
   const [cat, setCat] = useState<'core' | 'military' | 'production'>('core');
   const [now, setNow] = useState(Date.now());
@@ -152,8 +154,26 @@ export const FacilityOverviewModal: React.FC<{
           })}
         </div>
 
-        {/* v22 Embassy Quick Strip */}
-        <div className="px-3 pt-2 bg-[#efe0be] shrink-0">
+        {/* v22/v23 Embassy & Royal Pets Quick Strip */}
+        <div className="px-3 pt-2 bg-[#efe0be] shrink-0 space-y-1.5">
+          {onOpenPets && (
+            <button
+              data-testid="facility-open-pets"
+              onClick={() => {
+                sound.tap();
+                onOpenPets();
+              }}
+              className="w-full px-3 py-2 rounded-xl ks-btn-gold text-[11px] font-black flex items-center justify-between cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5">
+                <Shield className="w-4 h-4" />
+                <span>왕실 수렵장 · 영수 육성 및 세련</span>
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md bg-[#5e3408] text-[#ffe478] text-[9.5px]">
+                4종 영수
+              </span>
+            </button>
+          )}
           <button
             data-testid="facility-open-embassy"
             onClick={() => {

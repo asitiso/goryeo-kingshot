@@ -11,7 +11,10 @@ import {
   Sparkles,
   Swords,
   Target,
+  RefreshCw,
+  RotateCcw,
   Trophy,
+  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -24,11 +27,19 @@ import {
   HERO_ROULETTE_SECTORS,
   HERO_ROULETTE_BONUS_CHESTS,
   computeTotalPower,
+  KHITAN_DIFFICULTIES,
+  KHITAN_HQ_WAVES,
+  KHITAN_MILESTONES,
+  KHITAN_ONLINE_WAVES,
+  MOBILIZATION_MILESTONES,
+  createInitialAllianceMobilization,
   createInitialHallOfGovernors,
+  createInitialKhitanVengeance,
+  getMobilizationTier,
   formatNum,
   getHeroStats,
 } from '../data/gameData';
-import type { EventCenterId, EventsModalTabId, GameState } from '../types';
+import type { EventCenterId, EventsModalTabId, GameState, KhitanDefenseStrategy } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 import { playFanfare, playWheelTick } from '../utils/sound';
@@ -71,6 +82,15 @@ export const EventsModal: React.FC<{
   onStartWaeguDefense: () => void;
   onClaimMilestone: (eventId: EventCenterId, milestone: number) => void;
   onOpenCastleBattle?: () => void;
+  onSetKhitanDifficulty?: (level: number) => void;
+  onSetKhitanStrategy?: (strategy: KhitanDefenseStrategy) => void;
+  onDefendKhitanWaves?: (count: 1 | 5) => void;
+  onResetKhitanRun?: () => void;
+  onClaimKhitanMilestone?: (pts: number) => void;
+  onAcceptMobilizationTask?: (taskId: string) => void;
+  onRefreshMobilizationTask?: (taskId: string) => void;
+  onCompleteMobilizationTask?: (taskId: string) => void;
+  onClaimMobilizationMilestone?: (pts: number) => void;
 }> = ({
   state,
   initialTab,
@@ -86,6 +106,15 @@ export const EventsModal: React.FC<{
   onStartWaeguDefense,
   onClaimMilestone,
   onOpenCastleBattle,
+  onSetKhitanDifficulty,
+  onSetKhitanStrategy,
+  onDefendKhitanWaves,
+  onResetKhitanRun,
+  onClaimKhitanMilestone,
+  onAcceptMobilizationTask,
+  onRefreshMobilizationTask,
+  onCompleteMobilizationTask,
+  onClaimMobilizationMilestone,
 }) => {
   const [tab, setTab] = useState<EventsModalTabId>(initialTab);
   const [wheelRotation, setWheelRotation] = useState(0);
@@ -218,6 +247,15 @@ export const EventsModal: React.FC<{
   };
 
   const archerCount = state.troops.archer?.count || 0;
+  const khitan = state.events.khitanVengeance || createInitialKhitanVengeance();
+  const khitanHasClaimable = KHITAN_MILESTONES.some(
+    (m) => khitan.personalPoints >= m.pts && !khitan.claimedMilestones.includes(m.pts)
+  );
+  const mobilization = state.events.allianceMobilization || createInitialAllianceMobilization();
+  const mobilizationHasClaimable = MOBILIZATION_MILESTONES.some(
+    (m) => mobilization.alliancePoints >= m.pts && !mobilization.claimedMilestones.includes(m.pts)
+  );
+  const mobilizationTier = getMobilizationTier(mobilization.alliancePoints);
 
   return (
     <div
@@ -274,12 +312,14 @@ export const EventsModal: React.FC<{
           </div>
         )}
 
-        {/* 4 Real Kingshot Event Tabs */}
-        <div className="grid grid-cols-4 gap-1 px-2.5 pt-2.5 pb-1.5 bg-[#e6d0a6] border-b-2 border-[#c69f63] shrink-0">
+        {/* 6 Real Kingshot Event Tabs (3x2 grid for crisp 390px mobile fit) */}
+        <div className="grid grid-cols-3 gap-1 px-2.5 pt-2 pb-1.5 bg-[#e6d0a6] border-b-2 border-[#c69f63] shrink-0">
           {(
             [
               { id: 'tiger' as const, label: '대호 사냥', dot: bearHasClaimable },
               { id: 'growth' as const, label: '최강 성주', dot: hogHasClaimable },
+              { id: 'khitan' as const, label: '거란의 복수', dot: khitanHasClaimable },
+              { id: 'mobilization' as const, label: '연맹 총동원', dot: mobilizationHasClaimable },
               { id: 'waegu' as const, label: '왜구 토벌', dot: waeguHasClaimable },
               { id: 'roulette' as const, label: '명장 룰렛', dot: rouletteHasClaimable },
             ] as const
@@ -1210,6 +1250,505 @@ export const EventsModal: React.FC<{
               )}
             </>
           )}
+
+          {/* =====================================================
+              TAB 5: 거란의 복수 (20웨이브 연맹 방어전)
+             ===================================================== */}
+          {tab === 'khitan' && (
+            <div className="space-y-2.5" data-testid="khitan-vengeance-panel">
+              {/* Top Banner */}
+              <div className="rounded-2xl overflow-hidden border-2 border-[#8a3a18] bg-gradient-to-br from-[#5a1f10] via-[#4a1c0f] to-[#2e1008] p-3 text-[#fff6df] shadow-md">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Shield className="w-4 h-4 text-[#ffd95e] shrink-0" />
+                      <h3 className="font-serif-kr text-[13.5px] font-black text-[#ffe478] truncate">
+                        거란의 복수 · 20웨이브 연맹 방어전
+                      </h3>
+                    </div>
+                    <p className="text-[9.5px] font-bold text-[#f3d9b5] mt-0.5">
+                      성채 방어 2회 실패 시 탈락 · 7·14·17 공습 / 10·20 연맹 본부 총공격
+                    </p>
+                  </div>
+                  <div
+                    data-testid="khitan-failure-badge"
+                    className={
+                      'px-2 py-1 rounded-xl border text-[10px] font-black shrink-0 tabular-nums ' +
+                      (khitan.eliminated
+                        ? 'bg-[#7f1d1d] border-[#fca5a5] text-[#fecaca]'
+                        : khitan.failures === 1
+                        ? 'bg-[#92400e] border-[#fcd34d] text-[#fef08a]'
+                        : 'bg-[#14532d] border-[#86efac] text-[#dcfce7]')
+                    }
+                  >
+                    방어 실패 {khitan.failures}/2
+                  </div>
+                </div>
+
+                {/* Difficulty Selector 1..5 */}
+                <div className="mt-2.5">
+                  <div className="flex items-center justify-between text-[9.5px] font-black text-[#f5d59c] mb-1">
+                    <span>난이도 선택 (1~5단계)</span>
+                    <span>
+                      {(KHITAN_DIFFICULTIES.find((d) => d.level === khitan.difficulty) || KHITAN_DIFFICULTIES[1]).name}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {KHITAN_DIFFICULTIES.map((d) => {
+                      const active = khitan.difficulty === d.level;
+                      return (
+                        <button
+                          key={d.level}
+                          data-testid={'khitan-diff-' + d.level}
+                          onClick={() => onSetKhitanDifficulty?.(d.level)}
+                          className={
+                            'py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-all ' +
+                            (active
+                              ? 'bg-[#ffd95e] text-[#3a1a05] border-[#fff4c2] shadow'
+                              : 'bg-[#3b190d] text-[#e7cba0] border-[#784326]')
+                          }
+                        >
+                          {d.level}단계
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Defense Strategy Toggle: 본성 수성 vs 연맹원 주둔 지원 파견 */}
+              <div className="ks-card rounded-2xl p-2.5">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-black text-[#4b290e]">방어 전략 선택</span>
+                  <span className="text-[9.5px] font-bold text-[#8c5218]">
+                    {khitan.strategy === 'reinforce' ? '주둔 지원 격파 점수 +35%' : '본성 방벽 수성 집중'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    data-testid="khitan-strategy-home"
+                    onClick={() => onSetKhitanStrategy?.('home')}
+                    className={
+                      'py-2 px-2 rounded-xl text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer ' +
+                      (khitan.strategy === 'home'
+                        ? 'ks-btn-green'
+                        : 'bg-[#f4e5c3] text-[#5e3818] border border-[#c09b62]')
+                    }
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>본성 수성</span>
+                  </button>
+                  <button
+                    data-testid="khitan-strategy-reinforce"
+                    onClick={() => onSetKhitanStrategy?.('reinforce')}
+                    className={
+                      'py-2 px-2 rounded-xl text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer ' +
+                      (khitan.strategy === 'reinforce'
+                        ? 'ks-btn-gold'
+                        : 'bg-[#f4e5c3] text-[#5e3818] border border-[#c09b62]')
+                    }
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>연맹원 주둔 지원 파견</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 20-Wave Progress Track */}
+              <div className="ks-card rounded-2xl p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-[#4b290e]">
+                    20웨이브 방어 트랙 ({khitan.currentWave}/20)
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[8.5px] font-black">
+                    <span className="px-1.5 py-0.5 rounded bg-[#fef3c7] text-[#b45309] border border-[#f59e0b]">
+                      7·14·17 집중 공습
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#fee2e2] text-[#b91c1c] border border-[#ef4444]">
+                      10·20 본부 총공격
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-10 gap-1">
+                  {Array.from({ length: 20 }, (_, i) => i + 1).map((w) => {
+                    const isOnline = KHITAN_ONLINE_WAVES.includes(w);
+                    const isHq = KHITAN_HQ_WAVES.includes(w);
+                    const res = khitan.waveResults[w];
+                    const isNext = w === khitan.currentWave + 1 && !khitan.eliminated;
+                    let cls = 'bg-[#f5e7c6] text-[#6d451e] border-[#caa76e]';
+                    if (res === 'victory') {
+                      cls = 'bg-[#16a34a] text-white border-[#14532d]';
+                    } else if (res === 'defeat') {
+                      cls = 'bg-[#dc2626] text-white border-[#7f1d1d]';
+                    } else if (isHq) {
+                      cls = 'bg-[#fee2e2] text-[#991b1b] border-[#ef4444]';
+                    } else if (isOnline) {
+                      cls = 'bg-[#fef3c7] text-[#92400e] border-[#f59e0b]';
+                    }
+                    return (
+                      <div
+                        key={w}
+                        className={
+                          'h-7 rounded-lg border text-[9.5px] font-black flex flex-col items-center justify-center leading-none tabular-nums ' +
+                          cls +
+                          (isNext ? ' ring-2 ring-[#d97706] scale-105' : '')
+                        }
+                        title={
+                          isHq
+                            ? w + '웨이브: 연맹 본부 총공격'
+                            : isOnline
+                            ? w + '웨이브: 접속 성주 집중 공습'
+                            : w + '웨이브 일반 공습'
+                        }
+                      >
+                        <span>{w}</span>
+                        {(isHq || isOnline) && (
+                          <span className="text-[7px] leading-none mt-0.5">
+                            {isHq ? '본부' : '집중'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  {khitan.eliminated || khitan.currentWave >= 20 ? (
+                    <button
+                      data-testid="khitan-reset-btn"
+                      onClick={() => onResetKhitanRun?.()}
+                      className="col-span-2 py-2.5 rounded-xl ks-btn-gold text-[11.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>
+                        {khitan.eliminated ? '방어 탈락 · 새 방어전 재도전' : '20웨이브 완수 · 새 방어전 재도전'}
+                      </span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        data-testid="khitan-defend-1"
+                        onClick={() => onDefendKhitanWaves?.(1)}
+                        className="py-2 rounded-xl ks-btn-green text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Swords className="w-3.5 h-3.5" />
+                        <span>다음 웨이브 방어</span>
+                      </button>
+                      <button
+                        data-testid="khitan-defend-5"
+                        onClick={() => onDefendKhitanWaves?.(5)}
+                        className="py-2 rounded-xl ks-btn-red text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Flame className="w-3.5 h-3.5" />
+                        <span>연속 방어 (5웨이브)</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Latest Wave Result Banner */}
+                {khitan.lastLog && (
+                  <div
+                    data-testid="khitan-last-log"
+                    className={
+                      'rounded-xl px-2.5 py-2 border text-[10px] font-bold flex items-center justify-between gap-2 ' +
+                      (khitan.lastLog.result === 'victory'
+                        ? 'bg-[#ecfdf5] border-[#6ee7b7] text-[#065f46]'
+                        : 'bg-[#fef2f2] border-[#fca5a5] text-[#991b1b]')
+                    }
+                  >
+                    <div className="min-w-0">
+                      <div className="font-black">
+                        {khitan.lastLog.wave}웨이브{' '}
+                        {khitan.lastLog.result === 'victory' ? '방어 성공' : '방어 실패'} · 거란군{' '}
+                        {khitan.lastLog.enemyKilled.toLocaleString()}명 격파
+                      </div>
+                      <div className="text-[9.5px] opacity-90">
+                        중상자 {khitan.lastLog.heavyWounded}명 혜민국 이송 · 서신함 전투 보고서 발송
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-lg bg-[#fef3c7] border border-[#f59e0b] text-[#92400e] font-black shrink-0 tabular-nums">
+                      +{khitan.lastLog.pointsEarned.toLocaleString()}점
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Personal & Alliance Points + 5 Milestone Chests */}
+              <div className="ks-card rounded-2xl p-2.5 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-[#f3e3c0] border border-[#c8a369] px-2.5 py-1.5">
+                    <div className="text-[9px] font-bold text-[#7c5024]">개인 방어 점수</div>
+                    <div data-testid="khitan-personal-pts" className="text-[13px] font-black text-[#3a1d07] tabular-nums">
+                      {khitan.personalPoints.toLocaleString()}점
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#f3e3c0] border border-[#c8a369] px-2.5 py-1.5">
+                    <div className="text-[9px] font-bold text-[#7c5024]">연맹 누적 방어 점수</div>
+                    <div className="text-[13px] font-black text-[#1d5e24] tabular-nums">
+                      {khitan.alliancePoints.toLocaleString()}점
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-2.5 rounded-full bg-[#d9be8e] border border-[#a87c43] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#d97706] to-[#facc15] transition-all"
+                    style={{ width: Math.min(100, Math.round((khitan.personalPoints / 12000) * 100)) + '%' }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-5 gap-1">
+                  {KHITAN_MILESTONES.map((m) => {
+                    const reached = khitan.personalPoints >= m.pts;
+                    const claimed = khitan.claimedMilestones.includes(m.pts);
+                    return (
+                      <button
+                        key={m.pts}
+                        data-testid={'khitan-chest-' + m.pts}
+                        onClick={() => onClaimKhitanMilestone?.(m.pts)}
+                        className={
+                          'rounded-xl p-1.5 border flex flex-col items-center text-center cursor-pointer transition-all ' +
+                          (claimed
+                            ? 'bg-[#e2d4b7] border-[#b79d70] opacity-70'
+                            : reached
+                            ? 'bg-gradient-to-b from-[#fff3b0] to-[#f4be44] border-[#b56a0e] shadow'
+                            : 'bg-[#f8ecd4] border-[#cfb280]')
+                        }
+                        title={m.rewardText}
+                      >
+                        <AssetImg assetKey="icon_chest" alt={m.label} className="w-5 h-5 object-contain" />
+                        <span className="text-[8.5px] font-black text-[#2d1b0e] mt-0.5 tabular-nums">
+                          {m.label}
+                        </span>
+                        <span className="text-[7.5px] font-black text-[#7c4711]">
+                          {claimed ? '수령됨' : reached ? '수령' : '잠김'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =====================================================
+              TAB 6: 연맹 총동원 (6칸 임무 게시판 · 5단계 보물함)
+             ===================================================== */}
+          {tab === 'mobilization' && (
+            <div className="space-y-2.5" data-testid="alliance-mobilization-panel">
+              {/* Top Alliance Tier & Attempts Banner */}
+              <div className="rounded-2xl overflow-hidden border-2 border-[#785124] bg-gradient-to-br from-[#3e2812] via-[#543418] to-[#2e1b0a] p-3 text-[#fff6df] shadow-md">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      data-testid="mobilization-tier-badge"
+                      className="px-2 py-1 rounded-xl border-2 text-[10.5px] font-black shrink-0"
+                      style={{
+                        backgroundColor: mobilizationTier.badgeBg,
+                        color: mobilizationTier.badgeText,
+                        borderColor: mobilizationTier.border,
+                      }}
+                    >
+                      {mobilizationTier.name}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-serif-kr text-[13.5px] font-black text-[#ffe478] truncate">
+                        고려 연맹 총동원
+                      </h3>
+                      <p className="text-[9.5px] font-bold text-[#e9d1a6] truncate">
+                        등급 진급: 청동 → 백은 → 황금 → 청자
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    data-testid="mobilization-attempts"
+                    className="px-2 py-1 rounded-xl bg-[#271507] border border-[#d49b3b] text-[10px] font-black text-[#ffe478] shrink-0 tabular-nums"
+                  >
+                    도전 횟수 {mobilization.attemptsLeft}/{mobilization.maxAttempts}
+                  </div>
+                </div>
+
+                {/* Cumulative Alliance Points & 5 Milestones */}
+                <div className="mt-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-black">
+                    <span className="text-[#f5dfb8]">
+                      연맹 총동원 누적 점수: {mobilization.alliancePoints.toLocaleString()} / 15,000
+                    </span>
+                    <span className="text-[#7bf28a] tabular-nums">
+                      내 기여: {mobilization.personalPoints.toLocaleString()}점
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-[#241205] border border-[#8e6231] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#16a34a] via-[#eab308] to-[#2dd4bf] transition-all"
+                      style={{ width: Math.min(100, Math.round((mobilization.alliancePoints / 15000) * 100)) + '%' }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-5 gap-1 pt-0.5">
+                    {MOBILIZATION_MILESTONES.map((m) => {
+                      const reached = mobilization.alliancePoints >= m.pts;
+                      const claimed = mobilization.claimedMilestones.includes(m.pts);
+                      return (
+                        <button
+                          key={m.pts}
+                          data-testid={'mob-chest-' + m.pts}
+                          onClick={() => onClaimMobilizationMilestone?.(m.pts)}
+                          className={
+                            'rounded-xl p-1 border flex flex-col items-center text-center cursor-pointer transition-all ' +
+                            (claimed
+                              ? 'bg-[#3d2917] border-[#785432] opacity-70 text-[#d8c19e]'
+                              : reached
+                              ? 'bg-gradient-to-b from-[#fff3b0] to-[#f4be44] border-[#ffd95e] text-[#3a1a05] shadow'
+                              : 'bg-[#2c190a] border-[#6b4420] text-[#e2c9a0]')
+                          }
+                          title={m.rewardText}
+                        >
+                          <AssetImg assetKey="icon_chest" alt={m.label} className="w-5 h-5 object-contain" />
+                          <span className="text-[8.5px] font-black mt-0.5 tabular-nums">{m.label}</span>
+                          <span className="text-[7.5px] font-black">
+                            {claimed ? '완료' : reached ? '수령' : '잠김'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* 6-Slot Mission Board: 개인 임무 3칸 + 연맹 공동 임무 3칸 */}
+              {(['personal', 'alliance'] as const).map((slotGroup) => {
+                const groupTasks = mobilization.tasks.filter((t) => t.slotType === slotGroup);
+                return (
+                  <div key={slotGroup} className="ks-card rounded-2xl p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-black text-[#47250a] flex items-center gap-1.5">
+                        {slotGroup === 'personal' ? (
+                          <Target className="w-3.5 h-3.5 text-[#b45309]" />
+                        ) : (
+                          <Users className="w-3.5 h-3.5 text-[#15803d]" />
+                        )}
+                        <span>
+                          {slotGroup === 'personal' ? '개인 임무 (3칸)' : '연맹 공동 임무 (3칸)'}
+                        </span>
+                      </span>
+                      <span className="text-[9px] font-bold text-[#7c5024]">
+                        수락 · 새로고침 · 조건 달성 시 즉시 완료
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {groupTasks.map((task) => {
+                        const isAccepted = task.status === 'accepted';
+                        const isReady = isAccepted && task.progress >= task.target;
+                        return (
+                          <div
+                            key={task.id}
+                            data-testid={'mob-task-' + task.kind}
+                            className={
+                              'rounded-xl p-2 border-2 flex flex-col gap-1.5 ' +
+                              (isAccepted
+                                ? 'bg-[#fff9e6] border-[#d97706] shadow-sm'
+                                : 'bg-[#f6e8c8] border-[#c9a56b]')
+                            }
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={
+                                      'px-1.5 py-0.5 rounded text-[8.5px] font-black ' +
+                                      (task.rarity === 'epic'
+                                        ? 'bg-[#7e22ce] text-white'
+                                        : task.rarity === 'rare'
+                                        ? 'bg-[#2563eb] text-white'
+                                        : 'bg-[#6b7280] text-white')
+                                    }
+                                  >
+                                    {task.rarity === 'epic' ? '영웅' : task.rarity === 'rare' ? '희귀' : '일반'}
+                                  </span>
+                                  <span className="text-[11px] font-black text-[#3a1d07] truncate">
+                                    {task.title}
+                                  </span>
+                                </div>
+                                <div className="text-[9.5px] font-bold text-[#6e4621] mt-0.5">
+                                  {task.desc}
+                                </div>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-lg bg-[#fef3c7] border border-[#d97706] text-[10px] font-black text-[#92400e] shrink-0 tabular-nums">
+                                +{task.points}점
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between text-[9px] font-black text-[#6e4621] mb-0.5">
+                                  <span>{isAccepted ? '진행 중' : '수락 대기'}</span>
+                                  <span className="tabular-nums">
+                                    {task.progress} / {task.target}
+                                  </span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-[#dec69b] overflow-hidden">
+                                  <div
+                                    className={
+                                      'h-full transition-all ' +
+                                      (isReady ? 'bg-[#16a34a]' : 'bg-[#d97706]')
+                                    }
+                                    style={{
+                                      width:
+                                        Math.min(100, Math.round((task.progress / Math.max(1, task.target)) * 100)) +
+                                        '%',
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  data-testid={'mob-refresh-' + task.kind}
+                                  onClick={() => onRefreshMobilizationTask?.(task.id)}
+                                  className="px-2 py-1 rounded-lg ks-btn-wood text-[9.5px] font-black text-[#fff5dc] flex items-center gap-0.5 cursor-pointer"
+                                  title="임무 새로고침"
+                                >
+                                  <RefreshCw className="w-3 h-3" />
+                                  <span>새로고침</span>
+                                </button>
+                                {!isAccepted ? (
+                                  <button
+                                    data-testid={'mob-accept-' + task.kind}
+                                    onClick={() => onAcceptMobilizationTask?.(task.id)}
+                                    className="px-2.5 py-1 rounded-lg ks-btn-gold text-[9.5px] font-black cursor-pointer"
+                                  >
+                                    수락
+                                  </button>
+                                ) : isReady ? (
+                                  <button
+                                    data-testid={'mob-complete-' + task.kind}
+                                    onClick={() => onCompleteMobilizationTask?.(task.id)}
+                                    className="px-2.5 py-1 rounded-lg ks-btn-green text-[9.5px] font-black flex items-center gap-0.5 cursor-pointer"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>즉시 완료</span>
+                                  </button>
+                                ) : (
+                                  <span className="px-2 py-1 rounded-lg bg-[#e8d5b0] border border-[#c39e62] text-[9.5px] font-black text-[#7c5024]">
+                                    진행 중
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
         </div>
       </div>
     </div>

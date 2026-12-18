@@ -448,7 +448,7 @@ export interface CastleBattleState {
 }
 
 export type EventCenterId = 'tiger' | 'waegu' | 'growth';
-export type EventsModalTabId = 'tiger' | 'growth' | 'waegu' | 'roulette';
+export type EventsModalTabId = 'tiger' | 'growth' | 'waegu' | 'roulette' | 'khitan' | 'mobilization';
 
 export interface StorehouseSupplyState {
   sessionStartedAt: number;
@@ -595,6 +595,116 @@ export interface RallyJoiner {
   joinedAt: number;
 }
 
+
+// v23: Royal Hunting Grounds & Spirit Beasts (왕실 수렵장 · 영수)
+export type PetId = 'baekdu_tiger' | 'gaema_wolf' | 'jiri_bear' | 'songak_hawk';
+export type PetRefinementGrade = 'common' | 'rare' | 'epic' | 'legendary';
+export type PetSkillEffectType = 'lethality' | 'gather' | 'defense_hp' | 'march_speed';
+
+export interface PetRefinementStat {
+  value: number; // percentage e.g. 4.2
+  grade: PetRefinementGrade;
+}
+
+export interface PetRefinementSet {
+  atk: PetRefinementStat;
+  lethality: PetRefinementStat;
+  def: PetRefinementStat;
+  hp: PetRefinementStat;
+}
+
+export interface PetDef {
+  id: PetId;
+  name: string;
+  hanja: string;
+  rarity: HeroRarity;
+  roleLabel: string;
+  habitat: string;
+  desc: string;
+  skillName: string;
+  skillDesc: string;
+  skillEffect: PetSkillEffectType;
+  skillBonusPct: number;
+  skillDurationSec: number;
+  basePower: number;
+  accentColor: string;
+}
+
+export interface PetInstanceState {
+  id: PetId;
+  level: number; // 1..50
+  stars: number; // 1..5
+  refinement: PetRefinementSet;
+  pendingRefinement: PetRefinementSet | null;
+}
+
+export interface ActivePetSkillState {
+  petId: PetId;
+  activatedAt: number;
+  expiresAt: number;
+}
+
+export interface PetsState {
+  pets: Record<PetId, PetInstanceState>;
+  activeSkill: ActivePetSkillState | null;
+  totalFeeds: number;
+}
+
+// v23: Khitan Vengeance (거란의 복수 — 20웨이브 연맹 방어전)
+export type KhitanDefenseStrategy = 'home' | 'reinforce';
+
+export interface KhitanWaveLog {
+  wave: number;
+  result: 'victory' | 'defeat';
+  specialTag?: 'online_raid' | 'hq_assault';
+  enemyKilled: number;
+  heavyWounded: number;
+  pointsEarned: number;
+  alliancePointsEarned: number;
+  strategy: KhitanDefenseStrategy;
+  timestamp: number;
+}
+
+export interface KhitanVengeanceState {
+  difficulty: number; // 1..5
+  currentWave: number; // 0..20 (last completed wave)
+  failures: number; // 0..2
+  eliminated: boolean;
+  strategy: KhitanDefenseStrategy;
+  personalPoints: number;
+  alliancePoints: number;
+  claimedMilestones: number[];
+  waveResults: Record<number, 'victory' | 'defeat'>;
+  lastLog: KhitanWaveLog | null;
+}
+
+// v23: Alliance Mobilization (연맹 총동원 — 6칸 임무 게시판)
+export type MobilizationTaskKind = 'train' | 'donate' | 'pet_feed' | 'khitan' | 'gather' | 'speedup';
+
+export interface MobilizationTask {
+  id: string;
+  slotType: 'personal' | 'alliance';
+  kind: MobilizationTaskKind;
+  title: string;
+  desc: string;
+  target: number;
+  progress: number;
+  points: number;
+  rarity: 'common' | 'rare' | 'epic';
+  status: 'open' | 'accepted' | 'completed';
+}
+
+export interface AllianceMobilizationState {
+  attemptsLeft: number;
+  maxAttempts: number;
+  personalPoints: number;
+  alliancePoints: number;
+  claimedMilestones: number[];
+  tasks: MobilizationTask[];
+  activeTaskId: string | null;
+  completedCount: number;
+}
+
 export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
 
 export interface GameState {
@@ -657,7 +767,10 @@ export interface GameState {
     bearRallyHeroes?: string[];
     hallOfGovernors?: HallOfGovernorsState;
     heroRoulette?: HeroRouletteState;
+    khitanVengeance?: KhitanVengeanceState;
+    allianceMobilization?: AllianceMobilizationState;
   };
+  pets?: PetsState;
   storehouseSupply?: StorehouseSupplyState;
   wallGarrison?: WallGarrisonState;
   tavern?: TavernState;
