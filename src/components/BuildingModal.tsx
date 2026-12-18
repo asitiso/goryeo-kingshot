@@ -102,16 +102,20 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             <div>
               <div className="flex items-center gap-1.5">
                 <h3 className="font-serif-kr text-base font-black text-[#7d3f04]">{def.name}</h3>
-                <span className="px-1.5 py-0.5 rounded bg-[#e6b85c]/20 border border-[#e6b85c]/50 text-[10px] font-black text-[#944d06]">
-                  Lv.{bs.level}
+                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${
+                  bs.level === 0
+                    ? 'bg-[#2a5c3d]/15 border-[#2a5c3d]/50 text-[#1d5e37]'
+                    : 'bg-[#e6b85c]/20 border-[#e6b85c]/50 text-[#944d06]'
+                }`}>
+                  {bs.level === 0 ? '황무지 부지' : `Lv.${bs.level}`}
                 </span>
               </div>
-              <p className="text-[11px] text-[#63452a]">{def.role}</p>
+              <p className="text-[11px] font-bold text-[#63452a]">{def.role}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-[#e7d4ad] border border-[#d6a954]/35 flex items-center justify-center text-[#e5d7be] cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-[#e7d4ad] border border-[#b58a4a] flex items-center justify-center text-[#5c3a21] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -119,7 +123,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3.5">
-          <p className="text-xs text-[#d8cab0] leading-relaxed">{def.description}</p>
+          <p className="text-xs font-medium text-[#4a2e16] leading-relaxed">{def.description}</p>
 
           {/* Watchtower Defense Quick Launch */}
           {buildingId === 'watchtower' && (
@@ -136,12 +140,32 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             </button>
           )}
 
-          {/* Upgrade Section */}
-          <div className="rounded-xl bg-[#ecdbb7] border border-[#c8a873] p-3">
+          {/* Wilderness Construction or Upgrade Section */}
+          <div className="rounded-xl bg-[#ecdbb7] border-2 border-[#c8a873] p-3">
+            {bs.level === 0 && !isUpgrading && (
+              <div className="flex items-center gap-3 mb-3 p-2.5 rounded-xl bg-[#f7ebd1] border border-[#c8a873]">
+                <div className="w-16 h-16 rounded-xl bg-[#3c2411]/12 border border-[#c8a873] p-1 flex items-center justify-center shrink-0">
+                  <AssetImg assetKey={def.assetKey} alt={def.name} className="w-full h-full object-contain drop-shadow" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-black text-[#1d5e37] flex items-center gap-1">
+                    <AssetImg assetKey="ui_plot_signpost" alt="개간" className="w-4 h-4 object-contain" />
+                    <span>황무지 개간 및 신축</span>
+                  </div>
+                  <p className="text-[11px] font-bold text-[#5c3a21] mt-0.5 leading-snug">
+                    빈 황무지 터를 개간해 {def.name}을(를) 세우면 고을 번영도와 전투력이 크게 상승합니다.
+                  </p>
+                  <div className="mt-1 text-[10px] font-black text-[#8f4c06]">
+                    예상 건설 시간: 약 {def.initialBuildSec || 4}초
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
                 <ArrowUpCircle className="w-4 h-4 text-[#944d06]" />
-                Lv.{bs.level + 1} 증축
+                {bs.level === 0 ? `${def.name} 신축 (Lv.1)` : `Lv.${bs.level + 1} 증축`}
               </span>
               {isUpgrading && (
                 <span className="text-xs font-black text-[#1b6e5e] tabular-nums">남은 시간 {formatSec(remSec)}</span>
@@ -170,6 +194,15 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   은병 20
                 </button>
               </div>
+            ) : bs.level === 0 && state.buildings.gwana.level < def.unlockTownLevel ? (
+              <div className="rounded-xl bg-[#4a2e16]/10 border border-[#b58a4a] p-3 text-center space-y-1">
+                <div className="text-xs font-black text-[#9e2b20]">
+                  관아 Lv.{def.unlockTownLevel} 달성 시 개척 해금!
+                </div>
+                <div className="text-[11px] font-bold text-[#5c3a21]">
+                  현재 관아 Lv.{state.buildings.gwana.level} — 관아를 먼저 증축해 고을을 확장하세요.
+                </div>
+              </div>
             ) : (
               <>
                 <div className="flex flex-wrap gap-2 mb-2.5 text-[11px] font-bold">
@@ -177,10 +210,10 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                     cost[rk] > 0 ? (
                       <div
                         key={rk}
-                        className={`flex items-center gap-1 px-2 py-0.5 rounded bg-[#e7d4ad] border ${
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded bg-[#f7ebd1] border ${
                           state.resources[rk] >= cost[rk]
-                            ? 'border-[#36998b] text-[#e8dcc2]'
-                            : 'border-[#ef4444]/60 text-[#ff8f8f]'
+                            ? 'border-[#36998b] text-[#2d1b0e]'
+                            : 'border-[#ef4444]/80 text-[#b8251a]'
                         }`}
                       >
                         <AssetImg assetKey={`icon_${rk}`} className="w-3.5 h-3.5" />
@@ -190,20 +223,27 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   )}
                 </div>
                 <button
-                  onClick={() => onUpgrade(buildingId)}
-                  className="w-full py-2.5 rounded-xl ks-btn-gold text-xs cursor-pointer"
+                  onClick={() => {
+                    onUpgrade(buildingId);
+                    if (bs.level === 0) onClose();
+                  }}
+                  className={`w-full py-2.5 rounded-xl text-xs cursor-pointer ${
+                    bs.level === 0 ? 'ks-btn-green' : 'ks-btn-gold'
+                  }`}
                 >
-                  {def.name} Lv.{bs.level + 1} 증축 시작
+                  {bs.level === 0
+                    ? `황무지 개간 · ${def.name} 신축 시작 (${def.initialBuildSec || 4}초)`
+                    : `${def.name} Lv.${bs.level + 1} 증축 시작`}
                 </button>
               </>
             )}
           </div>
 
           {/* Villager Assignment for Resource Buildings */}
-          {def.produces && def.maxWorkers && (
+          {bs.level > 0 && def.produces && def.maxWorkers && (
             <div className="rounded-xl bg-[#ecdbb7] border border-[#36998b] p-3">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-[#9be8d2] flex items-center gap-1">
+                <span className="text-xs font-black text-[#1b6e5e] flex items-center gap-1">
                   <Users className="w-4 h-4" />
                   배치 주민 ({bs.workers} / {def.maxWorkers})
                 </span>
@@ -230,7 +270,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           )}
 
           {/* GWANA: 6 Governor Edicts (조정 교서) */}
-          {buildingId === 'gwana' && (
+          {bs.level > 0 && buildingId === 'gwana' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
@@ -283,7 +323,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           )}
 
           {/* BARRACKS / ARCHERY / STABLES: Troop Training & Tier Promotion */}
-          {troopClassForBuilding && (
+          {bs.level > 0 && troopClassForBuilding && (
             <div className="space-y-2.5">
               {/* Counter Triangle Banner */}
               <div className="rounded-xl bg-[#182622] border border-[#5ca490]/45 p-2 text-center text-[11px] font-bold text-[#a9eedb]">
@@ -360,7 +400,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           )}
 
           {/* GUKJAGAM: 3-Branch Tech Tree */}
-          {buildingId === 'gukjagam' && (
+          {bs.level > 0 && buildingId === 'gukjagam' && (
             <div className="space-y-2.5">
               <div className="grid grid-cols-3 gap-1.5">
                 {(['economy', 'growth', 'military'] as const).map((br) => (
@@ -420,7 +460,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           )}
 
           {/* HYEMINGUK: Infirmary Healing */}
-          {buildingId === 'hyeminguk' && (
+          {bs.level > 0 && buildingId === 'hyeminguk' && (
             <div className="rounded-xl bg-[#e7d4ad] border border-[#5ca490]/45 p-3 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-black text-[#9be8d2]">
                 <HeartPulse className="w-4 h-4" />
@@ -442,7 +482,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
           )}
 
           {/* GAEKGWAN: Tavern Hero Gacha */}
-          {buildingId === 'gaekgwan' && (
+          {bs.level > 0 && buildingId === 'gaekgwan' && (
             <div className="space-y-3">
               <div className="rounded-xl bg-gradient-to-b from-[#2b1f14] to-[#17110c] border border-[#e6b85c]/55 p-3 text-center">
                 <div className="flex items-center justify-center gap-1.5 text-sm font-black text-[#7d3f04] mb-1">

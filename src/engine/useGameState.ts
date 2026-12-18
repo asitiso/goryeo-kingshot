@@ -14,7 +14,7 @@ import {
 import type { BuildingId, GameState, MarchReport, Resources, TroopClass, WorldTile } from '../types';
 import { sound } from './sound';
 
-const STORAGE_KEY = 'goryeo_kingshot_save_v1';
+const STORAGE_KEY = 'goryeo_kingshot_save_v6';
 
 function loadSavedState(): GameState {
   try {
@@ -103,9 +103,11 @@ export function useGameState() {
         const seoBonus = prev.heroes.seo_hee?.unlocked ? 1.15 : 1.0;
 
         // 1. Resource production & building upgrade completion
+        const prevBuiltCount = BUILDING_LIST.filter((b) => nextBuildings[b.id].level > 0).length;
+        let newlyBuiltNames: string[] = [];
         for (const def of BUILDING_LIST) {
           const bs = nextBuildings[def.id];
-          if (def.produces && def.baseProdPerSec) {
+          if (def.produces && def.baseProdPerSec && bs.level > 0) {
             const techId =
               def.produces === 'rice'
                 ? 'eco_farming'
@@ -126,14 +128,29 @@ export function useGameState() {
           }
 
           if (bs.upgradeEndAt && now >= bs.upgradeEndAt) {
+            const wasUnbuilt = bs.level === 0;
+            const assignedNow = Object.values(nextBuildings).reduce((a, b) => a + b.workers, 0);
+            const freeNow = Math.max(0, prev.totalVillagers - assignedNow);
             nextBuildings[def.id] = {
               ...nextBuildings[def.id],
               level: bs.level + 1,
+              workers: wasUnbuilt && def.produces ? Math.min(2, freeNow) : bs.workers,
+              pendingCollect: wasUnbuilt && def.produces ? 60 : nextBuildings[def.id].pendingCollect,
               upgradeEndAt: null,
               upgradeTotalSec: 0,
             };
+            if (wasUnbuilt) newlyBuiltNames.push(def.name);
             nextStats.upgradesDone += 1;
             changed = true;
+          }
+        }
+        if (newlyBuiltNames.length > 0) {
+          const nextBuiltCount = BUILDING_LIST.filter((b) => nextBuildings[b.id].level > 0).length;
+          if (prevBuiltCount < 6 && nextBuiltCount >= 6) {
+            setTimeout(() => showToast('고을 번영 달성! 황무지가 번화한 개경 고을로 탈바꿈했습니다!'), 0);
+          } else {
+            const lastName = newlyBuiltNames[newlyBuiltNames.length - 1];
+            setTimeout(() => showToast(`${lastName} 신축 완료! 고을이 성장하고 있습니다!`), 0);
           }
         }
 
@@ -288,6 +305,10 @@ export function useGameState() {
         showToast('이미 증축이 진행 중입니다.');
         return;
       }
+      if (bs.level === 0 && state.buildings.gwana.level < def.unlockTownLevel) {
+        showToast(`관아 Lv.${def.unlockTownLevel} 달성 시 황무지를 개간할 수 있습니다.`);
+        return;
+      }
       if (bs.level >= def.maxLevel) {
         showToast('최고 등급에 도달했습니다.');
         return;
@@ -305,7 +326,10 @@ export function useGameState() {
           ? 1.25
           : 1.0;
       const techSpeed = 1 + (state.tech.gro_architecture || 0) * 0.08;
-      const sec = Math.max(8, Math.round((def.baseBuildSec * Math.pow(1.28, bs.level - 1)) / (speedBuff * techSpeed)));
+      const sec =
+        bs.level === 0
+          ? def.initialBuildSec || 4
+          : Math.max(8, Math.round((def.baseBuildSec * Math.pow(1.28, bs.level - 1)) / (speedBuff * techSpeed)));
       sound.upgrade();
       setState((prev) => ({
         ...prev,
@@ -325,7 +349,11 @@ export function useGameState() {
           },
         },
       }));
-      showToast(`${def.name} Lv.${bs.level + 1} 증축 시작! (${sec}초)`);
+      showToast(
+        bs.level === 0
+          ? `${def.name} 황무지 개간 · 신축 시작! (${sec}초)`
+          : `${def.name} Lv.${bs.level + 1} 증축 시작! (${sec}초)`
+      );
     },
     [state, canAfford, showToast]
   );
@@ -360,7 +388,17 @@ export function useGameState() {
       sound.upgrade();
       const newEnd = bs.upgradeEndAt - reduceMs;
       if (newEnd <= now) {
-        showToast(`${BUILDINGS[id].name} 증축 즉시 완료!`);
+        const def = BUILDINGS[id];
+        const wasUnbuilt = bs.level === 0;
+        const prevBuilt = BUILDING_LIST.filter((b) => prev.buildings[b.id].level > 0).length;
+        const assignedNow = Object.values(prev.buildings).reduce((a, b) => a + b.workers, 0);
+        const freeNow = Math.max(0, prev.totalVillagers - assignedNow);
+        const nextBuilt = wasUnbuilt ? prevBuilt + 1 : prevBuilt;
+        if (wasUnbuilt && prevBuilt < 6 && nextBuilt >= 6) {
+          showToast('고을 번영 달성! 황무지가 번화한 개경 고을로 탈바꿈했습니다!');
+        } else {
+          showToast(wasUnbuilt ? `${def.name} 황무지 신축 즉시 완료!` : `${def.name} 증축 즉시 완료!`);
+        }
         return {
           ...prev,
           bag: nextBag,
@@ -368,7 +406,14 @@ export function useGameState() {
           alliance: nextAlliance,
           buildings: {
             ...prev.buildings,
-            [id]: { ...bs, level: bs.level + 1, upgradeEndAt: null, upgradeTotalSec: 0 },
+            [id]: {
+              ...bs,
+              level: bs.level + 1,
+              workers: wasUnbuilt && def.produces ? Math.min(2, freeNow) : bs.workers,
+              pendingCollect: wasUnbuilt && def.produces ? 60 : bs.pendingCollect,
+              upgradeEndAt: null,
+              upgradeTotalSec: 0,
+            },
           },
           stats: { ...prev.stats, upgradesDone: prev.stats.upgradesDone + 1 },
         };

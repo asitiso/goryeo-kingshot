@@ -23,6 +23,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.32,
     baseCost: { rice: 300, wood: 350, stone: 250, iron: 100 },
     baseBuildSec: 25,
+    unlockTownLevel: 1,
     maxLevel: 30,
   },
   watchtower: {
@@ -37,6 +38,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.18,
     baseCost: { wood: 260, stone: 320, iron: 120 },
     baseBuildSec: 20,
+    unlockTownLevel: 1,
     maxLevel: 30,
   },
   barracks: {
@@ -51,6 +53,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.08,
     baseCost: { rice: 220, wood: 280, stone: 180, iron: 140 },
     baseBuildSec: 18,
+    initialBuildSec: 5,
+    unlockTownLevel: 1,
     maxLevel: 30,
   },
   archery: {
@@ -65,6 +69,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.06,
     baseCost: { rice: 200, wood: 320, stone: 150, iron: 130 },
     baseBuildSec: 18,
+    initialBuildSec: 5,
+    unlockTownLevel: 2,
     maxLevel: 30,
   },
   stables: {
@@ -79,6 +85,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.06,
     baseCost: { rice: 280, wood: 260, stone: 160, iron: 180 },
     baseBuildSec: 20,
+    initialBuildSec: 6,
+    unlockTownLevel: 3,
     maxLevel: 30,
   },
   gukjagam: {
@@ -93,6 +101,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.08,
     baseCost: { rice: 240, wood: 300, stone: 260, iron: 120 },
     baseBuildSec: 22,
+    initialBuildSec: 6,
+    unlockTownLevel: 3,
     maxLevel: 30,
   },
   gaekgwan: {
@@ -107,6 +117,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.02,
     baseCost: { rice: 250, wood: 260, stone: 200 },
     baseBuildSec: 18,
+    initialBuildSec: 5,
+    unlockTownLevel: 2,
     maxLevel: 30,
   },
   hyeminguk: {
@@ -121,6 +133,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 1.0,
     baseCost: { rice: 240, wood: 220, stone: 180 },
     baseBuildSec: 16,
+    initialBuildSec: 4,
+    unlockTownLevel: 2,
     maxLevel: 30,
   },
   houses: {
@@ -135,6 +149,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     scale: 0.96,
     baseCost: { rice: 150, wood: 200, stone: 120 },
     baseBuildSec: 12,
+    initialBuildSec: 3,
+    unlockTownLevel: 1,
     maxLevel: 30,
   },
   farm: {
@@ -152,6 +168,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     maxWorkers: 8,
     baseCost: { wood: 180, stone: 100 },
     baseBuildSec: 12,
+    initialBuildSec: 4,
+    unlockTownLevel: 1,
     maxLevel: 30,
   },
   sawmill: {
@@ -169,6 +187,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     maxWorkers: 8,
     baseCost: { rice: 160, stone: 100 },
     baseBuildSec: 12,
+    initialBuildSec: 4,
+    unlockTownLevel: 1,
     maxLevel: 30,
   },
   quarry: {
@@ -186,6 +206,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     maxWorkers: 8,
     baseCost: { rice: 180, wood: 180 },
     baseBuildSec: 14,
+    initialBuildSec: 4,
+    unlockTownLevel: 2,
     maxLevel: 30,
   },
   mine: {
@@ -203,6 +225,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     maxWorkers: 8,
     baseCost: { rice: 200, wood: 200, stone: 140 },
     baseBuildSec: 15,
+    initialBuildSec: 5,
+    unlockTownLevel: 3,
     maxLevel: 30,
   },
 };
@@ -1047,13 +1071,14 @@ export const BAG_ITEM_DEFS: Record<
 export function createInitialGameState(): GameState {
   const buildings = {} as GameState['buildings'];
   for (const b of BUILDING_LIST) {
+    const startsBuilt = b.id === 'gwana' || b.id === 'watchtower';
     buildings[b.id] = {
       id: b.id,
-      level: 1,
-      workers: b.produces ? 2 : 0,
+      level: startsBuilt ? 1 : 0,
+      workers: 0,
       upgradeEndAt: null,
       upgradeTotalSec: 0,
-      pendingCollect: b.produces ? 120 : 0,
+      pendingCollect: 0,
     };
   }
 
@@ -1198,8 +1223,22 @@ export function computeTotalPower(state: GameState): number {
   return Math.round(power);
 }
 
+export function getBuiltCount(state: GameState): number {
+  return BUILDING_LIST.filter((b) => (state.buildings[b.id]?.level || 0) > 0).length;
+}
+
 export function getBuildingUpgradeCost(id: BuildingId, currentLevel: number): Resources {
   const def = BUILDINGS[id];
+  if (currentLevel === 0) {
+    const mult = 0.35;
+    return {
+      rice: Math.round(((def.baseCost.rice || 0) * mult) / 10) * 10,
+      wood: Math.round(((def.baseCost.wood || 0) * mult) / 10) * 10,
+      stone: Math.round(((def.baseCost.stone || 0) * mult) / 10) * 10,
+      iron: Math.round(((def.baseCost.iron || 0) * mult) / 10) * 10,
+      eunbyeong: 0,
+    };
+  }
   const mult = Math.pow(1.42, currentLevel - 1);
   return {
     rice: Math.round((def.baseCost.rice || 0) * mult),

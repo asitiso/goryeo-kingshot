@@ -1,7 +1,7 @@
 import React from 'react';
-import { Backpack, Castle, Globe2, Shield, Store, Swords, Users } from 'lucide-react';
 import type { MainTab } from '../types';
 import { sound } from '../engine/sound';
+import { AssetImg } from './AssetImg';
 
 interface BottomNavProps {
   activeTab: MainTab;
@@ -9,13 +9,13 @@ interface BottomNavProps {
   badges?: Partial<Record<MainTab, number>>;
 }
 
-const NAV_ITEMS: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'world', label: '월드', icon: Globe2 },
-  { id: 'conquest', label: '정벌', icon: Swords },
-  { id: 'heroes', label: '영웅', icon: Users },
-  { id: 'bag', label: '가방', icon: Backpack },
-  { id: 'alliance', label: '맹약', icon: Shield },
-  { id: 'shop', label: '상점', icon: Store },
+const NAV_ITEMS: { id: MainTab; label: string; assetKey: string }[] = [
+  { id: 'world', label: '월드', assetKey: 'ui_nav_world' },
+  { id: 'conquest', label: '정벌', assetKey: 'ui_nav_conquest' },
+  { id: 'heroes', label: '영웅', assetKey: 'ui_nav_heroes' },
+  { id: 'bag', label: '가방', assetKey: 'ui_nav_bag' },
+  { id: 'alliance', label: '맹약', assetKey: 'ui_nav_alliance' },
+  { id: 'shop', label: '상점', assetKey: 'ui_nav_shop' },
 ];
 
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, badges }) => {
@@ -28,7 +28,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, badge
         {NAV_ITEMS.map((item) => {
           const isWorldSlot = item.id === 'world';
           const showReturnTown = isWorldSlot && activeTab !== 'town';
-          const Icon = showReturnTown ? Castle : item.icon;
+          const assetKey = showReturnTown ? 'ui_nav_town' : item.assetKey;
           const label = showReturnTown ? '영지' : item.label;
           const targetTab: MainTab = showReturnTown ? 'town' : item.id;
           const isActive = !showReturnTown && activeTab === item.id;
@@ -41,28 +41,37 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, badge
                 sound.tap();
                 onChange(targetTab);
               }}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl cursor-pointer transition-transform active:translate-y-[1px] ${
+              className={`relative flex flex-col items-center justify-end pt-0.5 pb-1 rounded-xl cursor-pointer transition-all active:translate-y-[1px] ${
                 isActive
-                  ? 'ks-btn-gold'
+                  ? 'ks-btn-gold -translate-y-1 shadow-[0_0_14px_rgba(255,217,94,0.75)]'
                   : showReturnTown
-                  ? 'ks-btn-celadon'
-                  : 'bg-[#3e2412]/80 border-2 border-[#754b27] text-[#f5e2bf] shadow-[inset_0_1px_0_rgba(255,220,165,0.2)]'
+                  ? 'ks-btn-celadon -translate-y-0.5 shadow-[0_0_10px_rgba(84,196,180,0.55)]'
+                  : 'bg-[#3e2412]/85 border-2 border-[#754b27] text-[#f5e2bf] shadow-[inset_0_1px_0_rgba(255,220,165,0.22)]'
               }`}
             >
-              <Icon
-                className={`w-4 h-4 mb-0.5 shrink-0 ${
-                  isActive ? 'text-[#361c04]' : showReturnTown ? 'text-white' : 'text-[#ffd978]'
+              {isActive && (
+                <span className="pointer-events-none absolute -top-2 inset-x-1 h-8 rounded-full bg-[#ffe26a]/30 blur-md" />
+              )}
+              <AssetImg
+                assetKey={assetKey}
+                alt={label}
+                className={`relative z-10 w-9 h-9 -mt-2.5 object-contain shrink-0 transition-transform ${
+                  isActive
+                    ? 'scale-110 drop-shadow-[0_0_8px_rgba(255,217,94,0.9)]'
+                    : showReturnTown
+                    ? 'scale-105 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]'
+                    : 'drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]'
                 }`}
               />
               <span
-                className={`text-[10px] font-black leading-none whitespace-nowrap ${
+                className={`relative z-10 text-[10px] font-black leading-none whitespace-nowrap mt-0.5 ${
                   isActive ? 'text-[#361c04]' : 'text-[#fff5dc] game-outline-sm'
                 }`}
               >
                 {label}
               </span>
               {badge > 0 && (
-                <span className="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#e04338] border-2 border-[#fff3d6] text-[9px] font-black text-white flex items-center justify-center shadow">
+                <span className="z-20 absolute -top-2 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#e04338] border-2 border-[#fff3d6] text-[9px] font-black text-white flex items-center justify-center shadow">
                   {badge > 9 ? '9+' : badge}
                 </span>
               )}

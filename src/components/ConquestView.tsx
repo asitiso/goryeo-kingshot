@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, Check, Shield, Sparkles, Swords, Trophy } from 'lucide-react';
-import { getCanvasImage, preloadBattleAssets } from '../assets';
+import { getCanvasImage, getHeroBattleSpriteKey, preloadBattleAssets } from '../assets';
 import { ARENA_RIVALS, CONQUEST_STAGES, HEROES, HERO_LIST, formatNum, getHeroStats } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
@@ -133,27 +133,60 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
           }
 
           const bob = Math.sin(sim.t * 8) * 3;
-          // Draw Allies on Left (2 front, 3 back)
+          // Draw Allies on Left (2 front, 3 back) as full-body Kingdom Rush chibi battle hero sprites!
           const allyCoords = [
-            { x: 118, y: 85 },
-            { x: 118, y: 150 },
-            { x: 56, y: 65 },
-            { x: 56, y: 118 },
-            { x: 56, y: 170 },
+            { x: 122, y: 88 },
+            { x: 122, y: 154 },
+            { x: 58, y: 66 },
+            { x: 58, y: 120 },
+            { x: 58, y: 174 },
           ];
           state.squad.slice(0, 5).forEach((hid, idx) => {
             const p = allyCoords[idx];
             const h = HEROES[hid];
-            const unitKey =
-              h.troopClass === 'infantry'
-                ? 'unit_infantry'
-                : h.troopClass === 'cavalry'
-                ? 'unit_cavalry'
-                : h.troopClass === 'archer'
-                ? 'unit_archer'
-                : 'unit_monk';
-            const img = getCanvasImage(unitKey);
-            if (img) ctx.drawImage(img, p.x - 24, p.y - 24 + bob, 48, 48);
+            if (!h) return;
+            const spriteKey = getHeroBattleSpriteKey(hid);
+            const img = getCanvasImage(spriteKey);
+            const phase = sim.t * 7.5 + idx * 1.1;
+            const walkBob = Math.abs(Math.sin(phase)) * 4;
+            const lunge = !sim.ended ? Math.max(0, Math.sin(sim.t * 5 + idx * 0.9)) * 6 : 0;
+            const tilt = Math.sin(phase) * 0.06;
+            const drawX = p.x + lunge;
+            const drawY = p.y - walkBob;
+
+            ctx.save();
+            // Ground contact shadow
+            ctx.fillStyle = 'rgba(26, 14, 5, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(drawX, p.y + 22, 18, 6.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Golden rage aura when squad burst is ready
+            if (sim.rage >= 100) {
+              ctx.strokeStyle = 'rgba(255, 217, 94, 0.92)';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.ellipse(drawX, p.y + 22, 22 + Math.sin(sim.t * 10) * 2, 8.5, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.translate(drawX, drawY);
+            ctx.rotate(tilt);
+            if (img) {
+              ctx.drawImage(img, -28, -32, 56, 56);
+            }
+            ctx.restore();
+
+            // Tiny crisp Korean name tag above hero head
+            ctx.save();
+            ctx.font = '900 9px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#241205';
+            ctx.strokeText(h.name, drawX, drawY - 32);
+            ctx.fillStyle = '#fff5dc';
+            ctx.fillText(h.name, drawX, drawY - 32);
+            ctx.restore();
           });
 
           // Draw Enemies on Right

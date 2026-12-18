@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, CheckCircle2, Flame, Gift, Hammer, Landmark, Minus, Plus, ScrollText, Shield, Skull, Sparkles, Swords, Zap,
+  CheckCircle2, Gift, Hammer, Landmark, Minus, Plus, ScrollText, Shield, Skull, Sparkles, Swords, Zap,
 } from 'lucide-react';
-import { BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec } from '../data/gameData';
-import { ASSETS } from '../assets';
+import { BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuiltCount } from '../data/gameData';
+import { ASSETS, getHeroBattleSpriteKey } from '../assets';
 import type { BuildingId, GameState, MainTab, ResourceType } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -93,9 +93,10 @@ function sampleRoute(points: [number, number][], t: number) {
 
 interface LiveHero {
   speech?: string; speechTimer?: number;
-  id: string; name: string; rarity: 'SSR' | 'SR' | 'R'; assetKey: string; skillName: string; skillEffect: string;
-  isLeader: boolean; x: number; y: number; homeX: number; homeY: number;
+  id: string; name: string; rarity: 'SSR' | 'SR' | 'R'; assetKey: string; battleSpriteKey: string; skillName: string; skillEffect: string;
+  isLeader: boolean; isRanged: boolean; x: number; y: number; homeX: number; homeY: number;
   hp: number; maxHp: number; atk: number; range: number; speed: number; atkCd: number; rage: number; swingAnim: number;
+  facingLeft: boolean; walkPhase: number; isMoving: boolean; lungeDirX: number; lungeDirY: number;
 }
 interface LiveGuard {
   id: number; kind: 'infantry' | 'archer'; x: number; y: number; homeX: number; homeY: number;
@@ -121,6 +122,30 @@ export const TownView: React.FC<TownViewProps> = ({
   const [cam, setCam] = useState({ x: WORLD_W * 0.5, y: 920, zoom: 0.72 });
   const [clock, setClock] = useState(() => performance.now() / 1000);
   const [harvestEffects, setHarvestEffects] = useState<HarvestEffect[]>([]);
+  const [buildBursts, setBuildBursts] = useState<{ id: number; x: number; y: number; name: string }[]>([]);
+  const prevLevelsRef = useRef<Record<string, number>>(
+    Object.fromEntries(BUILDING_LIST.map((b) => [b.id, state.buildings[b.id].level]))
+  );
+
+  useEffect(() => {
+    const newlyBuilt: { id: number; x: number; y: number; name: string }[] = [];
+    for (const b of BUILDING_LIST) {
+      const prevLv = prevLevelsRef.current[b.id] ?? 0;
+      const curLv = state.buildings[b.id].level;
+      if (prevLv === 0 && curLv >= 1) {
+        const pos = TOWN_POSITIONS[b.id];
+        newlyBuilt.push({ id: Date.now() + Math.random(), x: pos.x, y: pos.y, name: b.name });
+      }
+      prevLevelsRef.current[b.id] = curLv;
+    }
+    if (newlyBuilt.length > 0) {
+      setBuildBursts((prev) => [...prev, ...newlyBuilt]);
+      setTimeout(() => {
+        const ids = new Set(newlyBuilt.map((nb) => nb.id));
+        setBuildBursts((prev) => prev.filter((item) => !ids.has(item.id)));
+      }, 1100);
+    }
+  }, [state.buildings]);
   const [autoSkill, setAutoSkill] = useState(true);
   const [speed2x, setSpeed2x] = useState(false);
   const [bannerText, setBannerText] = useState<string | null>(null);
@@ -186,7 +211,7 @@ export const TownView: React.FC<TownViewProps> = ({
     const keys = [
       'unit_enemy_khitan', 'unit_enemy_boss', 'unit_enemy_mongol', 'unit_enemy_waegu',
       'unit_boss_tiger', 'unit_infantry', 'unit_archer',
-      ...Object.keys(ASSETS).filter((k) => k.startsWith('hero_')),
+      ...Object.keys(ASSETS).filter((k) => k.startsWith('hero_') || k.startsWith('battle_hero_')),
     ];
     keys.forEach((key) => {
       if (imgsRef.current[key]) return;
@@ -226,13 +251,15 @@ export const TownView: React.FC<TownViewProps> = ({
       const isRanged = def.troopClass === 'archer';
       return {
         id, name: def.name, rarity: def.rarity, assetKey: def.assetKey,
+        battleSpriteKey: getHeroBattleSpriteKey(id),
         skillName: def.conquestSkill.name, skillEffect: def.conquestSkill.effect,
         speech: idx === 0 ? '성문을 사수하라!' : undefined, speechTimer: idx === 0 ? 3.2 : 0,
-        isLeader: idx === 0, x: W * spreadX[idx], y: H * spreadY[idx],
+        isLeader: idx === 0, isRanged, x: W * spreadX[idx], y: H * spreadY[idx],
         homeX: W * spreadX[idx], homeY: H * spreadY[idx],
         hp: Math.round(def.baseHp * mult * 0.5), maxHp: Math.round(def.baseHp * mult * 0.5),
         atk: Math.round(def.baseAtk * mult * 0.38), range: isRanged ? 175 : 54,
         speed: idx === 0 ? 155 : 112, atkCd: 0.2 * idx, rage: idx === 0 ? 60 : 30 + idx * 12, swingAnim: 0,
+        facingLeft: false, walkPhase: idx * 1.3, isMoving: false, lungeDirX: 0, lungeDirY: 1,
       };
     });
 
@@ -401,26 +428,50 @@ export const TownView: React.FC<TownViewProps> = ({
         h.rage = Math.min(100, h.rage + dt * 11);
         if (autoSkillRef.current && h.rage >= 100 && sim.enemies.length > 0) castHeroSkill(h.id);
 
+        h.isMoving = false;
         if (h.isLeader && joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
-          h.x = Math.max(240, Math.min(W - 240, h.x + joy.dx * h.speed * 1.65 * dt));
-          h.y = Math.max(36, Math.min(H - 36, h.y + joy.dy * h.speed * 1.65 * dt));
+          const moveX = joy.dx * h.speed * 1.65 * dt;
+          const moveY = joy.dy * h.speed * 1.65 * dt;
+          h.x = Math.max(240, Math.min(W - 240, h.x + moveX));
+          h.y = Math.max(36, Math.min(H - 36, h.y + moveY));
+          if (Math.abs(moveX) > 0.15) h.facingLeft = moveX < 0;
+          h.isMoving = true;
+          h.walkPhase += dt * 11;
         } else if (sim.enemies.length > 0) {
           let nearest = sim.enemies[0];
           let minD = Math.hypot(nearest.x - h.x, nearest.y - h.y);
           for (const e of sim.enemies) { const d = Math.hypot(e.x - h.x, e.y - h.y); if (d < minD) { minD = d; nearest = e; } }
+          if (Math.abs(nearest.x - h.x) > 4) h.facingLeft = nearest.x < h.x;
           if (minD > h.range) {
             h.x = Math.max(240, Math.min(W - 240, h.x + ((nearest.x - h.x) / minD) * h.speed * dt));
             h.y = Math.max(36, Math.min(H - 36, h.y + ((nearest.y - h.y) / minD) * h.speed * dt));
+            h.isMoving = true;
+            h.walkPhase += dt * 9.5;
+          } else {
+            h.walkPhase += dt * 3.2;
           }
         } else {
           const dHome = Math.hypot(h.homeX - h.x, h.homeY - h.y);
-          if (dHome > 5) { h.x += ((h.homeX - h.x) / dHome) * h.speed * 0.7 * dt; h.y += ((h.homeY - h.y) / dHome) * h.speed * 0.7 * dt; }
+          if (dHome > 5) {
+            const dx = ((h.homeX - h.x) / dHome) * h.speed * 0.7 * dt;
+            const dy = ((h.homeY - h.y) / dHome) * h.speed * 0.7 * dt;
+            h.x += dx; h.y += dy;
+            if (Math.abs(dx) > 0.15) h.facingLeft = dx < 0;
+            h.isMoving = true;
+            h.walkPhase += dt * 8;
+          } else {
+            h.walkPhase += dt * 2.5;
+          }
         }
 
         if (h.atkCd <= 0 && sim.enemies.length > 0) {
           let target: LiveEnemy | null = null; let bestD = h.range + 22;
           for (const e of sim.enemies) { const d = Math.hypot(e.x - h.x, e.y - h.y); if (d <= bestD) { bestD = d; target = e; } }
           if (target) {
+            const distToTarget = Math.max(1, Math.hypot(target.x - h.x, target.y - h.y));
+            h.lungeDirX = (target.x - h.x) / distToTarget;
+            h.lungeDirY = (target.y - h.y) / distToTarget;
+            if (Math.abs(target.x - h.x) > 3) h.facingLeft = target.x < h.x;
             h.atkCd = 0.65; h.swingAnim = 0.25; h.rage = Math.min(100, h.rage + 12);
             const isCrit = Math.random() < 0.22;
             const dmg = Math.round(h.atk * (isCrit ? 1.65 : 1));
@@ -663,25 +714,73 @@ export const TownView: React.FC<TownViewProps> = ({
       }
 
       for (const h of sim.heroes) {
-        const r = h.isLeader ? 26 : 21;
-        const jump = h.swingAnim > 0 ? Math.sin(h.swingAnim * 14) * 5 : 0;
+        const spriteSz = h.isLeader ? 78 : 66;
+        const half = spriteSz / 2;
+        const walkBob = h.isMoving ? Math.abs(Math.sin(h.walkPhase)) * 5.5 : Math.sin(h.walkPhase) * 1.4;
+        const tilt = h.isMoving ? Math.sin(h.walkPhase) * 0.085 : 0;
+        const swingAmt = h.swingAnim > 0 ? Math.sin((h.swingAnim / 0.25) * Math.PI) : 0;
+        const lungeMag = h.isRanged ? -swingAmt * 6 : swingAmt * 11;
+        const drawX = h.x + h.lungeDirX * lungeMag;
+        const drawY = h.y + h.lungeDirY * lungeMag - walkBob;
+        const footY = h.y + half * 0.56;
+
         ctx.save();
+        // Ground contact shadow underneath feet
+        ctx.fillStyle = 'rgba(26, 13, 4, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(drawX, footY, half * 0.58, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Leader golden command ring
         if (h.isLeader) {
-          ctx.strokeStyle = 'rgba(255, 217, 94, 0.92)'; ctx.lineWidth = 3.5;
-          ctx.beginPath(); ctx.ellipse(h.x, h.y + r * 0.72, r + 7, 10, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 224, 102, 0.92)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(drawX, footY, half * 0.72, 11, 0, 0, Math.PI * 2);
+          ctx.stroke();
         }
-        ctx.fillStyle = 'rgba(28, 14, 4, 0.45)';
-        ctx.beginPath(); ctx.ellipse(h.x, h.y + r * 0.72, r * 0.9, 7, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.save(); ctx.beginPath(); ctx.arc(h.x, h.y - jump, r, 0, Math.PI * 2); ctx.clip();
-        const img = imgsRef.current[h.assetKey];
-        if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, h.x - r, h.y - r - jump, r * 2, r * 2);
+
+        // Glowing golden/celadon aura ring when active skill rage is 100%
+        if (h.rage >= 100) {
+          const pulse = Math.sin(performance.now() * 0.012) * 3;
+          ctx.save();
+          ctx.strokeStyle = h.rarity === 'SSR' ? '#ffe26a' : '#5ef2d6';
+          ctx.lineWidth = 3.5;
+          ctx.shadowColor = h.rarity === 'SSR' ? '#ffd95e' : '#4cd4bc';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.ellipse(drawX, footY, half * 0.8 + pulse, 12.5 + pulse * 0.35, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Full-body Kingdom Rush chibi hero sprite with smooth facing flip & lively walk tilt
+        ctx.save();
+        ctx.translate(drawX, drawY);
+        ctx.rotate(tilt + (h.facingLeft ? -swingAmt * 0.14 : swingAmt * 0.14));
+        ctx.scale(h.facingLeft ? -1 : 1, 1);
+        const img = imgsRef.current[h.battleSpriteKey] || imgsRef.current[h.assetKey];
+        if (img && img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, -half, -half * 1.08, spriteSz, spriteSz);
+        }
         ctx.restore();
-        ctx.strokeStyle = h.isLeader ? '#ffe26a' : h.rarity === 'SSR' ? '#f5b82e' : h.rarity === 'SR' ? '#c084fc' : '#60a5fa';
-        ctx.lineWidth = h.isLeader ? 4 : 3; ctx.beginPath(); ctx.arc(h.x, h.y - jump, r, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = '#2b1506'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(h.x, h.y - jump, r + 2, 0, Math.PI * 2); ctx.stroke();
-        const bw = r * 2, bx = h.x - bw / 2, by = h.y - r - 11 - jump;
-        ctx.fillStyle = '#2b1506'; ctx.fillRect(bx - 1.5, by - 1.5, bw + 3, 7);
-        ctx.fillStyle = '#4cd15e'; ctx.fillRect(bx, by, bw * Math.max(0, h.hp / h.maxHp), 4);
+
+        // Crisp outlined comic HP bar & tiny Korean name tag above head (never obscuring sprite)
+        const bw = h.isLeader ? 52 : 44;
+        const bx = drawX - bw / 2;
+        const by = drawY - half * 1.06 - 9;
+        ctx.fillStyle = '#2b1506';
+        ctx.fillRect(bx - 1.5, by - 1.5, bw + 3, 7.5);
+        ctx.fillStyle = h.isLeader ? '#56e86b' : '#4cd15e';
+        ctx.fillRect(bx, by, bw * Math.max(0, h.hp / h.maxHp), 4.5);
+
+        ctx.font = '900 10.5px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#2b1506';
+        ctx.strokeText(h.name, drawX, by - 5);
+        ctx.fillStyle = h.isLeader ? '#ffe680' : '#fff7e0';
+        ctx.fillText(h.name, drawX, by - 5);
         if (h.speech && h.speechTimer && h.speechTimer > 0) {
           const alpha = Math.min(1, h.speechTimer < 0.45 ? h.speechTimer / 0.45 : 1);
           ctx.save();
@@ -691,7 +790,7 @@ export const TownView: React.FC<TownViewProps> = ({
           const pw = tw + 18;
           const ph = 24;
           const px = h.x - pw / 2;
-          const py = by - ph - 10;
+          const py = by - ph - 26;
           ctx.fillStyle = '#fff9e6';
           ctx.strokeStyle = '#3b2008';
           ctx.lineWidth = 2.5;
@@ -854,9 +953,21 @@ export const TownView: React.FC<TownViewProps> = ({
           transform: 'translate3d(' + worldTx + 'px, ' + worldTy + 'px, 0) scale(' + cam.zoom + ')',
         }}
       >
-        {/* UPPER 1080 x 880: SPRAWLING SUNLIT GORYEO FORTRESS TOWN */}
+        {/* UPPER 1080 x 880: WILDERNESS-TO-TOWN PROGRESSION GROUNDS */}
         <div className="relative w-full overflow-hidden" style={{ height: TOWN_H }}>
-          <AssetImg assetKey="bg_town_map" alt="개경 성채 영지" className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none" />
+          <AssetImg
+            assetKey="bg_wilderness_town"
+            alt="개경 황무지 개척지"
+            className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+          />
+          <AssetImg
+            assetKey="bg_town_map"
+            alt="개경 성채 영지"
+            className={
+              'absolute inset-0 w-full h-full object-cover object-center pointer-events-none transition-opacity duration-1000 ' +
+              (getBuiltCount(state) >= 6 ? 'opacity-100' : 'opacity-0')
+            }
+          />
           <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#5c3a21]/80 to-transparent pointer-events-none" />
 
           {/* Walking Kingdom Rush Goryeo Villagers with Comic Speech Bubbles */}
@@ -894,15 +1005,18 @@ export const TownView: React.FC<TownViewProps> = ({
             );
           })}
 
-          {/* 13 Interactive Goryeo Buildings */}
+          {/* 13 Interactive Goryeo Buildings & Wilderness Construction Plots */}
           {BUILDING_LIST.map((b) => {
             const bs = state.buildings[b.id];
             const pos = TOWN_POSITIONS[b.id];
+            const isUnbuilt = bs.level === 0;
+            const isUnlocked = state.buildings.gwana.level >= b.unlockTownLevel;
             const isUpgrading = bs.upgradeEndAt !== null;
             const remainSec = isUpgrading ? Math.max(0, Math.ceil((bs.upgradeEndAt! - now) / 1000)) : 0;
             const pct = isUpgrading ? Math.min(100, Math.max(6, Math.round(((bs.upgradeTotalSec - remainSec) / Math.max(1, bs.upgradeTotalSec)) * 100))) : 0;
-            const canCollect = b.produces && bs.pendingCollect >= 15;
-            const sizePx = Math.round(108 * pos.scale);
+            const canCollect = !isUnbuilt && b.produces && bs.pendingCollect >= 15;
+            const sizePx = Math.round((isUnbuilt ? 86 : 108) * pos.scale);
+
             return (
               <div key={b.id} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: pos.x, top: pos.y, zIndex: Math.round(pos.y / 8) + 10 }}>
                 {canCollect && b.produces && (
@@ -914,12 +1028,22 @@ export const TownView: React.FC<TownViewProps> = ({
                     <span>+{formatNum(Math.floor(bs.pendingCollect))}</span>
                   </button>
                 )}
+
+                {isUnbuilt && !isUpgrading && isUnlocked && (
+                  <div className="pointer-events-none mb-0.5 px-2.5 py-0.5 rounded-full ks-btn-gold text-[10.5px] font-black text-[#361c04] shadow-md animate-bounce z-20">
+                    건설
+                  </div>
+                )}
+
                 <button
                   onClick={(e) => { e.stopPropagation(); sound.tap(); onSelectBuilding(b.id); }}
                   className="relative flex flex-col items-center active:scale-95 transition-transform cursor-pointer"
                 >
                   <div className="relative flex items-center justify-center" style={{ width: sizePx, height: sizePx }}>
-                    {bs.level >= 5 && (
+                    {isUnbuilt && !isUpgrading && isUnlocked && (
+                      <div className="pointer-events-none absolute inset-x-1 bottom-0.5 h-8 rounded-full bg-[#ffd95e]/40 border-2 border-dashed border-[#ffe27a] blur-[0.5px] animate-pulse" />
+                    )}
+                    {!isUnbuilt && bs.level >= 5 && (
                       <div
                         className={
                           'pointer-events-none absolute inset-2 rounded-full blur-md opacity-55 ' +
@@ -929,16 +1053,27 @@ export const TownView: React.FC<TownViewProps> = ({
                         }
                       />
                     )}
-                    <AssetImg
-                      assetKey={b.assetKey}
-                      alt={b.name}
-                      className={
-                        'relative z-10 w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' +
-                        (isUpgrading ? 'brightness-90 ' : '') +
-                        (bs.level >= 10 ? 'animate-tier-gold' : bs.level >= 5 ? 'animate-tier-celadon' : '')
-                      }
-                    />
-                    {bs.level >= 5 && !isUpgrading && (
+                    {isUnbuilt && !isUpgrading ? (
+                      <AssetImg
+                        assetKey={isUnlocked ? 'ui_plot_signpost' : 'ui_plot_wilderness'}
+                        alt={isUnlocked ? b.name + ' 건설 부지' : '미개척 황무지'}
+                        className={
+                          'relative z-10 w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' +
+                          (isUnlocked ? '' : 'opacity-90 saturate-90')
+                        }
+                      />
+                    ) : (
+                      <AssetImg
+                        assetKey={b.assetKey}
+                        alt={b.name}
+                        className={
+                          'relative z-10 w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' +
+                          (isUpgrading && isUnbuilt ? 'opacity-75 brightness-95 ' : isUpgrading ? 'brightness-90 ' : '') +
+                          (bs.level >= 10 ? 'animate-tier-gold' : bs.level >= 5 ? 'animate-tier-celadon' : '')
+                        }
+                      />
+                    )}
+                    {!isUnbuilt && bs.level >= 5 && !isUpgrading && (
                       <div
                         className={
                           'absolute -top-1 -left-1 z-20 px-1.5 py-0.5 rounded-full border-2 text-[9px] font-black shadow-md flex items-center gap-0.5 ' +
@@ -952,15 +1087,31 @@ export const TownView: React.FC<TownViewProps> = ({
                       </div>
                     )}
                     {isUpgrading && (
-                      <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#ffd95e] border-2 border-[#4d2d15] flex items-center justify-center animate-bounce">
-                        <Hammer className="w-3.5 h-3.5 text-[#361c04]" />
+                      <div className="absolute -top-1 -right-1 z-20 w-7 h-7 rounded-full bg-[#ffd95e] border-2 border-[#4d2d15] flex items-center justify-center animate-bounce shadow-md">
+                        <Hammer className="w-4 h-4 text-[#361c04]" />
                       </div>
                     )}
                   </div>
-                  <div className="-mt-1.5 px-2.5 py-0.5 rounded-lg bg-[#3e2412]/92 border-2 border-[#c99652] flex items-center gap-1.5 shadow-md">
-                    <span className="text-xs font-black text-[#fff5dc] whitespace-nowrap">{b.name}</span>
-                    <span className="text-xs font-black text-[#ffd95e]">Lv.{bs.level}</span>
-                  </div>
+
+                  {isUnbuilt && !isUpgrading ? (
+                    isUnlocked ? (
+                      <div className="-mt-1 px-2.5 py-0.5 rounded-lg bg-[#2f5229]/92 border-2 border-[#ffd95e] flex items-center gap-1 shadow-md">
+                        <span className="text-[11px] font-black text-[#fff7dc] whitespace-nowrap">{b.name} 터</span>
+                      </div>
+                    ) : (
+                      <div className="-mt-1 px-2 py-0.5 rounded-lg bg-[#382718]/88 border border-[#9c7b56] flex items-center gap-1 shadow">
+                        <span className="text-[10px] font-black text-[#e6d1ab] whitespace-nowrap">관아 Lv.{b.unlockTownLevel} 개척</span>
+                      </div>
+                    )
+                  ) : (
+                    <div className="-mt-1.5 px-2.5 py-0.5 rounded-lg bg-[#3e2412]/92 border-2 border-[#c99652] flex items-center gap-1.5 shadow-md">
+                      <span className="text-xs font-black text-[#fff5dc] whitespace-nowrap">{b.name}</span>
+                      <span className="text-xs font-black text-[#ffd95e]">
+                        {isUpgrading && isUnbuilt ? '신축중' : 'Lv.' + bs.level}
+                      </span>
+                    </div>
+                  )}
+
                   {isUpgrading && (
                     <div className="mt-1 w-24 h-2.5 rounded-full bg-[#2e1809] border border-[#9e6e3e] overflow-hidden">
                       <div className="h-full bg-[#4cd15e]" style={{ width: pct + '%' }} />
@@ -970,6 +1121,18 @@ export const TownView: React.FC<TownViewProps> = ({
               </div>
             );
           })}
+
+          {/* Golden Dust & Leaf Burst on Lv.0 -> Lv.1 New Construction Completion */}
+          {buildBursts.map((bb) => (
+            <div key={bb.id} className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-1/2" style={{ left: bb.x, top: bb.y }}>
+              <div className="w-32 h-32 rounded-full bg-radial from-[#ffe787]/80 via-[#88e882]/40 to-transparent animate-ping" />
+              <div className="absolute inset-0 flex items-center justify-center animate-harvest-float">
+                <div className="px-3 py-1 rounded-full ks-btn-gold text-xs font-black whitespace-nowrap shadow-xl border-2 border-[#fff5d6]">
+                  {bb.name} 신축 완료!
+                </div>
+              </div>
+            </div>
+          ))}
 
           {harvestEffects.map((ef) => (
             <div key={ef.id} className="pointer-events-none absolute z-50 animate-harvest-float" style={{ left: ef.x, top: ef.y - 40 }}>
@@ -996,16 +1159,28 @@ export const TownView: React.FC<TownViewProps> = ({
       {/* ============================================================
           FIXED VIEWPORT HUD OVERLAYS (ALWAYS CRISP & ACCESSIBLE)
          ============================================================ */}
-      {/* Top-Left: Event / Calendar / Edict */}
-      <div className="absolute top-1.5 left-1.5 z-30 flex items-center gap-1">
-        <button onClick={() => { sound.tap(); onOpenEvents('tiger'); }} className="px-2 py-1 rounded-xl ks-btn-red text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <Flame className="w-3 h-3 text-[#ffe078]" /><span>이벤트</span>
+            {/* Top-Left: Town Prosperity Pill */}
+      <div className="absolute top-1.5 left-1.5 z-30">
+        <div className="px-2 py-1 rounded-xl bg-[#38210f]/92 border-2 border-[#d4a254] text-[9.5px] font-black text-[#fff3d1] flex items-center gap-1.5 shadow-md">
+          <AssetImg assetKey={getBuiltCount(state) >= 6 ? 'ui_nav_town' : 'ui_plot_signpost'} alt="개척도" className="w-4 h-4 object-contain shrink-0" />
+          <span>{getBuiltCount(state) >= 6 ? '고을 번영' : '황무지 개척'}</span>
+          <span className="text-[#ffd95e] tabular-nums">{getBuiltCount(state)}/13</span>
+        </div>
+      </div>
+
+      {/* Left Vertical Rail below Wave Bar: Illustrated Kingdom Rush Event & Edict Buttons */}
+      <div className="absolute top-[72px] left-1.5 z-30 flex flex-col gap-1">
+        <button onClick={() => { sound.tap(); onOpenEvents('tiger'); }} className="pl-1 pr-2 py-0.5 rounded-xl ks-btn-red text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
+          <AssetImg assetKey="ui_event_tiger" alt="호랑이" className="w-5 h-5 object-contain shrink-0" /><span>대호 사냥</span>
         </button>
-        <button onClick={() => { sound.tap(); onOpenEvents('calendar'); }} className="px-2 py-1 rounded-xl ks-btn-gold text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <CalendarDays className="w-3 h-3 text-[#361c04]" /><span>일정</span>
+        <button onClick={() => { sound.tap(); onOpenEvents('waegu'); }} className="pl-1 pr-2 py-0.5 rounded-xl bg-[#4a2614]/92 border-2 border-[#d97742] text-[#fff2d6] text-[9.5px] font-black flex items-center gap-1 shadow-md cursor-pointer">
+          <AssetImg assetKey="ui_event_waegu" alt="왜구" className="w-5 h-5 object-contain shrink-0" /><span>왜구 보복</span>
         </button>
-        <button onClick={() => { sound.tap(); onOpenEdicts(); }} className="px-2 py-1 rounded-xl ks-btn-celadon text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <AssetImg assetKey="icon_scroll" alt="교서" className="w-4 h-4 object-contain shrink-0" /><span>교서</span>
+        <button onClick={() => { sound.tap(); onOpenEvents('calendar'); }} className="pl-1 pr-2 py-0.5 rounded-xl ks-btn-gold text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
+          <AssetImg assetKey="ui_event_castle" alt="왕성전" className="w-5 h-5 object-contain shrink-0" /><span>왕성·일정</span>
+        </button>
+        <button onClick={() => { sound.tap(); onOpenEdicts(); }} className="pl-1 pr-2 py-0.5 rounded-xl ks-btn-celadon text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
+          <AssetImg assetKey="ui_edict" alt="교서" className="w-5 h-5 object-contain shrink-0" /><span>조정 교서</span>
         </button>
       </div>
 

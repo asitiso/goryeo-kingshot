@@ -222,8 +222,8 @@ export const EventsModal: React.FC<{
     <div className="absolute inset-0 z-50 bg-[#261408]/75 flex items-center justify-center p-3 animate-fade-up">
       <div className="w-full max-w-[400px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[82dvh]">
         <div className="px-4 py-3 bg-[#e7d4ad] border-b border-[#e6b85c]/40 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 font-serif-kr text-base font-black text-[#7d3f04]">
-            <Sparkles className="w-4 h-4 text-[#944d06]" />
+          <div className="flex items-center gap-2 font-serif-kr text-base font-black text-[#7d3f04]">
+            <AssetImg assetKey="ui_event_castle" alt="이벤트" className="w-6 h-6 object-contain" />
             <span>고려 특별 이벤트</span>
           </div>
           <button
@@ -236,10 +236,10 @@ export const EventsModal: React.FC<{
 
         <div className="grid grid-cols-4 gap-1 p-2 bg-[#f0e0be] border-b border-[#c8a873]">
           {[
-            { id: 'tiger', label: '호랑이' },
-            { id: 'waegu', label: '왜구' },
-            { id: 'calendar', label: '4주 일정' },
-            { id: 'login', label: '7일 출석' },
+            { id: 'tiger', label: '호랑이', icon: 'ui_event_tiger' },
+            { id: 'waegu', label: '왜구', icon: 'ui_event_waegu' },
+            { id: 'calendar', label: '4주 일정', icon: 'ui_event_castle' },
+            { id: 'login', label: '7일 출석', icon: 'icon_chest' },
           ].map((t) => (
             <button
               key={t.id}
@@ -247,11 +247,12 @@ export const EventsModal: React.FC<{
                 sound.tap();
                 setTab(t.id as 'tiger' | 'waegu' | 'login' | 'calendar');
               }}
-              className={`py-1.5 rounded-lg text-[11px] font-black cursor-pointer ${
+              className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer ${
                 tab === t.id ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#6e4d2e]'
               }`}
             >
-              {t.label}
+              <AssetImg assetKey={t.icon} alt={t.label} className="w-4 h-4 object-contain shrink-0" />
+              <span className="truncate">{t.label}</span>
             </button>
           ))}
         </div>

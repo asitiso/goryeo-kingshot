@@ -111,7 +111,7 @@ export default function App() {
       {/* 9:16 Mobile Full-Screen Viewport */}
       <div className="relative w-full h-full sm:max-w-[450px] sm:h-[100dvh] sm:border-x-4 sm:border-[#5c3a21] sm:shadow-[0_0_60px_rgba(0,0,0,0.85)] bg-[#f4e6c8] flex flex-col overflow-hidden">
         {!started ? (
-          <TitleScreen onStart={() => { setStarted(true); if (game.state.soundEnabled && bgmEnabled) sound.startBgm(); }} hasSave={hasSave} />
+          <TitleScreen onStart={() => { setStarted(true); if (game.state.soundEnabled && bgmEnabled) sound.startBgm(); }} onResetWilderness={game.resetGame} hasSave={hasSave} />
         ) : (
           <>
             {/* Top Kingshot Wood HUD */}

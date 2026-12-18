@@ -39,6 +39,8 @@ export interface BuildingDef {
   maxWorkers?: number;
   baseCost: Partial<Resources>;
   baseBuildSec: number;
+  initialBuildSec?: number;
+  unlockTownLevel: number;
   maxLevel: number;
 }
 

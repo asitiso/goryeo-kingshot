@@ -16,6 +16,11 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/backgrounds/town-map.png',
     label: '개경 성채 영지',
   },
+  bg_wilderness_town: {
+    webp: '/assets/backgrounds/wilderness-town-map.webp',
+    png: '/assets/backgrounds/wilderness-town-map.png',
+    label: '개경 황무지 개척지',
+  },
   bg_defense_road: {
     webp: '/assets/backgrounds/defense-road.webp',
     png: '/assets/backgrounds/defense-road.png',
@@ -145,7 +150,6 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/heroes/bak-seo.png',
     label: '박서',
   },
-
   hero_wang_geon: {
     webp: '/assets/heroes/wang-geon.webp',
     png: '/assets/heroes/wang-geon.png',
@@ -175,6 +179,58 @@ export const ASSETS: Record<string, AssetEntry> = {
     webp: '/assets/heroes/bak-wi.webp',
     png: '/assets/heroes/bak-wi.png',
     label: '박위 장군',
+  },
+
+  // v6 Full-Body Kingdom Rush Chibi Battle Hero Sprites (transparent _alpha)
+  battle_hero_gang_gamchan: {
+    webp: '/assets/battle-heroes/hero-gang-gamchan_alpha.webp',
+    png: '/assets/battle-heroes/hero-gang-gamchan_alpha.png',
+    label: '강감찬 전투 스프라이트',
+  },
+  battle_hero_yun_gwan: {
+    webp: '/assets/battle-heroes/hero-yun-gwan_alpha.webp',
+    png: '/assets/battle-heroes/hero-yun-gwan_alpha.png',
+    label: '윤관 전투 스프라이트',
+  },
+  battle_hero_yang_gyu: {
+    webp: '/assets/battle-heroes/hero-yang-gyu_alpha.webp',
+    png: '/assets/battle-heroes/hero-yang-gyu_alpha.png',
+    label: '양규 전투 스프라이트',
+  },
+  battle_hero_cheok_jungyeong: {
+    webp: '/assets/battle-heroes/hero-cheok-jungyeong_alpha.webp',
+    png: '/assets/battle-heroes/hero-cheok-jungyeong_alpha.png',
+    label: '척준경 전투 스프라이트',
+  },
+  battle_hero_choe_museon: {
+    webp: '/assets/battle-heroes/hero-choe-museon_alpha.webp',
+    png: '/assets/battle-heroes/hero-choe-museon_alpha.png',
+    label: '최무선 전투 스프라이트',
+  },
+  battle_hero_seo_hui: {
+    webp: '/assets/battle-heroes/hero-seo-hui_alpha.webp',
+    png: '/assets/battle-heroes/hero-seo-hui_alpha.png',
+    label: '서희 전투 스프라이트',
+  },
+  battle_hero_wang_geon: {
+    webp: '/assets/battle-heroes/hero-wang-geon_alpha.webp',
+    png: '/assets/battle-heroes/hero-wang-geon_alpha.png',
+    label: '태조 왕건 전투 스프라이트',
+  },
+  battle_hero_choe_yeong: {
+    webp: '/assets/battle-heroes/hero-choe-yeong_alpha.webp',
+    png: '/assets/battle-heroes/hero-choe-yeong_alpha.png',
+    label: '최영 전투 스프라이트',
+  },
+  battle_hero_bae_jungson: {
+    webp: '/assets/battle-heroes/hero-bae-jungson_alpha.webp',
+    png: '/assets/battle-heroes/hero-bae-jungson_alpha.png',
+    label: '배중손 전투 스프라이트',
+  },
+  battle_hero_kim_yunhu: {
+    webp: '/assets/battle-heroes/hero-kim-yunhu_alpha.webp',
+    png: '/assets/battle-heroes/hero-kim-yunhu_alpha.png',
+    label: '김윤후 전투 스프라이트',
   },
 
   // Units & Enemies
@@ -218,7 +274,6 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/units/enemy-waegu_alpha.png',
     label: '왜구 약탈자',
   },
-
   unit_enemy_mongol: {
     webp: '/assets/units/enemy-mongol_alpha.webp',
     png: '/assets/units/enemy-mongol_alpha.png',
@@ -276,7 +331,97 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/icons/icon-power_alpha.png',
     label: '전투력 문장',
   },
+
+  // v6 Illustrated Kingdom Rush UI Assets (13 icons)
+  ui_nav_town: {
+    webp: '/assets/ui/nav-town_alpha.webp',
+    png: '/assets/ui/nav-town_alpha.png',
+    label: '영지',
+  },
+  ui_nav_world: {
+    webp: '/assets/ui/nav-world_alpha.webp',
+    png: '/assets/ui/nav-world_alpha.png',
+    label: '월드',
+  },
+  ui_nav_conquest: {
+    webp: '/assets/ui/nav-conquest_alpha.webp',
+    png: '/assets/ui/nav-conquest_alpha.png',
+    label: '정벌',
+  },
+  ui_nav_heroes: {
+    webp: '/assets/ui/nav-heroes_alpha.webp',
+    png: '/assets/ui/nav-heroes_alpha.png',
+    label: '영웅',
+  },
+  ui_nav_bag: {
+    webp: '/assets/ui/nav-bag_alpha.webp',
+    png: '/assets/ui/nav-bag_alpha.png',
+    label: '가방',
+  },
+  ui_nav_shop: {
+    webp: '/assets/ui/nav-shop_alpha.webp',
+    png: '/assets/ui/nav-shop_alpha.png',
+    label: '상점',
+  },
+  ui_nav_alliance: {
+    webp: '/assets/ui/nav-alliance_alpha.webp',
+    png: '/assets/ui/nav-alliance_alpha.png',
+    label: '맹약',
+  },
+  ui_event_tiger: {
+    webp: '/assets/ui/event-tiger_alpha.webp',
+    png: '/assets/ui/event-tiger_alpha.png',
+    label: '백두산 대호',
+  },
+  ui_event_waegu: {
+    webp: '/assets/ui/event-waegu_alpha.webp',
+    png: '/assets/ui/event-waegu_alpha.png',
+    label: '왜구의 보복',
+  },
+  ui_event_castle: {
+    webp: '/assets/ui/event-castle_alpha.webp',
+    png: '/assets/ui/event-castle_alpha.png',
+    label: '개경 왕성전',
+  },
+  ui_edict: {
+    webp: '/assets/ui/ui-edict_alpha.webp',
+    png: '/assets/ui/ui-edict_alpha.png',
+    label: '조정 교서',
+  },
+  ui_plot_signpost: {
+    webp: '/assets/ui/plot-signpost_alpha.webp',
+    png: '/assets/ui/plot-signpost_alpha.png',
+    label: '건설 부지 표지판',
+  },
+  ui_plot_wilderness: {
+    webp: '/assets/ui/plot-wilderness_alpha.webp',
+    png: '/assets/ui/plot-wilderness_alpha.png',
+    label: '미개척 황무지',
+  },
 };
+
+export const HERO_BATTLE_SPRITE_MAP: Record<string, string> = {
+  gang_gamchan: 'battle_hero_gang_gamchan',
+  yun_gwan: 'battle_hero_yun_gwan',
+  yang_gyu: 'battle_hero_yang_gyu',
+  cheok_jungyeong: 'battle_hero_cheok_jungyeong',
+  choe_museon: 'battle_hero_choe_museon',
+  seo_hee: 'battle_hero_seo_hui',
+  wang_geon: 'battle_hero_wang_geon',
+  choe_yeong: 'battle_hero_choe_yeong',
+  bae_jungson: 'battle_hero_bae_jungson',
+  kim_yunhu: 'battle_hero_kim_yunhu',
+  // Closest matching full-body Kingdom Rush warrior sprites for the remaining 5 heroes
+  bak_seo: 'battle_hero_bae_jungson',
+  jeong_mongju: 'battle_hero_seo_hui',
+  ji_chaemun: 'battle_hero_yun_gwan',
+  jeong_ji: 'battle_hero_choe_yeong',
+  bak_wi: 'battle_hero_yang_gyu',
+};
+
+export function getHeroBattleSpriteKey(heroId: string): string {
+  return HERO_BATTLE_SPRITE_MAP[heroId] || 'battle_hero_gang_gamchan';
+}
 
 export function getAssetSrc(key: string): string {
   return ASSETS[key]?.webp || ASSETS[key]?.png || '';
@@ -319,23 +464,19 @@ export function preloadBattleAssets() {
     'unit_monk',
     'unit_enemy_khitan',
     'unit_enemy_boss',
+    'unit_enemy_mongol',
     'unit_boss_tiger',
     'unit_enemy_waegu',
-    'hero_gang_gamchan',
-    'hero_cheok_jungyeong',
-    'hero_choe_museon',
-    'hero_yun_gwan',
-    'hero_yang_gyu',
-    'hero_seo_hee',
-    'hero_bae_jungson',
-    'hero_kim_yunhu',
-    'hero_bak_seo',
-    'hero_wang_geon',
-    'hero_choe_yeong',
-    'hero_jeong_mongju',
-    'hero_ji_chaemun',
-    'hero_jeong_ji',
-    'hero_bak_wi',
+    'battle_hero_gang_gamchan',
+    'battle_hero_yun_gwan',
+    'battle_hero_yang_gyu',
+    'battle_hero_cheok_jungyeong',
+    'battle_hero_choe_museon',
+    'battle_hero_seo_hui',
+    'battle_hero_wang_geon',
+    'battle_hero_choe_yeong',
+    'battle_hero_bae_jungson',
+    'battle_hero_kim_yunhu',
     'unit_villager',
     'icon_rice',
     'icon_eunbyeong',
