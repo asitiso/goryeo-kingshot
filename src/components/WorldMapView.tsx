@@ -1101,7 +1101,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         const maxMembers = primary.rallyMaxMembers || 4;
         const currentMembers = 1 + joinedAllies.length;
         const joinerLine = joinedAllies.length > 0
-          ? joinedAllies.map((j) => `[${j.allianceTag}] ${j.name}`).join(' · ') + ' 합류!'
+          ? joinedAllies.map((j) => `[${j.allianceTag || '고려'}] ${j.name}`).join(' · ') + ' 합류!'
           : '연맹원 집결 합류 대기 중...';
 
         return (
