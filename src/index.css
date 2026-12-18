@@ -1220,3 +1220,58 @@ button,
 .animate-ks-hero-enter {
   animation: ksHeroStageEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* v31 World Map Radial Action Ring, Town Boss Crimson Edge Vignette & Gwana Promotion Banner */
+@keyframes ksRingPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.animate-ks-ring-pop {
+  animation: ksRingPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ksBossEdgePulse {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.92;
+  }
+  65% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.animate-ks-boss-edge {
+  animation: ksBossEdgePulse 1.15s ease-out forwards;
+}
+
+@keyframes ksGwanaBannerPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, 2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+.animate-ks-gwana-banner {
+  animation: ksGwanaBannerPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

@@ -141,43 +141,131 @@ export const MailModal: React.FC<{
       { label: '중상', ally: allyHeavy, enemy: enemyHeavy },
     ];
 
+    const allyRemaining = Math.max(0, allyTotal - allyLight - allyHeavy);
+    const enemyLosses = Math.min(enemyTotal, Math.max(allyKills, enemyLight + enemyHeavy));
+    const allySurvivePct = Math.round((allyRemaining / Math.max(1, allyTotal)) * 100);
+    const enemyLossPct = Math.round((enemyLosses / Math.max(1, enemyTotal)) * 100);
+    const compareBarTotal = Math.max(1, allyRemaining + enemyLosses);
+    const allyRemShare = Math.min(84, Math.max(16, Math.round((allyRemaining / compareBarTotal) * 100)));
+
     return (
       <div className="p-2.5 overflow-y-auto space-y-2.5 flex-1 bg-[#f7ebd2]" data-testid="battle-report-detail">
-        {/* Victory / Defeat Ribbon Banner */}
+        {/* v31 Dramatic Golden 대승 / Crimson 패배 Ribbon Header */}
         <div
+          data-testid="mail-battle-ribbon"
           className={`rounded-2xl p-3 border-2 shadow-md text-center relative overflow-hidden ${
             isVictory
-              ? 'bg-gradient-to-b from-[#2f8f46] via-[#247337] to-[#1a5729] border-[#ffd95e]'
-              : 'bg-gradient-to-b from-[#b53226] via-[#8f241b] to-[#691811] border-[#f4a28c]'
+              ? 'bg-gradient-to-b from-[#6b4112] via-[#4d2c09] to-[#341c05] border-[#ffd95e]'
+              : 'bg-gradient-to-b from-[#8f241b] via-[#6e1710] to-[#470d08] border-[#f4a28c]'
           }`}
         >
-          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/25 border border-white/30 text-[10px] font-black text-[#fff3c4]">
+          {/* Decorative Starburst Halo SVG */}
+          <svg
+            viewBox="0 0 200 100"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-25"
+            aria-hidden="true"
+          >
+            <g transform="translate(100 50)">
+              {[0, 30, 60, 90, 120, 150].map((deg) => (
+                <rect
+                  key={deg}
+                  x="-3"
+                  y="-95"
+                  width="6"
+                  height="190"
+                  fill={isVictory ? '#ffe588' : '#ff8e7a'}
+                  transform={`rotate(${deg})`}
+                />
+              ))}
+            </g>
+          </svg>
+
+          <div className="relative z-10 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/35 border border-[#ffd95e]/55 text-[10px] font-black text-[#fff3c4]">
             <Trophy className="w-3 h-3 text-[#ffd95e]" />
             <span>{b.location}</span>
             {b.waveOrStage && <span>· {b.waveOrStage}</span>}
           </div>
-          <div className="font-serif-kr text-2xl font-black text-[#fff7e2] game-outline mt-1 tracking-wide">
-            {isVictory ? '대승!' : '패배'}
+
+          {/* Sculpted Ribbon Title */}
+          <div className="relative z-10 mt-1.5 flex items-center justify-center">
+            <div
+              className={`relative inline-flex items-center gap-2 px-7 py-1 rounded-xl border-2 shadow-[0_4px_12px_rgba(0,0,0,0.45)] ${
+                isVictory
+                  ? 'bg-gradient-to-b from-[#ffe26e] via-[#e8a81c] to-[#b56d07] border-[#fff7cf]'
+                  : 'bg-gradient-to-b from-[#f05648] via-[#c42a1e] to-[#87170e] border-[#ffd0c4]'
+              }`}
+            >
+              <span
+                className={`font-serif-kr text-[22px] font-black tracking-widest leading-none ${
+                  isVictory ? 'text-[#331603]' : 'text-[#fff7f0] game-outline-sm'
+                }`}
+              >
+                {isVictory ? '대승' : '패배'}
+              </span>
+            </div>
           </div>
-          <p className="text-[10.5px] font-bold text-[#f6e8c8] mt-1 leading-snug">
+
+          {/* 1-Second Outcome Pills */}
+          <div className="relative z-10 mt-2 flex items-center justify-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-full bg-[#195729]/85 border border-[#7bf296]/70 text-[9.5px] font-black text-[#e6ffec]">
+              아군 잔존 {allySurvivePct}%
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-[#8f1f16]/85 border border-[#ffb0a6]/70 text-[9.5px] font-black text-[#ffece8]">
+              적군 손실 {enemyLossPct}%
+            </span>
+          </div>
+
+          <p className="relative z-10 text-[10.5px] font-bold text-[#f6e8c8] mt-1.5 leading-snug">
             {mail.body}
           </p>
         </div>
 
-        {/* Ally vs Enemy Troop Comparison Card */}
-        <div className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2ea84e] border border-[#145927]" />
-              <span className="text-[11px] font-black text-[#1d5e31]">아군 · {state.lordName}</span>
+        {/* v31 Side-by-Side 아군 잔여 병력 vs 적군 손실 비교 막대 */}
+        <div
+          data-testid="mail-troop-compare-bar"
+          className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2ea84e] border border-[#145927] shrink-0" />
+              <span className="text-[11px] font-black text-[#1d5e31] truncate">아군 잔여 병력</span>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-[#ead6ad] border border-[#c8a368] text-[9.5px] font-black text-[#5c320d]">
-              병력 비교
+            <span className="px-2 py-0.5 rounded-full bg-[#ead6ad] border border-[#c8a368] text-[9.5px] font-black text-[#5c320d] shrink-0">
+              전과 비교
             </span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-black text-[#9e261c]">적군 부대</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-[#d63e30] border border-[#731810]" />
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-black text-[#9e261c] truncate">적군 손실</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-[#d63e30] border border-[#731810] shrink-0" />
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl px-2.5 py-1.5 bg-[#e8f7ec] border border-[#7cc991]">
+              <div className="text-[9.5px] font-bold text-[#1f6934]">아군 · {state.lordName}</div>
+              <div className="flex items-baseline justify-between mt-0.5">
+                <span className="text-[15px] font-black text-[#155928] tabular-nums">{formatNum(allyRemaining)}명</span>
+                <span className="text-[9.5px] font-black text-[#267d3d]">{allySurvivePct}% 잔존</span>
+              </div>
+            </div>
+            <div className="rounded-xl px-2.5 py-1.5 bg-[#fcebe8] border border-[#e39188]">
+              <div className="text-[9.5px] font-bold text-[#8c231a] text-right">적군 손실 병력</div>
+              <div className="flex items-baseline justify-between mt-0.5">
+                <span className="text-[9.5px] font-black text-[#b52a1e]">{enemyLossPct}% 타격</span>
+                <span className="text-[15px] font-black text-[#8f1c13] tabular-nums">{formatNum(enemyLosses)}명</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="h-3.5 rounded-full bg-[#e4d0a8] border-2 border-[#b88d4c] overflow-hidden flex shadow-inner">
+            <div
+              className="h-full bg-gradient-to-r from-[#1f8a3c] via-[#34b856] to-[#6be082] transition-all duration-300"
+              style={{ width: `${allyRemShare}%` }}
+            />
+            <div className="w-[2px] h-full bg-[#fff7dc] shrink-0" />
+            <div
+              className="h-full bg-gradient-to-r from-[#f06456] via-[#d63629] to-[#9c1d13] transition-all duration-300"
+              style={{ width: `${100 - allyRemShare}%` }}
+            />
           </div>
 
           <div className="space-y-2">

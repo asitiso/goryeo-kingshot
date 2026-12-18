@@ -17,6 +17,7 @@ import { playWoodClick } from '../utils/sound';
 interface WorldMarchModalProps {
   state: GameState;
   tile: WorldTile;
+  initialRally?: boolean;
   onClose: () => void;
   onSavePreset?: (
     slot: 1 | 2 | 3 | 4 | 5 | 6,
@@ -33,6 +34,7 @@ interface WorldMarchModalProps {
 export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
   state,
   tile,
+  initialRally = false,
   onClose,
   onSavePreset,
   onConfirmMarch,
@@ -457,7 +459,7 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
                 className="py-3 rounded-xl ks-btn-red text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Users className="w-4 h-4" />
-                <span>연맹 집결 (4인)</span>
+                <span>{initialRally ? '연맹 집결 즉시 발사 (4인)' : '연맹 집결 (4인)'}</span>
               </button>
             </div>
           )}

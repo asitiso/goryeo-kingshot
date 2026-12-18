@@ -1177,6 +1177,126 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                 </div>
               </div>
 
+              {/* v31 성급 승급 전→후 능력치 실시간 비교 카드 */}
+              {(() => {
+                const isMaxStar = selectedState.stars >= 5;
+                const nextSeg = starSeg >= 5 ? 0 : starSeg + 1;
+                const nextStars = starSeg >= 5 ? Math.min(5, selectedState.stars + 1) : selectedState.stars;
+                const nextStateSim = {
+                  ...state,
+                  heroes: {
+                    ...state.heroes,
+                    [selectedDef.id]: {
+                      ...selectedState,
+                      stars: nextStars,
+                      starSegments: nextSeg,
+                    },
+                  },
+                };
+                const nextStats = isMaxStar ? stats : getHeroStats(selectedDef.id, nextStateSim);
+                const dAtk = Math.max(0, nextStats.atk - stats.atk);
+                const dDef = Math.max(0, nextStats.def - stats.def);
+                const dHp = Math.max(0, nextStats.hp - stats.hp);
+                const dPower = Math.max(0, nextStats.power - stats.power);
+                const fullNextStarState = {
+                  ...state,
+                  heroes: {
+                    ...state.heroes,
+                    [selectedDef.id]: {
+                      ...selectedState,
+                      stars: Math.min(5, selectedState.stars + 1),
+                      starSegments: 0,
+                    },
+                  },
+                };
+                const fullNextStarPower = isMaxStar
+                  ? stats.power
+                  : getHeroStats(selectedDef.id, fullNextStarState).power;
+                const fullStarDelta = Math.max(0, fullNextStarPower - stats.power);
+                return (
+                  <div
+                    data-testid="hero-star-stat-preview"
+                    className="rounded-xl p-2.5 bg-[#fff8e6] border-2 border-[#c89d58] shadow-inner space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-black text-[#4a260a]">
+                        {isMaxStar
+                          ? '최고 성급 능력치 (★★★★★)'
+                          : `돌파 전 → 돌파 후 능력치 (${selectedState.stars}성 ${starSeg}/6 → ${
+                              starSeg >= 5 ? `${nextStars}성 달성` : `${nextStars}성 ${nextSeg}/6`
+                            })`}
+                      </span>
+                      {!isMaxStar && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#1f7d38] text-[9.5px] font-black text-[#eaffef] shrink-0">
+                          전투력 +{formatNum(dPower)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div className="rounded-lg px-2 py-1.5 bg-[#f7ebd0] border border-[#d6b782]">
+                        <div className="text-[9.5px] font-bold text-[#75502c]">공격력</div>
+                        <div className="text-[11px] font-black text-[#2e1606] tabular-nums flex items-center gap-1 flex-wrap">
+                          <span>{formatNum(stats.atk)}</span>
+                          {!isMaxStar && (
+                            <>
+                              <span className="text-[#9e6c30]">→</span>
+                              <span className="text-[#1a7532]">{formatNum(nextStats.atk)}</span>
+                              <span className="text-[9.5px] text-[#1a7532]">(+{formatNum(dAtk)})</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="rounded-lg px-2 py-1.5 bg-[#f7ebd0] border border-[#d6b782]">
+                        <div className="text-[9.5px] font-bold text-[#75502c]">방어력</div>
+                        <div className="text-[11px] font-black text-[#2e1606] tabular-nums flex items-center gap-1 flex-wrap">
+                          <span>{formatNum(stats.def)}</span>
+                          {!isMaxStar && (
+                            <>
+                              <span className="text-[#9e6c30]">→</span>
+                              <span className="text-[#1a7532]">{formatNum(nextStats.def)}</span>
+                              <span className="text-[9.5px] text-[#1a7532]">(+{formatNum(dDef)})</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="rounded-lg px-2 py-1.5 bg-[#f7ebd0] border border-[#d6b782]">
+                        <div className="text-[9.5px] font-bold text-[#75502c]">체력</div>
+                        <div className="text-[11px] font-black text-[#2e1606] tabular-nums flex items-center gap-1 flex-wrap">
+                          <span>{formatNum(stats.hp)}</span>
+                          {!isMaxStar && (
+                            <>
+                              <span className="text-[#9e6c30]">→</span>
+                              <span className="text-[#1a7532]">{formatNum(nextStats.hp)}</span>
+                              <span className="text-[9.5px] text-[#1a7532]">(+{formatNum(dHp)})</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="rounded-lg px-2 py-1.5 bg-[#fff1c9] border border-[#d99d30]">
+                        <div className="text-[9.5px] font-bold text-[#7a4b0b]">총 전투력</div>
+                        <div className="text-[11px] font-black text-[#3b1c04] tabular-nums flex items-center gap-1 flex-wrap">
+                          <span>{formatNum(stats.power)}</span>
+                          {!isMaxStar && (
+                            <>
+                              <span className="text-[#a86a0e]">→</span>
+                              <span className="text-[#b55e06]">{formatNum(nextStats.power)}</span>
+                              <span className="text-[9.5px] text-[#1a7532]">(+{formatNum(dPower)})</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {!isMaxStar && starSeg < 5 && (
+                      <div className="text-[9.5px] font-bold text-[#75502c] text-right">
+                        {selectedState.stars + 1}성 완전 승급 시 누적 전투력 +{formatNum(fullStarDelta)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="flex gap-2">
                 <button
                   disabled={!selectedState.unlocked || selectedState.stars >= 5}
@@ -1185,7 +1305,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     setStarRingPulse((n) => n + 1);
                     triggerPowerPop(240);
                   }}
-                  className="flex-1 py-2.5 rounded-xl ks-btn-gold text-[11px] font-black cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl ks-btn-gold text-[11px] font-black cursor-pointer"
                 >
                   {selectedState.stars >= 5 ? '최고 성급 달성' : `전용 조각 돌파 (${segShardNeed}개)`}
                 </button>
@@ -1196,7 +1316,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     setStarRingPulse((n) => n + 1);
                     triggerPowerPop(240);
                   }}
-                  className="flex-1 py-2.5 rounded-xl ks-btn-celadon text-[11px] font-black cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl ks-btn-celadon text-[11px] font-black cursor-pointer"
                 >
                   만능 조각 합산 돌파
                 </button>

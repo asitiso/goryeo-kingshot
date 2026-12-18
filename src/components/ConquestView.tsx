@@ -949,7 +949,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
     flashFormationNotice('최적 자동 편성 완료 · 전열 탱커 / 후열 궁병 배치!');
   };
   const [activeBattle, setActiveBattle] = useState<BattleRequest | null>(null);
-  const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
+  const [battleSpeed, setBattleSpeed] = useState<1 | 2 | 3>(1);
   const [autoSkill, setAutoSkill] = useState(true);
   const [showDamageMeter, setShowDamageMeter] = useState(true);
   const [ultCutIn, setUltCutIn] = useState<UltCutIn | null>(null);
@@ -1100,9 +1100,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
     syncSnap();
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000) * battleSpeed;
+      const rawDt = Math.min(0.04, (now - last) / 1000);
       last = now;
-      stepSim5v5(sim, dt, autoSkill, true, false);
+      const dt = rawDt * battleSpeed;
+      for (let stepIdx = 0; stepIdx < battleSpeed; stepIdx++) {
+        stepSim5v5(sim, rawDt, autoSkill, true, false);
+        if (sim.finished !== 'fighting') break;
+      }
       const c = modalCanvasRef.current;
       if (c) {
         const ctx = c.getContext('2d');
@@ -2074,9 +2078,16 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   data-testid="conquest-speed-btn"
                   onClick={() => {
                     sound.tap();
-                    setBattleSpeed((sp) => (sp === 1 ? 2 : 1));
+                    setBattleSpeed((sp) => (sp === 1 ? 2 : sp === 2 ? 3 : 1));
                   }}
-                  className="min-h-[44px] rounded-xl bg-[#2e1808] border-2 border-[#ffd95e] text-[11px] font-black text-[#ffe478] cursor-pointer active:scale-95 transition-transform"
+                  className={
+                    'min-h-[44px] rounded-xl border-2 text-[11px] font-black cursor-pointer active:scale-95 transition-all ' +
+                    (battleSpeed === 3
+                      ? 'bg-gradient-to-b from-[#ffd452] via-[#f29f18] to-[#c46806] border-[#fff5ba] text-[#2b1202] shadow-[0_0_12px_rgba(255,204,64,0.65)]'
+                      : battleSpeed === 2
+                      ? 'bg-[#5c3614] border-[#ffd95e] text-[#fff0a8]'
+                      : 'bg-[#2e1808] border-[#ffd95e] text-[#ffe478]')
+                  }
                 >
                   {battleSpeed}배속
                 </button>

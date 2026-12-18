@@ -116,6 +116,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [smoothPan, setSmoothPan] = useState(false);
   const [selectedTile, setSelectedTile] = useState<WorldTile | null>(null);
   const [marchModalTile, setMarchModalTile] = useState<WorldTile | null>(null);
+  const [marchModalInitialRally, setMarchModalInitialRally] = useState<boolean>(false);
   const [showIntelModal, setShowIntelModal] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [activeReport, setActiveReport] = useState<MarchReport | null>(null);
@@ -716,6 +717,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 if (performance.now() < suppressClickUntilRef.current) return;
                 if (!isUnlocked) { sound.tap(); handleExpandClick(); return; }
                 sound.tap();
+                panToSmooth(tile.x * 20, tile.y * 20, Math.max(camRef.current.zoom, 0.72));
                 setSelectedTile(tile);
               }}
               className={'absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center z-20 transition-transform active:scale-95 cursor-pointer ' + (isUnlocked ? '' : 'opacity-55')}
@@ -1673,82 +1675,165 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         </div>
       )}
 
-      {/* Selected Tile Detail Parchment Modal */}
-      {selectedTile && (
-        <div className="absolute inset-0 z-40 bg-[#261408]/65 flex items-end justify-center p-3" onClick={() => setSelectedTile(null)}>
-          <div className="w-full ks-panel rounded-2xl p-3.5 animate-fade-up" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-2 mb-2.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-12 h-12 rounded-xl ks-card-inset flex items-center justify-center p-1">
-                  <AssetImg assetKey={getTileAsset(selectedTile)} alt={selectedTile.name} className="w-full h-full object-contain" />
-                </div>
-                <div>
-                  <h3 className="font-serif-kr text-sm font-black text-[#2d1b0e]">{selectedTile.name}</h3>
-                  <div className="text-[11px] font-bold text-[#63452a]">
-                    {selectedTile.power ? '적 전투력: ' + formatNum(selectedTile.power) : '매장 자원: ' + formatNum(selectedTile.amount || 0)}
-                    {selectedTile.owner ? ' · 점령: ' + selectedTile.owner : ''}
+      {/* v31 Kingshot-Style World Map Radial Action Ring (정찰 · 토벌/채집 · 집결 · 책갈피) */}
+      {selectedTile && (() => {
+        const isEnemyOrBoss = Boolean(selectedTile.power) && selectedTile.type !== 'capital';
+        const isCapital = selectedTile.type === 'capital';
+        const hasScout = Boolean(selectedTile.power) || isCapital;
+        const hasRally = isEnemyOrBoss || isCapital;
+        const primaryLabel = isCapital ? '왕성 쟁탈' : selectedTile.power ? '토벌' : '채집';
+        const defaultTag: BookmarkTag = selectedTile.power ? 'enemy' : 'important';
+        const isBookmarked = bookmarks.some(
+          (bm) => Math.abs(bm.x - selectedTile.x * 20) < 12 && Math.abs(bm.y - selectedTile.y * 20) < 12
+        );
+        return (
+          <div
+            data-testid="world-radial-ring"
+            className="absolute inset-0 z-40 bg-[#1a0d05]/42 flex items-center justify-center"
+            onClick={() => {
+              sound.tap();
+              setSelectedTile(null);
+            }}
+          >
+            <div
+              className="relative w-[290px] h-[290px] flex items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Clean Tile Info Chip Floating Above Radial Ring */}
+              <div
+                data-testid="world-radial-info-chip"
+                className="absolute -top-[72px] left-1/2 -translate-x-1/2 w-[276px] ks-panel rounded-2xl px-3 py-2 shadow-[0_10px_24px_rgba(0,0,0,0.55)] border-2 border-[#c8964e] flex items-center justify-between gap-2 animate-ks-ring-pop"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-10 h-10 rounded-xl ks-card-inset flex items-center justify-center p-1 shrink-0">
+                    <AssetImg assetKey={getTileAsset(selectedTile)} alt={selectedTile.name} className="w-full h-full object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-serif-kr text-[13px] font-black text-[#2d1b0e] truncate leading-tight">
+                      {selectedTile.name}
+                    </div>
+                    <div className="text-[10.5px] font-bold text-[#6b4725] truncate mt-0.5">
+                      {selectedTile.power
+                        ? '적 전투력 ' + formatNum(selectedTile.power)
+                        : '매장 자원 ' + formatNum(selectedTile.amount || 0)}
+                      {selectedTile.owner ? ' · ' + selectedTile.owner : ''}
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  aria-label="닫기"
+                  onClick={() => {
+                    sound.tap();
+                    setSelectedTile(null);
+                  }}
+                  className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button onClick={() => setSelectedTile(null)} className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
-            </div>
 
-            {/* v28 1-Tap Tile Bookmark Bar */}
-            <div className="mb-2.5 px-2.5 py-1.5 rounded-xl ks-card-inset flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
-                {(['important', 'ally', 'enemy'] as BookmarkTag[]).map((tg) => (
-                  <button
-                    key={tg}
-                    type="button"
-                    onClick={() => { sound.tap(); setBookmarkSaveTag(tg); }}
-                    className={[
-                      'px-2 py-1 rounded-lg text-[9.5px] font-black border cursor-pointer transition-all',
-                      bookmarkSaveTag === tg
-                        ? BOOKMARK_TAG_META[tg].badge + ' ring-1 ring-[#6e3d05]'
-                        : 'bg-[#fffaf0] text-[#6b4b2a] border-[#c8a873]',
-                    ].join(' ')}
-                  >
-                    {BOOKMARK_TAG_META[tg].label}
-                  </button>
-                ))}
+              {/* Center Glowing Selection Ring Around Focused Tile */}
+              <div className="pointer-events-none relative w-[112px] h-[112px] rounded-full border-[3px] border-dashed border-[#ffd95e] bg-[#ffd95e]/12 shadow-[0_0_28px_rgba(255,217,94,0.55),inset_0_0_18px_rgba(255,217,94,0.28)] flex items-center justify-center animate-ks-ring-pop">
+                <div className="w-[74px] h-[74px] rounded-full bg-[#361e0d]/85 border-2 border-[#ffe899] flex items-center justify-center p-2 shadow-inner">
+                  <AssetImg assetKey={getTileAsset(selectedTile)} alt={selectedTile.name} className="w-full h-full object-contain drop-shadow" />
+                </div>
               </div>
-              <button
-                type="button"
-                data-testid="tile-bookmark-save-btn"
-                onClick={() => handleSaveTileBookmark(selectedTile, bookmarkSaveTag)}
-                className="min-h-[36px] px-2.5 py-1 rounded-lg ks-btn-gold text-[10px] font-black text-[#2b1504] flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
-              >
-                <Bookmark className="w-3.5 h-3.5" />
-                <span>책갈피 저장</span>
-              </button>
-            </div>
 
-            <div className="flex gap-2">
-              {(selectedTile.power || selectedTile.type === 'capital') && (
+              {/* Outer Dashed Orbit Guide */}
+              <div className="pointer-events-none absolute inset-[26px] rounded-full border border-[#ffe49e]/45 animate-ks-ring-pop" />
+
+              {/* Left Radial Button: 정찰 (Scout) */}
+              {hasScout && (
                 <button
                   type="button"
                   data-testid="tile-scout-btn"
                   onClick={() => handleLaunchScout(selectedTile)}
-                  className="min-h-[44px] px-3.5 py-2.5 rounded-xl ks-btn-celadon border-2 border-[#b5fff0] text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                  className="absolute left-0 top-1/2 -translate-y-1/2 min-w-[68px] min-h-[54px] px-2.5 py-1.5 rounded-2xl ks-btn-celadon border-2 border-[#b5fff0] flex flex-col items-center justify-center gap-0.5 shadow-[0_8px_18px_rgba(0,0,0,0.48)] cursor-pointer active:scale-95 animate-ks-ring-pop"
+                  style={{ animationDelay: '0.03s' }}
                 >
-                  <Eye className="w-4 h-4" />
-                  <span>정찰</span>
+                  <Eye className="w-4 h-4 text-[#eafffb]" />
+                  <span className="text-[11px] font-black leading-none text-white">정찰</span>
                 </button>
               )}
-              {selectedTile.type === 'capital' ? (
-                <button onClick={() => { setSelectedTile(null); onOpenCastleBattle(); }} className="flex-1 min-h-[44px] py-2.5 rounded-xl ks-btn-red text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer">
-                  <Crown className="w-4 h-4" /> 개경 만월대 왕성 쟁탈전 입장
-                </button>
-              ) : (
-                <button data-testid="tile-open-march-btn" onClick={() => { sound.tap(); setMarchModalTile(selectedTile); setSelectedTile(null); }} className="flex-1 min-h-[44px] py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer">
-                  {selectedTile.power ? <Swords className="w-4 h-4" /> : <Flag className="w-4 h-4" />}
-                  <span>{selectedTile.power ? '부대 출정 (토벌)' : '채집 부대 파견'}</span>
+
+              {/* Right Radial Button: 토벌 / 채집 / 왕성 쟁탈 */}
+              <button
+                type="button"
+                data-testid="tile-open-march-btn"
+                onClick={() => {
+                  sound.tap();
+                  if (isCapital) {
+                    setSelectedTile(null);
+                    onOpenCastleBattle();
+                  } else {
+                    setMarchModalInitialRally(false);
+                    setMarchModalTile(selectedTile);
+                    setSelectedTile(null);
+                  }
+                }}
+                className={
+                  'absolute right-0 top-1/2 -translate-y-1/2 min-w-[68px] min-h-[54px] px-2.5 py-1.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-0.5 shadow-[0_8px_18px_rgba(0,0,0,0.48)] cursor-pointer active:scale-95 animate-ks-ring-pop ' +
+                  (isCapital
+                    ? 'ks-btn-red border-[#ffc7b8]'
+                    : 'ks-btn-green border-[#b8ffb8]')
+                }
+                style={{ animationDelay: '0.06s' }}
+              >
+                {isCapital ? (
+                  <Crown className="w-4 h-4 text-[#fff3b0]" />
+                ) : selectedTile.power ? (
+                  <Swords className="w-4 h-4 text-white" />
+                ) : (
+                  <Flag className="w-4 h-4 text-white" />
+                )}
+                <span className="text-[11px] font-black leading-none text-white whitespace-nowrap">{primaryLabel}</span>
+              </button>
+
+              {/* Bottom-Left Radial Button: 집결 (Rally) */}
+              {hasRally && (
+                <button
+                  type="button"
+                  data-testid="tile-rally-btn"
+                  onClick={() => {
+                    sound.tap();
+                    if (isCapital) {
+                      setSelectedTile(null);
+                      onOpenCastleBattle();
+                    } else {
+                      setMarchModalInitialRally(true);
+                      setMarchModalTile(selectedTile);
+                      setSelectedTile(null);
+                    }
+                  }}
+                  className="absolute bottom-[6px] left-[40px] min-w-[74px] min-h-[54px] px-2.5 py-1.5 rounded-2xl ks-btn-red border-2 border-[#ffc9ba] flex flex-col items-center justify-center gap-0.5 shadow-[0_8px_18px_rgba(0,0,0,0.48)] cursor-pointer active:scale-95 animate-ks-ring-pop"
+                  style={{ animationDelay: '0.09s' }}
+                >
+                  <Users className="w-4 h-4 text-[#ffe4b5]" />
+                  <span className="text-[11px] font-black leading-none text-white">집결</span>
                 </button>
               )}
+
+              {/* Bottom-Right (or Bottom-Center for Resource Tiles) Radial Button: 책갈피 */}
+              <button
+                type="button"
+                data-testid="tile-bookmark-save-btn"
+                onClick={() => handleSaveTileBookmark(selectedTile, defaultTag)}
+                className={
+                  'absolute bottom-[6px] min-w-[74px] min-h-[54px] px-2.5 py-1.5 rounded-2xl ks-btn-gold border-2 border-[#fff3b8] flex flex-col items-center justify-center gap-0.5 shadow-[0_8px_18px_rgba(0,0,0,0.48)] cursor-pointer active:scale-95 animate-ks-ring-pop ' +
+                  (hasRally ? 'right-[40px]' : 'left-1/2 -translate-x-1/2')
+                }
+                style={{ animationDelay: '0.12s' }}
+              >
+                <Bookmark className="w-4 h-4 text-[#3b1c04]" />
+                <span className="text-[11px] font-black leading-none text-[#2b1504] whitespace-nowrap">
+                  {isBookmarked ? '저장됨' : '책갈피'}
+                </span>
+              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* v27 Own Castle Popup: 1-Tap 평화의 방패 Toggle */}
       {showOwnCastleModal && (() => {
@@ -1866,7 +1951,8 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         <WorldMarchModal
           state={state}
           tile={marchModalTile}
-          onClose={() => setMarchModalTile(null)}
+          initialRally={marchModalInitialRally}
+          onClose={() => { setMarchModalTile(null); setMarchModalInitialRally(false); }}
           onSavePreset={onSaveMarchPreset}
           onConfirmMarch={(cfg) => onDispatchMarch(marchModalTile, cfg)}
         />

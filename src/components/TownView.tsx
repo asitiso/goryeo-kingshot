@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, Heart, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Trees, Users, X, Zap, ZoomIn, ZoomOut,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, Heart, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Compass, Sparkles, Sun, Sunset, Swords, Trees, Users, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount, getIslandBonuses, getTruegoldBonuses } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -291,6 +291,21 @@ export const TownView: React.FC<TownViewProps> = ({
       const prevLv = prevLevelsRef.current[b.id] ?? 0;
       const curLv = state.buildings[b.id]?.level ?? 0;
       if (curLv > prevLv) {
+        if (b.id === 'gwana') {
+          const newlyUnlocked = BUILDING_LIST.filter(
+            (item) => item.id !== 'gwana' && item.unlockTownLevel === curLv && (state.buildings[item.id]?.level ?? 0) === 0
+          );
+          const promoId = Date.now();
+          setGwanaPromoBanner({
+            id: promoId,
+            level: curLv,
+            unlockedIds: newlyUnlocked.map((u) => u.id),
+            unlockedNames: newlyUnlocked.map((u) => u.name),
+          });
+          window.setTimeout(() => {
+            setGwanaPromoBanner((cur) => (cur && cur.id === promoId ? null : cur));
+          }, 9500);
+        }
         const pos = TOWN_POSITIONS[b.id];
         completed.push({
           id: Date.now() + Math.random(),
@@ -319,9 +334,24 @@ export const TownView: React.FC<TownViewProps> = ({
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [waveVictory, setWaveVictory] = useState<{ id: number; wave: number; rice: number; eun: number } | null>(null);
   const [bossBanner, setBossBanner] = useState<{ id: number; title: string; subtitle: string } | null>(null);
+  const [bossEdgeAlertId, setBossEdgeAlertId] = useState<number>(0);
+  const lastBossEdgeRef = useRef<number>(0);
+  const triggerBossEdgeAlert = useCallback((force = false) => {
+    const now = performance.now();
+    if (!force && now - lastBossEdgeRef.current < 2200) return;
+    lastBossEdgeRef.current = now;
+    setBossEdgeAlertId((id) => id + 1);
+  }, []);
+  const [gwanaPromoBanner, setGwanaPromoBanner] = useState<{
+    id: number;
+    level: number;
+    unlockedIds: BuildingId[];
+    unlockedNames: string[];
+  } | null>(null);
   const triggerBossBanner = useCallback((title: string, subtitle: string) => {
     const id = Date.now();
     setBossBanner({ id, title, subtitle });
+    triggerBossEdgeAlert(true);
     window.setTimeout(() => {
       setBossBanner((cur) => (cur && cur.id === id ? null : cur));
     }, 2850);
@@ -1122,6 +1152,7 @@ export const TownView: React.FC<TownViewProps> = ({
         } else if (e.atkCd <= 0) {
           e.atkCd = 1.1; e.attackAnim = 0.22;
           sim.gateHp = Math.max(0, sim.gateHp - e.atk);
+          if (e.atk >= 18 || e.kind === 'boss' || e.kind === 'tiger') { triggerBossEdgeAlert(false); }
           sim.shake = Math.max(sim.shake, 3);
         }
       }
@@ -3703,15 +3734,104 @@ export const TownView: React.FC<TownViewProps> = ({
         </div>
       </div>
 
-      {/* Boss HP Bar (Sleek, Non-Blocking) */}
-      {hudSnap.bossMaxHp > 0 && (
-        <div className="pointer-events-none absolute top-[36px] left-1/2 -translate-x-1/2 w-[50%] z-30 px-2 py-0.5 rounded-xl ks-wood-bar border-[#ffd95e]">
-          <div className="flex items-center justify-between text-[9px] font-black text-[#ffe478] game-outline-sm mb-0.5">
-            <span className="flex items-center gap-1"><Skull className="w-2.5 h-2.5 text-[#ff6b5e]" />{hudSnap.bossName}</span>
-            <span>{formatNum(hudSnap.bossHp)}</span>
+      {/* v31 Crimson Screen-Edge Alert Vignette (Boss Entry / Heavy Barricade Hit) */}
+      {bossEdgeAlertId > 0 && (
+        <div
+          key={'boss-edge-' + bossEdgeAlertId}
+          data-testid="town-boss-edge-vignette"
+          className="pointer-events-none fixed inset-0 z-[52] animate-ks-boss-edge"
+          style={{
+            boxShadow: 'inset 0 0 64px 16px rgba(224, 43, 30, 0.72), inset 0 0 18px 4px rgba(255, 118, 84, 0.55)',
+          }}
+        />
+      )}
+
+      {/* v31 Sleek Crimson-Oak Boss HP Bar (보스 출현 · 보스명) */}
+      {hudSnap.bossMaxHp > 0 && (() => {
+        const bossPct = Math.max(0, Math.min(100, Math.round((hudSnap.bossHp / Math.max(1, hudSnap.bossMaxHp)) * 100)));
+        return (
+          <div
+            data-testid="town-boss-hp-bar"
+            className="pointer-events-none absolute top-[14px] left-1/2 -translate-x-1/2 w-[78%] max-w-[300px] z-30 px-2.5 py-1.5 rounded-2xl bg-gradient-to-b from-[#6e1a12]/95 via-[#4d120c]/95 to-[#330b07]/95 border-2 border-[#ff8e6b] shadow-[0_6px_18px_rgba(0,0,0,0.55),0_0_14px_rgba(224,52,36,0.45)]"
+          >
+            <div className="flex items-center justify-between gap-2 text-[10px] font-black text-[#fff3d6] game-outline-sm mb-1">
+              <span className="flex items-center gap-1 truncate">
+                <Skull className="w-3.5 h-3.5 text-[#ff7366] shrink-0" />
+                <span className="text-[#ffd275]">보스 출현</span>
+                <span>·</span>
+                <span className="truncate">{hudSnap.bossName}</span>
+              </span>
+              <span className="tabular-nums shrink-0 text-[#ffe0a3]">
+                {formatNum(hudSnap.bossHp)} / {formatNum(hudSnap.bossMaxHp)} ({bossPct}%)
+              </span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-[#240a07] border border-[#b55543] overflow-hidden shadow-inner">
+              <div
+                className="h-full bg-gradient-to-r from-[#c41f14] via-[#f25236] to-[#ffd257] transition-all duration-150"
+                style={{ width: bossPct + '%' }}
+              />
+            </div>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-[#e04338] via-[#ff7b29] to-[#ffd95e]" style={{ width: Math.round((hudSnap.bossHp / hudSnap.bossMaxHp) * 100) + '%' }} />
+        );
+      })()}
+
+      {/* v31 Celebratory Warm-Gold 관아(개경부) Lv.N 승급 달성 배너 & 신규 해금 터 1탭 이동 */}
+      {gwanaPromoBanner && (
+        <div
+          key={'gwana-promo-' + gwanaPromoBanner.id}
+          data-testid="town-gwana-promo-banner"
+          className="absolute top-[16px] left-1/2 z-[39] w-[90%] max-w-[350px] animate-ks-gwana-banner"
+        >
+          <div className="relative rounded-2xl px-3.5 py-2.5 bg-gradient-to-b from-[#734214]/97 via-[#542e0c]/97 to-[#381d06]/97 border-2 border-[#ffe078] shadow-[0_12px_30px_rgba(0,0,0,0.62),0_0_24px_rgba(255,217,94,0.48)] space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#ffe478] to-[#c77b0a] border-2 border-[#fff8d4] flex items-center justify-center shrink-0 shadow">
+                  <Sparkles className="w-5 h-5 text-[#381804]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[14px] font-black text-[#ffe994] game-outline-sm leading-tight">
+                    관아 Lv.{gwanaPromoBanner.level} 승급 달성!
+                  </div>
+                  <div className="text-[10.5px] font-bold text-[#fff3d6] mt-0.5 leading-snug">
+                    {gwanaPromoBanner.unlockedNames.length > 0
+                      ? '신규 개척 터 해금: ' + gwanaPromoBanner.unlockedNames.slice(0, 3).join(' · ')
+                      : '고려 개경부 시설 증축 상한이 확장되었습니다!'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="닫기"
+                onClick={() => {
+                  sound.tap();
+                  setGwanaPromoBanner(null);
+                }}
+                className="w-7 h-7 rounded-lg bg-[#2e1606]/80 border border-[#d6a954] flex items-center justify-center text-[#ffe9a8] cursor-pointer shrink-0 active:scale-95"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {gwanaPromoBanner.unlockedIds.length > 0 && (
+              <button
+                type="button"
+                data-testid="town-gwana-goto-plot-btn"
+                onClick={() => {
+                  sound.tap();
+                  const targetId = gwanaPromoBanner.unlockedIds[0];
+                  const pos = TOWN_POSITIONS[targetId];
+                  if (pos) {
+                    jumpCamera(pos.x, pos.y, 1.02);
+                    setRingBuildingId(targetId);
+                  }
+                  setGwanaPromoBanner(null);
+                }}
+                className="w-full min-h-[44px] py-2 rounded-xl ks-btn-gold border-2 border-[#fff5c2] text-[12px] font-black text-[#2b1504] flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <Compass className="w-4 h-4" />
+                <span>새 터로 이동 ({gwanaPromoBanner.unlockedNames[0]})</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -3722,7 +3842,7 @@ export const TownView: React.FC<TownViewProps> = ({
         <div
           key={waveVictory.id}
           data-testid="town-wave-clear-banner"
-          className="fixed top-[102px] left-1/2 z-[64] w-[88%] max-w-[342px] animate-ks-wave-ribbon"
+          className="absolute top-[16px] left-1/2 z-[38] w-[90%] max-w-[342px] animate-ks-wave-ribbon"
         >
           <div className="relative rounded-2xl px-3.5 py-2.5 bg-gradient-to-b from-[#6b3c14]/96 via-[#4d280c]/96 to-[#341a06]/96 border-2 border-[#ffd95e] shadow-[0_10px_28px_rgba(0,0,0,0.6),0_0_22px_rgba(255,217,94,0.45)] space-y-2">
             {/* Floating Golden Spark Dots */}
