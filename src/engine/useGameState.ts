@@ -2123,6 +2123,60 @@ export function useGameState() {
     });
   }, [showToast]);
 
+  const openAllResourceChests = useCallback(() => {
+    setState((prev) => {
+      const riceChests = prev.bag.chest_rice || 0;
+      const woodChests = prev.bag.chest_wood || 0;
+      const stoneChests = prev.bag.chest_stone || 0;
+      const ironChests = prev.bag.chest_iron || 0;
+      const eunChests = prev.bag.chest_eunbyeong || 0;
+      const celadonChests = prev.bag.celadon_box || 0;
+      const totalChests =
+        riceChests + woodChests + stoneChests + ironChests + eunChests + celadonChests;
+      if (totalChests <= 0) {
+        showToast('개봉할 자원 상자가 없습니다.');
+        return prev;
+      }
+
+      const addRice = riceChests * 1000 + celadonChests * 800;
+      const addWood = woodChests * 1000;
+      const addStone = stoneChests * 800;
+      const addIron = ironChests * 800 + celadonChests * 500;
+      const addEun = eunChests * 100 + celadonChests * 150;
+
+      const gains: string[] = [];
+      if (addRice > 0) gains.push(`미곡 +${addRice.toLocaleString()}`);
+      if (addWood > 0) gains.push(`목재 +${addWood.toLocaleString()}`);
+      if (addStone > 0) gains.push(`석재 +${addStone.toLocaleString()}`);
+      if (addIron > 0) gains.push(`철광 +${addIron.toLocaleString()}`);
+      if (addEun > 0) gains.push(`은병 +${addEun.toLocaleString()}`);
+
+      sound.victory();
+      showToast(`자원 상자 ${totalChests}개 일괄 개봉! ${gains.join(' · ')}`);
+
+      return {
+        ...prev,
+        bag: {
+          ...prev.bag,
+          chest_rice: 0,
+          chest_wood: 0,
+          chest_stone: 0,
+          chest_iron: 0,
+          chest_eunbyeong: 0,
+          celadon_box: 0,
+        },
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice + addRice,
+          wood: prev.resources.wood + addWood,
+          stone: prev.resources.stone + addStone,
+          iron: prev.resources.iron + addIron,
+          eunbyeong: prev.resources.eunbyeong + addEun,
+        },
+      };
+    });
+  }, [showToast]);
+
   const buyShopItem = useCallback(
     (itemId: string, cost: number, qty: number, currency: 'eunbyeong' | 'rice' | 'wood' | 'alliance' | 'arena' = 'eunbyeong'): boolean => {
       let ok = false;
@@ -2374,15 +2428,26 @@ export function useGameState() {
   const donateAllianceTech = useCallback(
     (
       techId: string,
-      mode: 'resource' | 'eunbyeong'
-    ): { multiplier: 1 | 2 | 5; progressGain: number; coinGain: number; leveledUp: boolean; newLevel: number } | null => {
+      mode: 'resource' | 'eunbyeong',
+      rawCount = 1
+    ): {
+      multiplier: 1 | 2 | 5;
+      progressGain: number;
+      coinGain: number;
+      leveledUp: boolean;
+      newLevel: number;
+      donatedCount: number;
+    } | null => {
       let result: {
         multiplier: 1 | 2 | 5;
         progressGain: number;
         coinGain: number;
         leveledUp: boolean;
         newLevel: number;
+        donatedCount: number;
       } | null = null;
+
+      const count = Math.max(1, Math.min(10, Math.floor(rawCount)));
 
       setState((prev) => {
         const def = ALLIANCE_TECH_DEFS.find((t) => t.id === techId);
@@ -2402,89 +2467,130 @@ export function useGameState() {
           }
         }
 
-        // Compute regenerated donation chances (max 20, 1 per 20 min)
         const now = Date.now();
         const prevChances = prev.alliance.donationChances ?? 20;
         const lastAt = prev.alliance.donationUpdatedAt ?? now;
         const regen = prevChances < 20 ? Math.floor((now - lastAt) / (20 * 60 * 1000)) : 0;
-        const availChances = Math.min(20, prevChances + regen);
+        let availChances = Math.min(20, prevChances + regen);
 
-        if (mode === 'resource') {
-          if (availChances <= 0) {
-            showToast('자원 기부 횟수를 모두 사용했습니다. 회복 대기 중이거나 은병 기부를 이용하세요.');
-            return prev;
-          }
-          if (prev.resources.rice < 300 || prev.resources.wood < 300) {
-            showToast('자원 기부에 미곡 300 · 목재 300이 필요합니다.');
-            return prev;
-          }
-        } else {
-          if (prev.resources.eunbyeong < 20) {
-            showToast('은병 기부에 은병 20이 필요합니다.');
-            return prev;
-          }
-        }
-
-        // Kingshot-style random critical donation multiplier (x1 / x2 / x5)
-        const roll = Math.random();
-        const multiplier: 1 | 2 | 5 =
-          mode === 'eunbyeong'
-            ? roll < 0.22
-              ? 5
-              : roll < 0.62
-                ? 2
-                : 1
-            : roll < 0.1
-              ? 5
-              : roll < 0.42
-                ? 2
-                : 1;
-
-        const baseProg = mode === 'eunbyeong' ? 28 : 16;
-        const baseCoin = mode === 'eunbyeong' ? 140 : 80;
-        const progressGain = baseProg * multiplier;
-        const coinGain = baseCoin * multiplier;
-
-        let nextProg = cur.progress + progressGain;
+        let remRice = prev.resources.rice;
+        let remWood = prev.resources.wood;
+        let remEun = prev.resources.eunbyeong;
         let nextLv = cur.level;
+        let nextProg = cur.progress;
+        let totalProgGain = 0;
+        let totalCoinGain = 0;
+        let maxMult: 1 | 2 | 5 = 1;
         let leveledUp = false;
-        while (nextProg >= 100 && nextLv < def.maxLevel) {
-          nextProg -= 100;
-          nextLv += 1;
-          leveledUp = true;
-        }
-        if (nextLv >= def.maxLevel) {
-          nextProg = 100;
+        let donatedCount = 0;
+
+        for (let i = 0; i < count; i++) {
+          if (nextLv >= def.maxLevel) break;
+          if (mode === 'resource') {
+            if (availChances <= 0) break;
+            if (remRice < 300 || remWood < 300) break;
+            remRice -= 300;
+            remWood -= 300;
+            availChances -= 1;
+          } else {
+            if (remEun < 20) break;
+            remEun -= 20;
+          }
+
+          const roll = Math.random();
+          const mult: 1 | 2 | 5 =
+            mode === 'eunbyeong'
+              ? roll < 0.22
+                ? 5
+                : roll < 0.62
+                  ? 2
+                  : 1
+              : roll < 0.1
+                ? 5
+                : roll < 0.42
+                  ? 2
+                  : 1;
+          if (mult > maxMult) maxMult = mult;
+
+          const baseProg = mode === 'eunbyeong' ? 28 : 16;
+          const baseCoin = mode === 'eunbyeong' ? 140 : 80;
+          const pGain = baseProg * mult;
+          const cGain = baseCoin * mult;
+          totalProgGain += pGain;
+          totalCoinGain += cGain;
+          nextProg += pGain;
+          donatedCount += 1;
+
+          while (nextProg >= 100 && nextLv < def.maxLevel) {
+            nextProg -= 100;
+            nextLv += 1;
+            leveledUp = true;
+          }
+          if (nextLv >= def.maxLevel) {
+            nextProg = 100;
+          }
         }
 
-        result = { multiplier, progressGain, coinGain, leveledUp, newLevel: nextLv };
+        if (donatedCount === 0) {
+          if (mode === 'resource') {
+            if (availChances <= 0) {
+              showToast('자원 기부 횟수를 모두 사용했습니다. 회복 대기 중이거나 은병 기부를 이용하세요.');
+            } else {
+              showToast('자원 기부에 미곡 300 · 목재 300이 필요합니다.');
+            }
+          } else {
+            showToast('은병 기부에 은병 20이 필요합니다.');
+          }
+          return prev;
+        }
+
+        result = {
+          multiplier: maxMult,
+          progressGain: totalProgGain,
+          coinGain: totalCoinGain,
+          leveledUp,
+          newLevel: nextLv,
+          donatedCount,
+        };
 
         if (leveledUp) {
           sound.victory();
           showToast(
-            `${def.name} Lv.${nextLv} 달성!${multiplier > 1 ? ` (대성공 ×${multiplier})` : ''} 연맹 주화 +${coinGain}`
+            `${def.name} Lv.${nextLv} 달성!${donatedCount > 1 ? ` (연속 ${donatedCount}회)` : ''}${maxMult > 1 ? ` · 대성공 ×${maxMult}` : ''} · 연맹 주화 +${totalCoinGain}`
           );
-        } else if (multiplier > 1) {
+        } else if (donatedCount > 1) {
           sound.victory();
-          showToast(`대성공 기부 ×${multiplier}! ${def.name} +${progressGain}% · 연맹 주화 +${coinGain}`);
+          showToast(
+            `${def.name} 연속 기부 ${donatedCount}회 완료! 진행도 +${totalProgGain}% · 연맹 주화 +${totalCoinGain}`
+          );
+        } else if (maxMult > 1) {
+          sound.victory();
+          showToast(`대성공 기부 ×${maxMult}! ${def.name} +${totalProgGain}% · 연맹 주화 +${totalCoinGain}`);
         } else {
           sound.coin();
-          showToast(`${def.name} 기부 완료! 진행도 +${progressGain}% · 연맹 주화 +${coinGain}`);
+          showToast(`${def.name} 기부 완료! 진행도 +${totalProgGain}% · 연맹 주화 +${totalCoinGain}`);
         }
 
         return {
           ...prev,
-          resources:
-            mode === 'resource'
-              ? { ...prev.resources, rice: prev.resources.rice - 300, wood: prev.resources.wood - 300 }
-              : { ...prev.resources, eunbyeong: prev.resources.eunbyeong - 20 },
+          resources: {
+            ...prev.resources,
+            rice: remRice,
+            wood: remWood,
+            eunbyeong: remEun,
+          },
           alliance: {
             ...prev.alliance,
-            points: prev.alliance.points + coinGain,
-            donationChances: mode === 'resource' ? Math.max(0, availChances - 1) : availChances,
-            donationUpdatedAt: mode === 'resource' ? (availChances === 20 ? now : lastAt + regen * 20 * 60 * 1000) : lastAt,
-            myDonations: (prev.alliance.myDonations || 14) + 1,
-            myDonationCoins: (prev.alliance.myDonationCoins || 1450) + coinGain,
+            points: prev.alliance.points + totalCoinGain,
+            donationChances: mode === 'resource' ? Math.max(0, availChances) : availChances,
+            donationUpdatedAt:
+              mode === 'resource'
+                ? prevChances === 20
+                  ? now
+                  : lastAt + regen * 20 * 60 * 1000
+                : lastAt,
+            myDonations: (prev.alliance.myDonations || 14) + donatedCount,
+            myDonationCoins: (prev.alliance.myDonationCoins || 1450) + totalCoinGain,
             techs: {
               ...curTechs,
               [techId]: { level: nextLv, progress: nextProg },
@@ -4653,13 +4759,18 @@ export function useGameState() {
   }, [showToast]);
 
   const setWallGarrisonHeroes = useCallback(
-    (heroIds: string[]) => {
+    (heroIds: string[], customToast?: string) => {
       setState((prev) => {
         const valid = heroIds.filter((id) => prev.heroes[id]?.unlocked).slice(0, 3);
         if (valid.length === 0) return prev;
         const wg = prev.wallGarrison || createInitialWallGarrison();
-        sound.tap();
-        showToast('방벽 수성 영웅 편성이 저장되었습니다.');
+        if (customToast) {
+          sound.victory();
+          showToast(customToast);
+        } else {
+          sound.tap();
+          showToast('방벽 수성 영웅 편성이 저장되었습니다.');
+        }
         return {
           ...prev,
           wallGarrison: { ...wg, heroes: valid },
@@ -6612,6 +6723,7 @@ export function useGameState() {
     claimConquestIdle,
     recordArenaVictory,
     useBagItem,
+    openAllResourceChests,
     buyShopItem,
     dispatchMarch,
     speedupMarch,

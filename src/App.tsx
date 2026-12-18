@@ -267,7 +267,7 @@ export default function App() {
               )}
 
               {activeTab === 'bag' && (
-                <BackpackView state={game.state} onUseItem={game.useBagItem} />
+                <BackpackView state={game.state} onUseItem={game.useBagItem} onOpenAllResourceChests={game.openAllResourceChests} />
               )}
 
               {activeTab === 'alliance' && (

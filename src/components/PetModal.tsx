@@ -182,6 +182,12 @@ const RARITY_BADGE: Record<string, string> = {
   R: 'bg-gradient-to-b from-[#93c5fd] to-[#2563eb] text-white border-[#1e3a8a]',
 };
 
+const RARITY_LABEL_KR: Record<string, string> = {
+  SSR: '전설',
+  SR: '영웅',
+  R: '희귀',
+};
+
 export const PetModal: React.FC<{
   state: GameState;
   onClose: () => void;
@@ -201,6 +207,8 @@ export const PetModal: React.FC<{
 }) => {
   const [selectedId, setSelectedId] = useState<PetId>('baekdu_tiger');
   const [now, setNow] = useState(Date.now());
+  const [feedFlashKey, setFeedFlashKey] = useState<number>(0);
+  const [feedDeltaPill, setFeedDeltaPill] = useState<string | null>(null);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -220,7 +228,39 @@ export const PetModal: React.FC<{
   const feedCost1 = getPetFeedCost(pet.level);
   const starCost = getPetStarCost(pet.stars);
   const petPower = getPetPower(pet);
+  const nextLvPower = pet.level < 50 ? getPetPower({ ...pet, level: pet.level + 1 }) : petPower;
+  const nextPowerDelta = Math.max(0, nextLvPower - petPower);
   const isThisSkillActive = activeSkill?.def.id === selectedId;
+
+  const handleFeedWithVfx = (times: 1 | 5) => {
+    const beforeLv = pet.level;
+    const beforePower = petPower;
+    if (beforeLv >= 50 || foodCount < feedCost1) {
+      onFeedPet(def.id, times);
+      return;
+    }
+    let simFood = foodCount;
+    let simLv = beforeLv;
+    let gained = 0;
+    for (let i = 0; i < times && simLv < 50; i++) {
+      const c = getPetFeedCost(simLv);
+      if (simFood < c) break;
+      simFood -= c;
+      simLv += 1;
+      gained += 1;
+    }
+    onFeedPet(def.id, times);
+    if (gained > 0) {
+      const afterPower = getPetPower({ ...pet, level: simLv });
+      const pDelta = Math.max(0, afterPower - beforePower);
+      const k = Date.now();
+      setFeedFlashKey(k);
+      setFeedDeltaPill(`Lv.+${gained} 승급! 전투력 +${formatNum(pDelta)}`);
+      window.setTimeout(() => {
+        setFeedDeltaPill((cur) => (cur ? null : cur));
+      }, 1900);
+    }
+  };
 
   return (
     <div
@@ -308,7 +348,7 @@ export const PetModal: React.FC<{
                     RARITY_BADGE[p.rarity]
                   }
                 >
-                  {p.rarity}
+                  {RARITY_LABEL_KR[p.rarity] || p.rarity}
                 </span>
                 {isActive && (
                   <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-[#16a34a] border border-white animate-pulse" />
@@ -327,8 +367,24 @@ export const PetModal: React.FC<{
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2.5 bg-[#f7ebd1]">
-          {/* Selected Pet Hero Card */}
-          <div className="rounded-2xl bg-gradient-to-b from-[#4f2f16] to-[#361e0c] border-2 border-[#d49b3b] p-3 text-[#fff6df] shadow-md">
+          {/* Selected Pet Hero Card (v37 Warm-Oak + Golden Aura Flash) */}
+          <div
+            key={feedFlashKey}
+            className={[
+              'rounded-2xl bg-gradient-to-b from-[#5a381e] via-[#4a2d18] to-[#361e0c] border-2 border-[#d49b3b] p-3 text-[#fff6df] shadow-md relative',
+              feedFlashKey > 0 ? 'animate-ks-forge-flash' : '',
+            ].join(' ')}
+          >
+            {feedDeltaPill && (
+              <div
+                data-testid="pet-feed-delta-pill"
+                className="mb-2 px-2.5 py-1 rounded-xl bg-[#1f7a32] border border-[#8cf29b] text-[10.5px] font-black text-white flex items-center justify-center gap-1 shadow"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#ffe68a]" />
+                <span>{feedDeltaPill}</span>
+              </div>
+            )}
+
             <div className="flex items-center gap-3">
               <div className="relative shrink-0">
                 <PetIllustrationSvg petId={def.id} className="w-16 h-16 drop-shadow-md" />
@@ -397,8 +453,8 @@ export const PetModal: React.FC<{
                 data-testid={'pet-activate-skill-' + def.id}
                 onClick={() => onActivateSkill(def.id)}
                 className={
-                  'px-2.5 py-1.5 rounded-xl text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer ' +
-                  (isThisSkillActive ? 'ks-btn-green' : 'ks-btn-gold')
+                  'min-h-[44px] px-3 rounded-xl text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer ' +
+                  (isThisSkillActive ? 'ks-btn-green' : 'ks-btn-gold text-[#2e1603]')
                 }
               >
                 {isThisSkillActive ? (
@@ -416,63 +472,100 @@ export const PetModal: React.FC<{
             </div>
           </div>
 
-          {/* 1. Feed (사료 급여) & 2. Breakthrough (영수 돌파) */}
-          <div className="grid grid-cols-2 gap-2">
-            {/* 사료 급여 */}
-            <div className="rounded-xl bg-[#fbf3df] border-2 border-[#c8a369] p-2.5 flex flex-col justify-between gap-2">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black text-[#45240b]">사료 급여</span>
-                  <span className="text-[9.5px] font-black text-[#8a551f] tabular-nums">
-                    Lv.{pet.level}/50
-                  </span>
-                </div>
-                <div className="text-[9.5px] font-bold text-[#6e4621] mt-0.5">
-                  필요 사료: {pet.level >= 50 ? '최고 달성' : feedCost1 + '개/회'}
-                </div>
+          {/* Elevated Combat Buff Summary Strip (공격력 · 살상력 · 방어력 · 체력) */}
+          <div
+            data-testid="pet-combat-buff-summary"
+            className="rounded-2xl bg-[#4a2d18] border-2 border-[#b9833a] px-3 py-2 text-[#fff5dc] shadow-sm"
+          >
+            <div className="flex items-center justify-between text-[10px] font-black text-[#ffd95e] mb-1.5">
+              <span className="flex items-center gap-1">
+                <Swords className="w-3.5 h-3.5" />
+                <span>고려 영수 전투 버프 합계</span>
+              </span>
+              {activeSkill ? (
+                <span className="px-1.5 py-0.5 rounded bg-[#166534] text-[#bbf7d0] text-[8.5px]">
+                  {activeSkill.def.skillName} 활성
+                </span>
+              ) : (
+                <span className="text-[8.5px] font-bold text-[#dec59a]">전군 상시 적용</span>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 text-center">
+              <div className="rounded-lg bg-[#2b1709] border border-[#734a20] py-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">공격력</div>
+                <div className="text-[11px] font-black text-[#ffe68a] tabular-nums">+{bonuses.atkPct}%</div>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  data-testid="pet-feed-1"
-                  disabled={pet.level >= 50}
-                  onClick={() => onFeedPet(def.id, 1)}
-                  className="py-1.5 rounded-lg ks-btn-green text-[10.5px] font-black cursor-pointer disabled:opacity-45"
-                >
-                  사료 +1
-                </button>
-                <button
-                  data-testid="pet-feed-5"
-                  disabled={pet.level >= 50}
-                  onClick={() => onFeedPet(def.id, 5)}
-                  className="py-1.5 rounded-lg ks-btn-gold text-[10.5px] font-black cursor-pointer disabled:opacity-45"
-                >
-                  사료 +5
-                </button>
+              <div className="rounded-lg bg-[#2b1709] border border-[#734a20] py-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">살상력</div>
+                <div className="text-[11px] font-black text-[#ff9f59] tabular-nums">+{bonuses.lethalityPct}%</div>
+              </div>
+              <div className="rounded-lg bg-[#2b1709] border border-[#734a20] py-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">방어력</div>
+                <div className="text-[11px] font-black text-[#7bf28a] tabular-nums">+{bonuses.defPct}%</div>
+              </div>
+              <div className="rounded-lg bg-[#2b1709] border border-[#734a20] py-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">체력</div>
+                <div className="text-[11px] font-black text-[#7dd3fc] tabular-nums">+{bonuses.hpPct}%</div>
               </div>
             </div>
+          </div>
 
-            {/* 영수 돌파 */}
-            <div className="rounded-xl bg-[#fbf3df] border-2 border-[#c8a369] p-2.5 flex flex-col justify-between gap-2">
+          {/* 1. Feed (먹이 주기 · 승급) & Live Stat Delta Preview */}
+          <div className="rounded-2xl bg-[#fbf3df] border-2 border-[#c8a369] p-3 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black text-[#45240b]">영수 돌파</span>
-                  <span className="text-[9.5px] font-black text-[#b45309] tabular-nums">
-                    {pet.stars}성 / 5성
-                  </span>
-                </div>
-                <div className="text-[9.5px] font-bold text-[#6e4621] mt-0.5">
-                  {pet.stars >= 5 ? '최고 성급 도달' : '필요 인장: ' + starCost + '개'}
+                <div className="text-[12px] font-black text-[#45240b]">영수 먹이 주기 (레벨 승급)</div>
+                <div className="text-[9.5px] font-bold text-[#6e4621] mt-0.5 tabular-nums">
+                  {pet.level >= 50
+                    ? '최고 레벨(Lv.50) 달성 완료'
+                    : `Lv.${pet.level} → Lv.${pet.level + 1} · 필요 사료 ${feedCost1}개 · 예상 전투력 +${formatNum(nextPowerDelta)}`}
                 </div>
               </div>
+              <span className="px-2 py-0.5 rounded-lg bg-[#4a2d18] text-[10px] font-black text-[#ffd95e] tabular-nums shrink-0">
+                Lv.{pet.level}/50
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <button
-                data-testid="pet-breakthrough-btn"
-                disabled={pet.stars >= 5}
-                onClick={() => onBreakthroughPet(def.id)}
-                className="w-full py-1.5 rounded-lg ks-btn-red text-[10.5px] font-black cursor-pointer disabled:opacity-45"
+                data-testid="pet-feed-btn"
+                disabled={pet.level >= 50}
+                onClick={() => handleFeedWithVfx(1)}
+                className="min-h-[46px] px-2.5 rounded-xl ks-btn-green text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 active:scale-95"
               >
-                {pet.stars >= 5 ? '돌파 완료' : '성급 돌파'}
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>먹이 주기 (승급)</span>
+              </button>
+              <button
+                data-testid="pet-feed-batch-btn"
+                disabled={pet.level >= 50}
+                onClick={() => handleFeedWithVfx(5)}
+                className="min-h-[46px] px-2.5 rounded-xl ks-btn-gold text-[11.5px] font-black text-[#2e1603] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 active:scale-95"
+              >
+                <Flame className="w-4 h-4 shrink-0" />
+                <span>일괄 먹이 주기 (×5)</span>
               </button>
             </div>
+          </div>
+
+          {/* 2. Breakthrough (영수 성급 돌파) */}
+          <div className="rounded-2xl bg-[#fbf3df] border-2 border-[#c8a369] p-2.5 flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11.5px] font-black text-[#45240b]">영수 성급 돌파</span>
+                <span className="text-[10px] font-black text-[#b45309] tabular-nums">{pet.stars}/5성</span>
+              </div>
+              <div className="text-[9.5px] font-bold text-[#6e4621] mt-0.5">
+                {pet.stars >= 5 ? '5성 최고 돌파 완료' : `필요 인장 ${starCost}개 · 돌파 시 전 능력치 대폭 상승`}
+              </div>
+            </div>
+            <button
+              data-testid="pet-breakthrough-btn"
+              disabled={pet.stars >= 5}
+              onClick={() => onBreakthroughPet(def.id)}
+              className="min-h-[44px] px-3.5 rounded-xl ks-btn-gold text-[11px] font-black text-[#2e1603] shrink-0 cursor-pointer disabled:opacity-45 active:scale-95"
+            >
+              {pet.stars >= 5 ? '5성 완료' : '성급 돌파'}
+            </button>
           </div>
 
           {/* 3. 영수 세련 (Refinement — 4 Permanent Combat Stats + Keep/Apply Comparison) */}
@@ -572,38 +665,6 @@ export const PetModal: React.FC<{
             )}
           </div>
 
-          {/* Total Active + Permanent Pet Combat Bonuses Strip */}
-          <div className="rounded-xl bg-[#3c2310] border border-[#b9833a] px-3 py-2 text-[#fff5dc]">
-            <div className="flex items-center justify-between text-[10px] font-black text-[#ffd95e] mb-1">
-              <span className="flex items-center gap-1">
-                <Swords className="w-3.5 h-3.5" />
-                <span>전체 영수 누적 전투 버프 (원정 즉시 적용)</span>
-              </span>
-              {activeSkill && (
-                <span className="px-1.5 py-0.5 rounded bg-[#166534] text-[#bbf7d0] text-[8.5px]">
-                  {activeSkill.def.skillName} 활성
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-4 gap-1 text-center">
-              <div className="rounded bg-[#2b1709] py-1">
-                <div className="text-[8.5px] text-[#dec59a]">공격력</div>
-                <div className="text-[10.5px] font-black text-[#ffe68a]">+{bonuses.atkPct}%</div>
-              </div>
-              <div className="rounded bg-[#2b1709] py-1">
-                <div className="text-[8.5px] text-[#dec59a]">살상력</div>
-                <div className="text-[10.5px] font-black text-[#fca5a5]">+{bonuses.lethalityPct}%</div>
-              </div>
-              <div className="rounded bg-[#2b1709] py-1">
-                <div className="text-[8.5px] text-[#dec59a]">방어력</div>
-                <div className="text-[10.5px] font-black text-[#93c5fd]">+{bonuses.defPct}%</div>
-              </div>
-              <div className="rounded bg-[#2b1709] py-1">
-                <div className="text-[8.5px] text-[#dec59a]">체력</div>
-                <div className="text-[10.5px] font-black text-[#86efac]">+{bonuses.hpPct}%</div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </div>

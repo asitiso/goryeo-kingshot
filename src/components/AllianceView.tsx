@@ -49,6 +49,20 @@ export interface DonateTechOutcome {
   coinGain: number;
   leveledUp: boolean;
   newLevel: number;
+  donatedCount?: number;
+}
+
+function formatTechNextBuff(effectPerLv: string, curLv: number, maxLv: number): { curText: string; nextText: string } {
+  const clean = effectPerLv.replace('/레벨', '').trim();
+  const scale = (lv: number) =>
+    clean.replace(/\+(\d+)/g, (_, numStr) => '+' + String(Number(numStr) * lv));
+  if (curLv >= maxLv) {
+    return { curText: scale(curLv), nextText: '최고 레벨 달성' };
+  }
+  return {
+    curText: curLv === 0 ? '미적용 (0)' : scale(curLv),
+    nextText: scale(curLv + 1),
+  };
 }
 
 const renderTechIcon = (iconType: AllianceTechDef['iconType'], cls = 'w-4 h-4') => {
@@ -73,7 +87,7 @@ const renderTechIcon = (iconType: AllianceTechDef['iconType'], cls = 'w-4 h-4') 
 export const AllianceView: React.FC<{
   state: GameState;
   onAction: (action: 'help' | 'help_all' | 'gift' | 'gift_all' | 'rally', rallyId?: string) => void;
-  onDonateTech: (techId: string, mode: 'resource' | 'eunbyeong') => DonateTechOutcome | null;
+  onDonateTech: (techId: string, mode: 'resource' | 'eunbyeong', count?: number) => DonateTechOutcome | null;
   onSupportBanner: () => void;
   onSetAutoJoin: (enabled: boolean, heroId?: string) => void;
   onOpenRankings: () => void;
@@ -83,7 +97,8 @@ export const AllianceView: React.FC<{
   const [subTab, setSubTab] = useState<AllianceSubTab>('main');
   const [techBranch, setTechBranch] = useState<AllianceTechBranch>('growth');
   const [selectedTechId, setSelectedTechId] = useState<string>(al.recommendedTechId || 'al_coop');
-  const [critPopup, setCritPopup] = useState<{ id: number; multiplier: 1 | 2 | 5; progressGain: number; coinGain: number } | null>(null);
+  const [critPopup, setCritPopup] = useState<{ id: number; multiplier: 1 | 2 | 5; progressGain: number; coinGain: number; donatedCount: number } | null>(null);
+  const [techFlashKey, setTechFlashKey] = useState<number>(0);
   const [tickSec, setTickSec] = useState(0);
   const [helpFlash, setHelpFlash] = useState<{ count: number; coins: number } | null>(null);
 
@@ -178,7 +193,7 @@ export const AllianceView: React.FC<{
               { id: 'main' as const, label: '보물·집결', icon: Swords },
               { id: 'territory' as const, label: '연맹 영토', icon: Flag },
               { id: 'tech' as const, label: '연맹 과학', icon: Sparkles },
-              { id: 'members' as const, label: '맹원 R1~5', icon: Users },
+              { id: 'members' as const, label: '연맹원', icon: Users },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -567,16 +582,26 @@ export const AllianceView: React.FC<{
               ? Math.max(1, Math.ceil((20 * 60 * 1000 - ((nowMs - lastAt) % (20 * 60 * 1000))) / 1000))
               : 0;
 
-          const handleDonate = (mode: 'resource' | 'eunbyeong') => {
-            const res = onDonateTech(activeNode.id, mode);
+          const handleDonate = (mode: 'resource' | 'eunbyeong', count = 1) => {
+            const res = onDonateTech(activeNode.id, mode, count);
             if (res) {
               const popId = Date.now();
-              setCritPopup({ id: popId, multiplier: res.multiplier, progressGain: res.progressGain, coinGain: res.coinGain });
+              setTechFlashKey(popId);
+              setCritPopup({
+                id: popId,
+                multiplier: res.multiplier,
+                progressGain: res.progressGain,
+                coinGain: res.coinGain,
+                donatedCount: res.donatedCount ?? 1,
+              });
               window.setTimeout(() => {
                 setCritPopup((cur) => (cur && cur.id === popId ? null : cur));
-              }, 1600);
+              }, 1800);
             }
           };
+          const nextBuff = formatTechNextBuff(activeNode.effectPerLv, activeSt.level, activeNode.maxLevel);
+          const isActiveRecommended = activeNode.id === recommendedId;
+          const recNodeDef = ALLIANCE_TECH_DEFS.find((n) => n.id === recommendedId);
 
           const nodeCenter = (row: number, col: number) => ({
             x: col === 0 ? 72 : col === 1 ? 170 : 268,
@@ -584,12 +609,12 @@ export const AllianceView: React.FC<{
           });
 
           const donationLeaderboard = [
-            { name: '강감찬 장군', rank: 'R5', donations: 38, coins: 4820, isSelf: false },
-            { name: '윤관 별무반장', rank: 'R4', donations: 31, coins: 3960, isSelf: false },
-            { name: '서희 공신', rank: 'R4', donations: 24, coins: 2890, isSelf: false },
+            { name: '강감찬 장군', rank: '맹주', donations: 38, coins: 4820, isSelf: false },
+            { name: '윤관 별무반장', rank: '부맹주', donations: 31, coins: 3960, isSelf: false },
+            { name: '서희 공신', rank: '부맹주', donations: 24, coins: 2890, isSelf: false },
             {
               name: `${state.lordName} (나)`,
-              rank: 'R3',
+              rank: '간부',
               donations: al.myDonations ?? 14,
               coins: al.myDonationCoins ?? al.points,
               isSelf: true,
@@ -645,7 +670,7 @@ export const AllianceView: React.FC<{
                   <span>연맹 과학 연구 계통도</span>
                   <span className="flex items-center gap-1 text-[#9a5c18]">
                     <Star className="w-3 h-3 fill-[#f5b427] text-[#b56a08]" />
-                    R4 추천 연구 표시
+                    간부 추천 연구
                   </span>
                 </div>
 
@@ -700,8 +725,10 @@ export const AllianceView: React.FC<{
                         className={[
                           'absolute w-[112px] rounded-xl p-1.5 text-left transition-all cursor-pointer border-2 shadow-md',
                           isSelected
-                            ? 'bg-[#fff7df] border-[#d4890d] ring-2 ring-[#ffd95e] z-20 scale-[1.04]'
-                            : 'bg-[#f6ead0] border-[#9a7446] z-10',
+                            ? 'bg-[#fff7df] border-[#d4890d] ring-2 ring-[#ffd95e] shadow-[0_0_16px_rgba(255,217,94,0.75)] z-20 scale-[1.04]'
+                            : isRec
+                              ? 'bg-[#fff6dc] border-[#e09d2c] ring-2 ring-[#ffd95e]/80 shadow-[0_0_12px_rgba(255,217,94,0.55)] z-15'
+                              : 'bg-[#f6ead0] border-[#9a7446] z-10',
                         ].join(' ')}
                       >
                         {isRec && (
@@ -735,85 +762,147 @@ export const AllianceView: React.FC<{
                 </div>
               </div>
 
-              {/* Donation Detail Panel */}
-              <div className="ks-panel rounded-2xl p-3 space-y-2 border-2 border-[#d4890d] relative">
+              {/* Donation Detail Panel (v37 Polished) */}
+              <div
+                key={techFlashKey}
+                className={[
+                  'ks-panel rounded-2xl p-3 space-y-2.5 border-2 relative transition-all',
+                  isActiveRecommended
+                    ? 'border-[#e09d2c] ring-2 ring-[#ffd95e]/75 shadow-[0_0_18px_rgba(255,217,94,0.45)]'
+                    : 'border-[#c49246]',
+                  techFlashKey > 0 ? 'animate-ks-forge-flash' : '',
+                ].join(' ')}
+              >
                 {critPopup && (
                   <div
                     data-testid="alliance-crit-popup"
                     className="absolute -top-3 right-3 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ffd95e] to-[#e07a0b] border-2 border-[#5c2c04] text-[10.5px] font-black text-[#2e1603] shadow-lg animate-bounce z-30"
                   >
-                    {critPopup.multiplier > 1
-                      ? `대성공 기부 ×${critPopup.multiplier}! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`
-                      : `기부 완료! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`}
+                    {critPopup.donatedCount > 1
+                      ? `연속 ${critPopup.donatedCount}회 기부! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`
+                      : critPopup.multiplier > 1
+                        ? `대성공 기부 ×${critPopup.multiplier}! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`
+                        : `기부 완료! +${critPopup.progressGain}% · 주화 +${critPopup.coinGain}`}
                   </div>
                 )}
 
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] text-[#ffd95e] flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] text-[#ffd95e] flex items-center justify-center shrink-0 shadow-inner">
                       {renderTechIcon(activeNode.iconType, 'w-5 h-5')}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[12.5px] font-black text-[#2d1b0e] truncate">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[13px] font-black text-[#2d1b0e] truncate">
                           {activeNode.name}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#4a2b13] text-[9px] font-black text-[#ffe478] shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-[#4a2b13] text-[9px] font-black text-[#ffe478] shrink-0 tabular-nums">
                           Lv.{activeSt.level}/{activeNode.maxLevel}
                         </span>
+                        {isActiveRecommended && (
+                          <span
+                            data-testid="alliance-recommended-badge"
+                            className="px-1.5 py-0.5 rounded-full bg-gradient-to-b from-[#ffd95e] to-[#d4890d] border border-[#6e3f04] text-[8.5px] font-black text-[#2e1603] flex items-center gap-0.5 shrink-0"
+                          >
+                            <Star className="w-2.5 h-2.5 fill-[#2e1603]" />
+                            추천 연구
+                          </span>
+                        )}
                       </div>
                       <div className="text-[9.5px] font-bold text-[#63452a] leading-snug mt-0.5">
                         {activeNode.desc}
                       </div>
                     </div>
                   </div>
+                  {!isActiveRecommended && recNodeDef && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.tap();
+                        setTechBranch(recNodeDef.branch);
+                        setSelectedTechId(recNodeDef.id);
+                      }}
+                      className="min-h-[36px] px-2 py-1 rounded-lg ks-btn-gold text-[9px] font-black text-[#2e1603] shrink-0 cursor-pointer flex items-center gap-0.5"
+                    >
+                      <Star className="w-3 h-3 fill-[#2e1603]" />
+                      <span>추천 이동</span>
+                    </button>
+                  )}
                 </div>
 
-                <div className="ks-card-inset rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[10px]">
-                  <span className="font-bold text-[#5c3a1e]">연구 효과</span>
-                  <span className="font-black text-[#248732]">{activeNode.effectPerLv}</span>
-                </div>
-
-                {/* Progress + Donation Chances */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[9.5px] font-bold text-[#5c3a1e]">
-                    <span>현재 연구 진행도</span>
-                    <span className="font-black tabular-nums">{Math.min(100, activeSt.progress)} / 100</span>
+                {/* Next-Level Buff Preview Strip */}
+                <div
+                  data-testid="alliance-tech-buff-preview"
+                  className="rounded-xl bg-[#4a2d18] border border-[#c88d32] px-2.5 py-2 text-[#fff6df] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[8.5px] font-bold text-[#dec59a]">현재 효과 (Lv.{activeSt.level})</div>
+                    <div className="text-[10.5px] font-black text-[#fff5dc] truncate">{nextBuff.curText}</div>
                   </div>
-                  <div className="h-2.5 rounded-full bg-[#3a2210] border border-[#7c4c1b] overflow-hidden">
+                  <div className="text-[#ffd95e] font-black text-[12px] shrink-0">→</div>
+                  <div className="min-w-0 text-right">
+                    <div className="text-[8.5px] font-bold text-[#ffe68a]">
+                      {activeSt.level < activeNode.maxLevel ? `다음 단계 (Lv.${activeSt.level + 1})` : '최종 단계'}
+                    </div>
+                    <div className="text-[10.5px] font-black text-[#7bf28a] truncate">{nextBuff.nextText}</div>
+                  </div>
+                </div>
+
+                {/* Progress Bar + Live Coins & Contribution Feedback */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-[#5c3a1e]">
+                    <span>연구 진행도</span>
+                    <span className="font-black text-[#8f4906] tabular-nums" data-testid="alliance-tech-progress-pct">
+                      {Math.min(100, activeSt.progress)}% ({Math.min(100, activeSt.progress)} / 100)
+                    </span>
+                  </div>
+                  <div className="h-3 rounded-full bg-[#3a2210] border border-[#7c4c1b] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#f5b427] to-[#5bd948] transition-all"
+                      className="h-full rounded-full bg-gradient-to-r from-[#f5b427] via-[#ffd95e] to-[#5bd948] transition-all duration-300"
                       style={{ width: `${Math.min(100, activeSt.progress)}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[9.5px] font-bold text-[#63452a] pt-0.5">
-                    <span className="font-black text-[#4a2b13]">기부 횟수 ({chances}/20)</span>
-                    <span className="flex items-center gap-1 tabular-nums">
+                  <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold text-[#63452a]">
+                    <span className="font-black text-[#4a2b13] tabular-nums">
+                      기부 횟수 {chances}/20 · 연맹 주화 {formatNum(al.points)} · 내 기여 {al.myDonations ?? 14}회
+                    </span>
+                    <span className="flex items-center gap-0.5 tabular-nums shrink-0">
                       <Clock className="w-3 h-3 text-[#9a5c18]" />
-                      {chances < 20 ? `다음 회복 ${formatSec(nextRegenSec)}` : '기부 횟수 최대 회복 완료'}
+                      {chances < 20 ? formatSec(nextRegenSec) : '최대'}
                     </span>
                   </div>
                 </div>
 
-                {/* Donate Buttons */}
+                {/* Chunky 46px 1-Tap Donate, Continuous Donate (x5), & Eunbyeong Donate */}
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
                   <button
-                    data-testid="alliance-donate-resource-btn"
+                    data-testid="alliance-tech-donate-btn"
                     disabled={activeSt.level >= activeNode.maxLevel}
-                    onClick={() => handleDonate('resource')}
-                    className="py-2 rounded-xl ks-btn-green text-[10.5px] font-black cursor-pointer disabled:opacity-45"
+                    onClick={() => handleDonate('resource', 1)}
+                    className="min-h-[46px] px-2.5 py-1.5 rounded-xl ks-btn-green text-[11px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer disabled:opacity-45 active:scale-95"
                   >
-                    자원 기부 (미곡·목재 300)
+                    <span>자원 기부</span>
+                    <span className="text-[9px] font-bold opacity-90">미곡·목재 300</span>
                   </button>
                   <button
-                    data-testid="alliance-donate-eunbyeong-btn"
+                    data-testid="alliance-tech-batch-donate-btn"
                     disabled={activeSt.level >= activeNode.maxLevel}
-                    onClick={() => handleDonate('eunbyeong')}
-                    className="py-2 rounded-xl ks-btn-gold text-[10.5px] font-black cursor-pointer disabled:opacity-45"
+                    onClick={() => handleDonate('resource', 5)}
+                    className="min-h-[46px] px-2.5 py-1.5 rounded-xl ks-btn-gold text-[11px] font-black text-[#2e1603] flex flex-col items-center justify-center leading-tight cursor-pointer disabled:opacity-45 active:scale-95"
                   >
-                    은병 기부 (은병 20 · ×5 대성공)
+                    <span>연속 기부 (×5)</span>
+                    <span className="text-[9px] font-bold text-[#5c2c04]">최대 5회 즉시 기여</span>
                   </button>
                 </div>
+                <button
+                  data-testid="alliance-donate-eunbyeong-btn"
+                  disabled={activeSt.level >= activeNode.maxLevel}
+                  onClick={() => handleDonate('eunbyeong', 1)}
+                  className="w-full min-h-[44px] px-3 py-1.5 rounded-xl ks-btn-wood text-[10.5px] font-black text-[#ffe68a] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 active:scale-95"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#ffd95e]" />
+                  <span>은병 특별 기부 (은병 20 · 대성공 ×5 확률 대폭 상승)</span>
+                </button>
               </div>
 
               {/* Live Contribution Leaderboard */}

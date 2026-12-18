@@ -1,31 +1,98 @@
 import React, { useMemo, useState } from 'react';
-import { Minus, Package, Plus, Sparkles, X } from 'lucide-react';
-import { BAG_ITEM_DEFS } from '../data/gameData';
+import { Check, Minus, Package, Plus, Sparkles, X } from 'lucide-react';
+import { BAG_ITEM_DEFS, formatNum } from '../data/gameData';
 import type { BagItemCategory, GameState } from '../types';
 import { BagItemIcon, RARITY_FRAME_STYLE } from './KingshotIcons';
 import { sound } from '../engine/sound';
 
-const TABS: { id: BagItemCategory; label: string }[] = [
+type BagFilterTab = 'all' | BagItemCategory;
+
+const TABS: { id: BagFilterTab; label: string }[] = [
+  { id: 'all', label: '전체' },
   { id: 'resource', label: '자원' },
   { id: 'speedup', label: '가속' },
   { id: 'combat', label: '전투' },
-  { id: 'misc', label: '기타' },
+  { id: 'misc', label: '조각' },
 ];
+
+const RESOURCE_CHEST_IDS = [
+  'chest_rice',
+  'chest_wood',
+  'chest_stone',
+  'chest_iron',
+  'chest_eunbyeong',
+  'celadon_box',
+] as const;
 
 export const BackpackView: React.FC<{
   state: GameState;
   onUseItem: (itemId: string, qty?: number) => void;
-}> = ({ state, onUseItem }) => {
-  const [tab, setTab] = useState<BagItemCategory>('resource');
+  onOpenAllResourceChests: () => void;
+}> = ({ state, onUseItem, onOpenAllResourceChests }) => {
+  const [tab, setTab] = useState<BagFilterTab>('all');
   const [modalItemId, setModalItemId] = useState<string | null>(null);
   const [useQty, setUseQty] = useState<number>(1);
+  const [burstKey, setBurstKey] = useState<number>(0);
+  const [burstLabel, setBurstLabel] = useState<string | null>(null);
+
+  const triggerBurst = (label: string) => {
+    const k = Date.now();
+    setBurstKey(k);
+    setBurstLabel(label);
+    window.setTimeout(() => {
+      setBurstLabel((cur) => (cur === label ? null : cur));
+    }, 1800);
+  };
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<BagFilterTab, number> = {
+      all: 0,
+      resource: 0,
+      speedup: 0,
+      combat: 0,
+      misc: 0,
+    };
+    for (const [id, def] of Object.entries(BAG_ITEM_DEFS)) {
+      const qty = state.bag[id] || 0;
+      if (qty > 0) {
+        counts.all += qty;
+        counts[def.category] += qty;
+      }
+    }
+    return counts;
+  }, [state.bag]);
 
   const itemsInTab = useMemo(() => {
     return Object.entries(BAG_ITEM_DEFS)
-      .filter(([, def]) => def.category === tab)
+      .filter(([, def]) => tab === 'all' || def.category === tab)
       .map(([id, def]) => ({ id, def, count: state.bag[id] || 0 }))
       .filter((x) => x.count > 0);
   }, [state.bag, tab]);
+
+  const resourceChestSummary = useMemo(() => {
+    const riceChests = state.bag.chest_rice || 0;
+    const woodChests = state.bag.chest_wood || 0;
+    const stoneChests = state.bag.chest_stone || 0;
+    const ironChests = state.bag.chest_iron || 0;
+    const eunChests = state.bag.chest_eunbyeong || 0;
+    const celadonChests = state.bag.celadon_box || 0;
+    const totalChests =
+      riceChests + woodChests + stoneChests + ironChests + eunChests + celadonChests;
+    const rice = riceChests * 1000 + celadonChests * 800;
+    const wood = woodChests * 1000;
+    const stone = stoneChests * 800;
+    const iron = ironChests * 800 + celadonChests * 500;
+    const eunbyeong = eunChests * 100 + celadonChests * 150;
+
+    const parts: string[] = [];
+    if (rice > 0) parts.push(`미곡 +${formatNum(rice)}`);
+    if (wood > 0) parts.push(`목재 +${formatNum(wood)}`);
+    if (stone > 0) parts.push(`석재 +${formatNum(stone)}`);
+    if (iron > 0) parts.push(`철광 +${formatNum(iron)}`);
+    if (eunbyeong > 0) parts.push(`은병 +${formatNum(eunbyeong)}`);
+
+    return { totalChests, parts };
+  }, [state.bag]);
 
   const activeModalItem = useMemo(() => {
     if (!modalItemId) return null;
@@ -50,6 +117,14 @@ export const BackpackView: React.FC<{
   if ((state.activeBuffs?.atk_boost || 0) > now) activeBuffLabels.push('공격력 +10%');
   if ((state.activeBuffs?.def_boost || 0) > now) activeBuffLabels.push('방어력 +10%');
 
+  const handleOpenAllChests = () => {
+    if (resourceChestSummary.totalChests <= 0) return;
+    const summaryText =
+      resourceChestSummary.parts.slice(0, 3).join(' · ') || '자원 일괄 수령 완료';
+    onOpenAllResourceChests();
+    triggerBurst(`상자 ${resourceChestSummary.totalChests}개 개봉! ${summaryText}`);
+  };
+
   return (
     <div className="relative w-full h-full flex flex-col ks-parchment-bg overflow-hidden">
       {/* Carved Oak Header */}
@@ -60,10 +135,10 @@ export const BackpackView: React.FC<{
           </div>
           <div className="min-w-0">
             <h2 className="font-serif-kr text-[14px] font-black text-[#fff6df] game-outline-sm leading-tight">
-              성주 가방
+              성주 가방 · 보물 창고
             </h2>
             <p className="text-[10px] font-bold text-[#e6cfa3] truncate">
-              아이템을 선택해 수량 슬라이더로 즉시 사용하세요
+              보유 아이템 총 {tabCounts.all.toLocaleString()}개 · 1탭 즉시 사용
             </p>
           </div>
         </div>
@@ -74,13 +149,12 @@ export const BackpackView: React.FC<{
         )}
       </div>
 
-      {/* 4 Kingshot Backpack Tabs */}
-      <div className="px-3 pt-2.5 pb-2 shrink-0">
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl ks-card-inset">
+      {/* 5 Warm-Oak 44px Category Filter Tabs */}
+      <div className="px-3 pt-2.5 pb-1.5 shrink-0">
+        <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-gradient-to-b from-[#5a381e] to-[#462912] border-2 border-[#351b09] shadow-inner">
           {TABS.map((t) => {
-            const tabCount = Object.entries(BAG_ITEM_DEFS)
-              .filter(([, def]) => def.category === t.id)
-              .reduce((sum, [id]) => sum + (state.bag[id] || 0), 0);
+            const active = tab === t.id;
+            const count = tabCounts[t.id];
             return (
               <button
                 key={t.id}
@@ -91,58 +165,176 @@ export const BackpackView: React.FC<{
                   setModalItemId(null);
                 }}
                 className={[
-                  'py-1.5 px-1 rounded-lg text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1',
-                  tab === t.id ? 'ks-btn-gold text-[#361c04]' : 'text-[#63452a] hover:bg-[#f6ecd6]/60',
+                  'min-h-[44px] rounded-lg px-1 py-1 flex flex-col items-center justify-center leading-tight transition-all cursor-pointer',
+                  active
+                    ? 'ks-btn-gold text-[#2e1603] shadow'
+                    : 'text-[#f3dec0] hover:bg-[#6a4222]/70',
                 ].join(' ')}
               >
-                <span>{t.label}</span>
-                {tabCount > 0 && (
-                  <span className="text-[9px] opacity-80 tabular-nums">({tabCount})</span>
-                )}
+                <span className="text-[11px] font-black">{t.label}</span>
+                <span
+                  className={[
+                    'text-[9px] font-black tabular-nums mt-0.5',
+                    active ? 'text-[#5c2c04]' : 'text-[#ffd95e]/90',
+                  ].join(' ')}
+                >
+                  {count}
+                </span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Warm Carved Wooden 4-Column Inventory Shelf Grid */}
-      <div className="flex-1 overflow-y-auto no-scrollbar px-3 pb-4">
-        <div className="rounded-2xl p-2.5 bg-gradient-to-b from-[#6e4522] via-[#593518] to-[#462811] border-2 border-[#351b09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)]">
-          <div className="grid grid-cols-4 gap-2">
-            {itemsInTab.map(({ id, def, count }) => {
-              const rf = RARITY_FRAME_STYLE[def.rarity];
-              const isSelected = modalItemId === id;
-              return (
-                <button
-                  key={id}
-                  data-testid={`bag-item-${id}`}
-                  onClick={() => openItemModal(id, count)}
-                  className={[
-                    'relative aspect-square rounded-xl p-1.5 flex flex-col items-center justify-center border-2 bg-gradient-to-b transition-all cursor-pointer',
-                    rf.border,
-                    rf.bg,
-                    rf.glow,
-                    isSelected ? 'ring-2 ring-[#ffe078] scale-[1.04]' : 'hover:scale-[1.02]',
-                  ].join(' ')}
-                >
-                  <BagItemIcon itemId={id} alt={def.name} className="w-9 h-9" />
-                  <span className="mt-0.5 text-[8.5px] font-black text-[#2d1b0e] truncate w-full text-center leading-tight">
-                    {def.name.split(' (')[0]}
-                  </span>
-                  <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-md bg-[#3a1f0b] border border-[#ffd95e] text-[9.5px] font-black text-[#fff4d4] leading-none tabular-nums shadow">
-                    x{count}
-                  </span>
-                </button>
-              );
-            })}
-            {Array.from({ length: Math.max(0, 12 - itemsInTab.length) }).map((_, i) => (
+      {/* Chunky 46px+ 1-Tap Open All Resource Chests Banner */}
+      {(tab === 'all' || tab === 'resource') && (
+        <div className="px-3 pb-2 shrink-0">
+          <div
+            key={burstKey}
+            className={[
+              'rounded-2xl p-2.5 bg-gradient-to-r from-[#5a381e] via-[#4a2d18] to-[#5a381e] border-2 border-[#d49635] shadow-md relative overflow-hidden',
+              burstKey > 0 ? 'animate-ks-forge-flash' : '',
+            ].join(' ')}
+          >
+            {burstLabel && (
               <div
-                key={'empty-' + i}
-                className="aspect-square rounded-xl bg-[#3d230f]/55 border-2 border-[#2e1808]/60 shadow-inner"
-              />
-            ))}
+                data-testid="bag-open-all-burst"
+                className="mb-1.5 px-2.5 py-1 rounded-lg bg-[#1d6e29] border border-[#8cf29b] text-[10px] font-black text-white flex items-center justify-center gap-1 shadow"
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{burstLabel}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#ffd95e] shrink-0" />
+                  <span className="text-[11.5px] font-black text-[#fff6df] truncate">
+                    자원 상자 일괄 개봉
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#2d1607] border border-[#ffd95e]/60 text-[9px] font-black text-[#ffd95e] tabular-nums shrink-0">
+                    {resourceChestSummary.totalChests}개
+                  </span>
+                </div>
+                <p className="text-[9.5px] font-bold text-[#f3dfb8] truncate mt-0.5">
+                  {resourceChestSummary.totalChests > 0
+                    ? resourceChestSummary.parts.join(' · ')
+                    : '현재 보유한 자원 상자를 모두 개봉했습니다'}
+                </p>
+              </div>
+              <button
+                data-testid="bag-open-all-res-btn"
+                disabled={resourceChestSummary.totalChests <= 0}
+                onClick={handleOpenAllChests}
+                className={[
+                  'min-h-[46px] px-3 rounded-xl text-[11px] font-black flex items-center gap-1 shrink-0 transition-all',
+                  resourceChestSummary.totalChests > 0
+                    ? 'ks-btn-gold text-[#2e1603] cursor-pointer active:scale-95'
+                    : 'bg-[#3b2210] border border-[#74512e] text-[#a78962] cursor-not-allowed',
+                ].join(' ')}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">자원 상자 모두 열기</span>
+              </button>
+            </div>
           </div>
         </div>
+      )}
+
+      {/* Warm Parchment Item Cards with 44px Quick-Use Controls */}
+      <div className="flex-1 overflow-y-auto no-scrollbar px-3 pb-4">
+        {itemsInTab.length === 0 ? (
+          <div className="rounded-2xl ks-card p-6 text-center space-y-1.5">
+            <Package className="w-8 h-8 text-[#9a7246] mx-auto" />
+            <div className="text-[12px] font-black text-[#5a381e]">
+              이 분류에 보유 중인 아이템이 없습니다
+            </div>
+            <div className="text-[10px] font-bold text-[#8a6239]">
+              정벌·월드맵 토벌과 임무 보상으로 아이템을 획득해 보세요
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {itemsInTab.map(({ id, def, count }) => {
+              const rf = RARITY_FRAME_STYLE[def.rarity];
+              const isResourceChest = (RESOURCE_CHEST_IDS as readonly string[]).includes(id);
+              return (
+                <div
+                  key={id}
+                  data-testid={`bag-item-${id}`}
+                  className="rounded-2xl bg-gradient-to-b from-[#fbf3df] to-[#f5e8cb] border-2 border-[#b98d4b] p-2.5 shadow-sm flex items-center gap-2.5"
+                >
+                  {/* Item Icon Button (opens quantity slider modal) */}
+                  <button
+                    type="button"
+                    onClick={() => openItemModal(id, count)}
+                    className={[
+                      'relative w-13 h-13 rounded-xl p-1.5 flex items-center justify-center border-2 bg-gradient-to-b shrink-0 cursor-pointer transition-transform active:scale-95',
+                      rf.border,
+                      rf.bg,
+                      rf.glow,
+                    ].join(' ')}
+                    title="수량 직접 선택"
+                  >
+                    <BagItemIcon itemId={id} alt={def.name} className="w-9 h-9" />
+                    <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-md bg-[#3a1f0b] border border-[#ffd95e] text-[9px] font-black text-[#fff4d4] leading-none tabular-nums shadow">
+                      ×{count}
+                    </span>
+                  </button>
+
+                  {/* Item Info */}
+                  <button
+                    type="button"
+                    onClick={() => openItemModal(id, count)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span className="text-[12px] font-black text-[#2d1b0e] truncate">
+                        {def.name}
+                      </span>
+                      {isResourceChest && (
+                        <span className="px-1 py-0.5 rounded bg-[#d4890d]/20 text-[8px] font-black text-[#8f5212] shrink-0">
+                          상자
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[9.5px] font-bold text-[#6e4d2b] line-clamp-2 leading-snug mt-0.5">
+                      {def.desc}
+                    </p>
+                  </button>
+
+                  {/* 44px One-Tap Use & Use-All Buttons */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-testid={`bag-use-one-${id}`}
+                      onClick={() => {
+                        onUseItem(id, 1);
+                        triggerBurst(`${def.name.split(' (')[0]} 사용 완료`);
+                      }}
+                      className="min-h-[44px] min-w-[48px] px-2.5 rounded-xl ks-btn-green text-[11px] font-black cursor-pointer active:scale-95"
+                    >
+                      사용
+                    </button>
+                    {count > 1 && (
+                      <button
+                        type="button"
+                        data-testid={`bag-use-all-${id}`}
+                        onClick={() => {
+                          onUseItem(id, count);
+                          triggerBurst(`${def.name.split(' (')[0]} ×${count} 모두 사용`);
+                        }}
+                        className="min-h-[44px] px-2.5 rounded-xl ks-btn-gold text-[10.5px] font-black text-[#2e1603] cursor-pointer active:scale-95 whitespace-nowrap"
+                      >
+                        모두 사용
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Warm-Parchment Item Use Popup with Quantity Slider */}
@@ -156,14 +348,14 @@ export const BackpackView: React.FC<{
           <div className="w-full max-w-[330px] ks-panel rounded-2xl overflow-hidden" data-testid="bag-use-modal">
             <div className="ks-wood-header px-3.5 py-2 flex items-center justify-between">
               <span className="font-serif-kr text-[13.5px] font-black text-[#fff6df] game-outline-sm">
-                아이템 사용
+                아이템 수량 사용
               </span>
               <button
                 onClick={() => {
                   sound.tap();
                   setModalItemId(null);
                 }}
-                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4 text-[#fff5dc]" />
               </button>
@@ -176,115 +368,120 @@ export const BackpackView: React.FC<{
                   const rf = RARITY_FRAME_STYLE[activeModalItem.def.rarity];
                   return (
                     <div
-                      className={`w-14 h-14 rounded-xl border-2 bg-gradient-to-b flex items-center justify-center shrink-0 ${rf.border} ${rf.bg} ${rf.glow}`}
+                      className={[
+                        'w-14 h-14 rounded-xl border-2 bg-gradient-to-b flex items-center justify-center shrink-0',
+                        rf.border,
+                        rf.bg,
+                        rf.glow,
+                      ].join(' ')}
                     >
-                      <BagItemIcon itemId={activeModalItem.id} alt={activeModalItem.def.name} className="w-10 h-10" />
+                      <BagItemIcon itemId={activeModalItem.id} alt={activeModalItem.def.name} className="w-11 h-11" />
                     </div>
                   );
                 })()}
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[13.5px] font-black text-[#2d1b0e]">
-                      {activeModalItem.def.name}
-                    </span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[8.5px] font-black ${RARITY_FRAME_STYLE[activeModalItem.def.rarity].badgeBg} ${RARITY_FRAME_STYLE[activeModalItem.def.rarity].badgeText}`}
-                    >
-                      {RARITY_FRAME_STYLE[activeModalItem.def.rarity].label}
-                    </span>
+                  <div className="text-[13px] font-black text-[#2d1b0e] truncate">
+                    {activeModalItem.def.name}
                   </div>
-                  <div className="text-[10px] font-black text-[#8a4706] mt-0.5 tabular-nums">
-                    보유 수량: {activeModalItem.count}개
+                  <div className="text-[10px] font-black text-[#8f5212] mt-0.5 tabular-nums">
+                    보유 수량: {activeModalItem.count.toLocaleString()}개
                   </div>
-                  <p className="text-[10.5px] font-semibold text-[#5c3e24] mt-1 leading-snug">
+                  <p className="text-[10px] font-bold text-[#63452a] mt-1 leading-snug">
                     {activeModalItem.def.desc}
                   </p>
                 </div>
               </div>
 
-              {activeModalItem.def.usable !== false ? (
-                <>
-                  {/* Quantity Slider + - / + / 최대 */}
-                  <div className="ks-card-inset rounded-xl p-2.5 space-y-2">
-                    <div className="flex items-center justify-between text-[11px] font-black text-[#4a2b13]">
-                      <span>사용 수량</span>
-                      <span className="text-[#8a4706] tabular-nums" data-testid="bag-qty-label">
-                        {clampedQty} / {activeModalItem.count}개
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        data-testid="bag-qty-minus"
-                        onClick={() => {
-                          sound.tap();
-                          setUseQty((q) => Math.max(1, q - 1));
-                        }}
-                        className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5 text-[#ffe68a]" />
-                      </button>
-
-                      <input
-                        data-testid="bag-qty-slider"
-                        type="range"
-                        min={1}
-                        max={activeModalItem.count}
-                        value={clampedQty}
-                        onChange={(e) => setUseQty(Number(e.target.value))}
-                        className="flex-1 accent-[#d4890d] h-2 cursor-pointer"
-                      />
-
-                      <button
-                        data-testid="bag-qty-plus"
-                        onClick={() => {
-                          sound.tap();
-                          setUseQty((q) => Math.min(activeModalItem.count, q + 1));
-                        }}
-                        className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5 text-[#ffe68a]" />
-                      </button>
-
-                      <button
-                        data-testid="bag-qty-max"
-                        onClick={() => {
-                          sound.tap();
-                          setUseQty(activeModalItem.count);
-                        }}
-                        className="px-2.5 h-8 rounded-lg ks-btn-gold text-[10.5px] font-black text-[#361c04] shrink-0 cursor-pointer"
-                      >
-                        최대
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Chunky Emerald Use Button */}
-                  <button
-                    data-testid="bag-use-confirm"
-                    onClick={() => {
-                      const remaining = activeModalItem.count - clampedQty;
-                      onUseItem(activeModalItem.id, clampedQty);
-                      if (remaining <= 0) {
-                        setModalItemId(null);
-                      } else {
-                        setUseQty(Math.min(remaining, 1));
-                      }
-                    }}
-                    className="w-full py-2.5 rounded-xl ks-btn-green text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>사용하기 ({clampedQty}개)</span>
-                  </button>
-                </>
-              ) : (
-                <div className="ks-card-inset rounded-xl p-2.5 text-center space-y-1">
-                  <div className="text-[11px] font-black text-[#7d3f04]">강화 · 승급 전용 재료</div>
-                  <div className="text-[10px] font-bold text-[#63452a]">
-                    사용처: {activeModalItem.def.usageHint || '영웅 또는 성주 장비 강화 창'}
-                  </div>
+              {/* Quantity Slider */}
+              <div className="ks-card-inset rounded-xl p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-black text-[#4a2b13]">
+                  <span>사용 수량</span>
+                  <span className="tabular-nums text-[#8f4906]">
+                    {clampedQty} / {activeModalItem.count}
+                  </span>
                 </div>
-              )}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setUseQty(Math.max(1, clampedQty - 1));
+                    }}
+                    className="w-10 h-10 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+                  >
+                    <Minus className="w-4 h-4 text-[#fff5dc]" />
+                  </button>
+                  <input
+                    type="range"
+                    min={1}
+                    max={activeModalItem.count}
+                    value={clampedQty}
+                    onChange={(e) => setUseQty(Number(e.target.value))}
+                    className="flex-1 accent-[#d4890d] cursor-pointer"
+                  />
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setUseQty(Math.min(activeModalItem.count, clampedQty + 1));
+                    }}
+                    className="w-10 h-10 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 text-[#fff5dc]" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setUseQty(1);
+                    }}
+                    className="min-h-[36px] rounded-lg bg-[#efe1c2] border border-[#c39b62] text-[10px] font-black text-[#4a2b13] cursor-pointer"
+                  >
+                    1개
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setUseQty(Math.max(1, Math.floor(activeModalItem.count / 2)));
+                    }}
+                    className="min-h-[36px] rounded-lg bg-[#efe1c2] border border-[#c39b62] text-[10px] font-black text-[#4a2b13] cursor-pointer"
+                  >
+                    절반
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setUseQty(activeModalItem.count);
+                    }}
+                    className="min-h-[36px] rounded-lg bg-[#efe1c2] border border-[#c39b62] text-[10px] font-black text-[#4a2b13] cursor-pointer"
+                  >
+                    최대
+                  </button>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  data-testid="bag-confirm-use-btn"
+                  onClick={() => {
+                    onUseItem(activeModalItem.id, clampedQty);
+                    setModalItemId(null);
+                  }}
+                  className="min-h-[44px] rounded-xl ks-btn-green text-[12px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>{clampedQty}개 사용</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onUseItem(activeModalItem.id, activeModalItem.count);
+                    setModalItemId(null);
+                  }}
+                  className="min-h-[44px] rounded-xl ks-btn-gold text-[12px] font-black text-[#2e1603] cursor-pointer"
+                >
+                  모두 사용 ({activeModalItem.count})
+                </button>
+              </div>
             </div>
           </div>
         </div>

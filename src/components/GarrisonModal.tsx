@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Shield, Sparkles, Swords, Wrench, X } from 'lucide-react';
+import { Check, Crown, Shield, Sparkles, Swords, Wrench, X } from 'lucide-react';
 import {
   GARRISON_FORMATIONS,
   HEROES,
@@ -26,10 +26,12 @@ export const GarrisonModal: React.FC<{
   state: GameState;
   onClose: () => void;
   onRepairWall: () => void;
-  onSetHeroes: (heroIds: string[]) => void;
+  onSetHeroes: (heroIds: string[], customToast?: string) => void;
   onSetFormation: (formation: GarrisonFormation) => void;
 }> = ({ state, onClose, onRepairWall, onSetHeroes, onSetFormation }) => {
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
+  const [flashKey, setFlashKey] = useState<number>(0);
+  const [deltaBanner, setDeltaBanner] = useState<string | null>(null);
 
   const wallLv = state.buildings.wall?.level || 0;
   const maxDurability = 1200 + wallLv * 250;
@@ -46,6 +48,45 @@ export const GarrisonModal: React.FC<{
     [state]
   );
 
+  // Defense buff summary from wall + formation + garrisoned heroes
+  const garrisonBuffs = useMemo(() => {
+    const form = GARRISON_FORMATIONS[wg.formation] || GARRISON_FORMATIONS.iron_wall;
+    const isIronWall = wg.formation === 'iron_wall';
+    let infCount = 0;
+    let arcCount = 0;
+    let totalStars = 0;
+    for (const hid of wg.heroes.slice(0, 3)) {
+      const def = HEROES[hid];
+      const hs = state.heroes[hid];
+      if (!def || !hs?.unlocked) continue;
+      if (def.troopClass === 'infantry' || def.troopClass === 'monk') infCount += 1;
+      if (def.troopClass === 'archer') arcCount += 1;
+      totalStars += hs.stars || 1;
+    }
+    const wallDefPct = (isIronWall ? 18 : 8) + wallLv * 4 + infCount * 6 + totalStars * 2;
+    const rangedDmgPct = (isIronWall ? 8 : 18) + wallLv * 3 + arcCount * 7 + totalStars * 2;
+    return {
+      wallDefPct,
+      rangedDmgPct,
+      formationName: form.name,
+      defMultiplier: form.defMultiplier,
+    };
+  }, [wg.formation, wg.heroes, wallLv, state.heroes]);
+
+  // Optimal 3 defense heroes (prioritizing highest defense + power)
+  const bestDefenseHeroIds = useMemo(() => {
+    return [...unlockedHeroes]
+      .sort((a, b) => {
+        const sa = getHeroStats(a.id, state);
+        const sb = getHeroStats(b.id, state);
+        const scoreA = sa.power + sa.def * 3 + (a.troopClass === 'infantry' || a.troopClass === 'monk' ? 120 : 0);
+        const scoreB = sb.power + sb.def * 3 + (b.troopClass === 'infantry' || b.troopClass === 'monk' ? 120 : 0);
+        return scoreB - scoreA;
+      })
+      .slice(0, 3)
+      .map((h) => h.id);
+  }, [unlockedHeroes, state]);
+
   const leadHeroId = wg.heroes[0] || unlockedHeroes[0]?.id || 'gang_gamchan';
   const leadHeroDef = HEROES[leadHeroId];
   const leadExpSkill = getHeroDualSkills(leadHeroId).expedition[0];
@@ -61,6 +102,31 @@ export const GarrisonModal: React.FC<{
     next[editingSlot] = heroId;
     onSetHeroes(next);
     setEditingSlot(null);
+  };
+
+  const handleAutoAssignOptimal = () => {
+    if (bestDefenseHeroIds.length === 0) return;
+    const curHeroPower = wg.heroes.slice(0, 3).reduce((s, id) => {
+      if (!state.heroes[id]?.unlocked) return s;
+      return s + getHeroStats(id, state).power;
+    }, 0);
+    const nextHeroPower = bestDefenseHeroIds.reduce((s, id) => s + getHeroStats(id, state).power, 0);
+    const delta = Math.round((nextHeroPower - curHeroPower) * garrisonBuffs.defMultiplier);
+
+    const leadName = HEROES[bestDefenseHeroIds[0]]?.name || '최정예 명장';
+    const msg =
+      delta > 0
+        ? `최적 수성 자동 배치 완료! (${leadName} 주장 · 수성력 +${formatNum(delta)})`
+        : `최적 수성 진용 적용 완료! (${leadName} 외 최정예 3인 배치)`;
+
+    onSetHeroes(bestDefenseHeroIds, msg);
+    setEditingSlot(null);
+    const k = Date.now();
+    setFlashKey(k);
+    setDeltaBanner(delta > 0 ? `최적 편성 적용! 수성력 +${formatNum(delta)}` : '최정예 수성 3인 배치 완료!');
+    window.setTimeout(() => {
+      setDeltaBanner((cur) => (cur ? null : cur));
+    }, 2000);
   };
 
   return (
@@ -81,10 +147,10 @@ export const GarrisonModal: React.FC<{
             </div>
             <div className="min-w-0">
               <h2 className="font-serif-kr text-[14px] font-black text-[#fff6df] game-outline-sm truncate">
-                계곡 방벽 주둔
+                계곡 방벽 주둔 · 수성 편성
               </h2>
               <div className="text-[9.5px] font-bold text-[#ffd95e]">
-                {wallLv > 0 ? '방벽 Lv.' + wallLv + ' · 수성 영웅 3인 지휘' : '방벽 미건설 · 임시 목책 수비'}
+                {wallLv > 0 ? '방벽 Lv.' + wallLv + ' · 주장 1인 + 부장 2인 수성 지휘' : '방벽 미건설 · 임시 목책 수비'}
               </div>
             </div>
           </div>
@@ -94,7 +160,7 @@ export const GarrisonModal: React.FC<{
               onClose();
             }}
             data-testid="garrison-modal-close"
-            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4 text-[#fff5dc]" />
           </button>
@@ -102,6 +168,193 @@ export const GarrisonModal: React.FC<{
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2.5">
+          {/* Warm-Oak 3-Hero Garrison Showcase + Defense Buff Summary + 1-Tap Auto-Assign */}
+          <div
+            key={flashKey}
+            className={[
+              'rounded-2xl bg-gradient-to-b from-[#5a381e] via-[#4a2d18] to-[#3a210f] border-2 border-[#d49635] p-3 text-[#fff6df] shadow-md space-y-2.5',
+              flashKey > 0 ? 'animate-ks-forge-flash' : '',
+            ].join(' ')}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-black text-[#ffe68a] flex items-center gap-1.5">
+                <Swords className="w-4 h-4 text-[#ffd95e]" />
+                <span>수성 영웅 3인 진용</span>
+              </span>
+              <span className="px-2 py-0.5 rounded-lg bg-[#2b1709] border border-[#c88d32] text-[10px] font-black text-[#ffd95e]">
+                {garrisonBuffs.formationName}
+              </span>
+            </div>
+
+            {deltaBanner && (
+              <div
+                data-testid="garrison-auto-assign-banner"
+                className="px-2.5 py-1.5 rounded-xl bg-[#1f7a32] border border-[#8cf29b] text-[10.5px] font-black text-white flex items-center justify-center gap-1 shadow"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#ffe68a]" />
+                <span>{deltaBanner}</span>
+              </div>
+            )}
+
+            {/* Active Defense Buff Summary Bar */}
+            <div
+              data-testid="garrison-buff-summary"
+              className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#2b1709]/85 border border-[#8f5d24] p-2 text-center"
+            >
+              <div className="rounded-lg bg-[#3e2310] py-1 px-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">방벽 방어력</div>
+                <div className="text-[12px] font-black text-[#7bf28a] tabular-nums">
+                  +{garrisonBuffs.wallDefPct}%
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#3e2310] py-1 px-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">원거리 피해</div>
+                <div className="text-[12px] font-black text-[#ffe68a] tabular-nums">
+                  +{garrisonBuffs.rangedDmgPct}%
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#3e2310] py-1 px-1">
+                <div className="text-[8.5px] font-bold text-[#dec59a]">수성 전투력</div>
+                <div
+                  className="text-[12px] font-black text-[#ffd95e] tabular-nums"
+                  data-testid="garrison-defense-power"
+                >
+                  {formatNum(garrisonPower.total)}
+                </div>
+              </div>
+            </div>
+
+            {/* 3-Hero Garrison Showcase Slots */}
+            <div className="grid grid-cols-3 gap-2">
+              {[0, 1, 2].map((slotIdx) => {
+                const hid = wg.heroes[slotIdx];
+                const hDef = hid ? HEROES[hid] : null;
+                const hStat = hid ? getHeroStats(hid, state) : null;
+                const hs = hid ? state.heroes[hid] : null;
+                const isEditing = editingSlot === slotIdx;
+                const isLead = slotIdx === 0;
+                return (
+                  <button
+                    key={slotIdx}
+                    data-testid={'garrison-hero-slot-' + slotIdx}
+                    onClick={() => {
+                      sound.tap();
+                      setEditingSlot(isEditing ? null : slotIdx);
+                    }}
+                    className={[
+                      'rounded-xl p-1.5 border-2 flex flex-col items-center text-center transition-all cursor-pointer relative',
+                      isEditing
+                        ? 'bg-[#fff3c2] border-[#ffd95e] ring-2 ring-[#ffd95e] scale-[1.03]'
+                        : isLead
+                          ? 'bg-gradient-to-b from-[#fbf3df] to-[#f1dcb2] border-[#e09d2c]'
+                          : 'bg-gradient-to-b from-[#fbf3df] to-[#f0dfbd] border-[#b78c52]',
+                    ].join(' ')}
+                  >
+                    <span
+                      className={[
+                        'text-[8.5px] font-black mb-1 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full',
+                        isLead
+                          ? 'bg-[#8f4906] text-[#ffe68a]'
+                          : 'bg-[#e6d0a8] text-[#5c3615]',
+                      ].join(' ')}
+                    >
+                      {isLead && <Crown className="w-2.5 h-2.5" />}
+                      <span>{isLead ? '주장' : '부장 ' + slotIdx}</span>
+                    </span>
+                    {hDef ? (
+                      <>
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden border-2 border-[#a87028] bg-[#3b200d] shadow-inner">
+                          <AssetImg assetKey={hDef.assetKey} alt={hDef.name} className="w-full h-full object-cover" />
+                          <span className="absolute bottom-0 right-0 px-1 bg-[#2a1506]/90 text-[7.5px] font-black text-[#ffd95e]">
+                            {TROOP_LABEL[hDef.troopClass]}
+                          </span>
+                        </div>
+                        <div className="text-[10.5px] font-black text-[#2d1b0e] truncate w-full mt-1 leading-tight">
+                          {hDef.name}
+                        </div>
+                        <div className="text-[8.5px] font-black text-[#7d4912] tabular-nums">
+                          Lv.{hs?.level || 1} · {formatNum(hStat?.power || 0)}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl border-2 border-dashed border-[#b6925e] flex items-center justify-center text-[10px] font-black text-[#8f6d42]">
+                        배치
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Lead Hero Expedition Skill Bonus */}
+            {leadHeroDef && leadExpSkill && (
+              <div className="rounded-xl bg-[#2b1709]/80 border border-[#8f5d24] px-2.5 py-1.5 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#ffd95e] shrink-0" />
+                <div className="min-w-0 text-[9.5px] font-bold text-[#f3dfb8] leading-snug">
+                  <span className="font-black text-[#ffe68a]">주장 수성 특기:</span> {leadHeroDef.name} ·{' '}
+                  {leadExpSkill.name} ({leadExpSkill.desc})
+                </div>
+              </div>
+            )}
+
+            {/* Chunky 46px 1-Tap Optimal Garrison Auto-Assign CTA */}
+            <button
+              type="button"
+              data-testid="garrison-auto-assign-btn"
+              onClick={handleAutoAssignOptimal}
+              className="w-full min-h-[46px] rounded-xl ks-btn-gold text-[12px] font-black text-[#2e1603] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>최적 수성 자동 배치</span>
+            </button>
+          </div>
+
+          {/* Hero Picker Drawer when a slot is selected */}
+          {editingSlot !== null && (
+            <div className="ks-card rounded-2xl p-2.5 space-y-2 border-2 border-[#d4890d]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black text-[#5c3615]">
+                  {editingSlot === 0 ? '수성 주장' : '수성 부장 ' + editingSlot} 교체 영웅 선택
+                </span>
+                <button
+                  onClick={() => setEditingSlot(null)}
+                  className="text-[10px] font-black text-[#8f5212] underline cursor-pointer"
+                >
+                  닫기
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 max-h-[170px] overflow-y-auto no-scrollbar">
+                {unlockedHeroes.map((h) => {
+                  const st = getHeroStats(h.id, state);
+                  const active = wg.heroes.includes(h.id);
+                  return (
+                    <button
+                      key={h.id}
+                      data-testid={'garrison-pick-' + h.id}
+                      onClick={() => handlePickHero(h.id)}
+                      className={
+                        'min-h-[46px] rounded-xl p-1.5 border text-left flex items-center gap-1.5 cursor-pointer ' +
+                        (active
+                          ? 'bg-[#fff2c2] border-[#c47a0e]'
+                          : 'bg-[#fbf3df] border-[#cfb280] hover:bg-[#fff7e2]')
+                      }
+                    >
+                      <AssetImg
+                        assetKey={h.assetKey}
+                        alt={h.name}
+                        className="w-8 h-8 rounded-lg object-cover border border-[#8f5a20] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[9.5px] font-black text-[#2d1b0e] truncate">{h.name}</div>
+                        <div className="text-[8px] font-bold text-[#7d4912] tabular-nums">{formatNum(st.power)}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Wall Durability Card */}
           <div className="ks-card rounded-2xl p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -125,7 +378,7 @@ export const GarrisonModal: React.FC<{
                 disabled={curDurability >= maxDurability}
                 onClick={onRepairWall}
                 className={
-                  'px-3 py-2 rounded-xl text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer ' +
+                  'min-h-[44px] px-3 rounded-xl text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer ' +
                   (curDurability < maxDurability
                     ? 'ks-btn-green'
                     : 'bg-[#cbbba0] text-[#7a6952] border border-[#a8967a] cursor-not-allowed')
@@ -143,7 +396,7 @@ export const GarrisonModal: React.FC<{
             </div>
           </div>
 
-          {/* v25: 6-Slot Quick Preset Load */}
+          {/* 6-Slot Quick Preset Load */}
           <div className="ks-card rounded-2xl p-2 space-y-1.5" data-testid="garrison-preset-bar">
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-black text-[#2d1b0e]">출정 프리셋 빠른 불러오기 (6슬롯)</span>
@@ -164,125 +417,13 @@ export const GarrisonModal: React.FC<{
                     const fallback = unlockedHeroes.map((h) => h.id).filter((id) => !valid.includes(id));
                     onSetHeroes([...valid, ...fallback].slice(0, 3));
                   }}
-                  className="py-1 rounded-lg ks-card-inset border border-[#b98d4b] hover:bg-[#fff6dc] text-center cursor-pointer"
+                  className="min-h-[42px] py-1 rounded-lg ks-card-inset border border-[#b98d4b] hover:bg-[#fff6dc] text-center cursor-pointer"
                 >
                   <div className="text-[10.5px] font-black text-[#2d1b0e] leading-none">{p.slot}</div>
                   <div className="text-[7px] font-bold text-[#6a4420] truncate px-0.5 mt-0.5">{p.name.split(' ')[0]}</div>
                 </button>
               ))}
             </div>
-          </div>
-
-          {/* 3-Hero Garrison Slots + Lead Skill Bonus + Total Defense Power */}
-          <div className="ks-card rounded-2xl p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-black text-[#5c3615] flex items-center gap-1">
-                <Swords className="w-3.5 h-3.5 text-[#a65a0b]" />
-                수성 영웅 3인 편성
-              </span>
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ks-res-pill">
-                <AssetImg assetKey="icon_power" alt="수성 전투력" className="w-3.5 h-3.5 object-contain" />
-                <span className="text-[11px] font-black text-[#ffe68a] tabular-nums" data-testid="garrison-defense-power">
-                  수성력 {formatNum(garrisonPower.total)}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {[0, 1, 2].map((slotIdx) => {
-                const hid = wg.heroes[slotIdx];
-                const hDef = hid ? HEROES[hid] : null;
-                const hStat = hid ? getHeroStats(hid, state) : null;
-                const isEditing = editingSlot === slotIdx;
-                return (
-                  <button
-                    key={slotIdx}
-                    data-testid={'garrison-hero-slot-' + slotIdx}
-                    onClick={() => {
-                      sound.tap();
-                      setEditingSlot(isEditing ? null : slotIdx);
-                    }}
-                    className={
-                      'rounded-xl p-1.5 border-2 flex flex-col items-center text-center transition-all cursor-pointer ' +
-                      (isEditing
-                        ? 'bg-[#fff3c2] border-[#d4890d] ring-2 ring-[#ffd95e]'
-                        : 'bg-[#fbf1dc] border-[#c49c62]')
-                    }
-                  >
-                    <span className="text-[8.5px] font-black text-[#8f5212] mb-0.5">
-                      {slotIdx === 0 ? '수성 주장' : '수성 부장 ' + slotIdx}
-                    </span>
-                    {hDef ? (
-                      <>
-                        <div className="relative w-12 h-12 rounded-xl overflow-hidden border-2 border-[#a87028] bg-[#3b200d]">
-                          <AssetImg assetKey={hDef.assetKey} alt={hDef.name} className="w-full h-full object-cover" />
-                          <span className="absolute bottom-0 right-0 px-1 bg-[#2a1506]/90 text-[7.5px] font-black text-[#ffd95e]">
-                            {TROOP_LABEL[hDef.troopClass]}
-                          </span>
-                        </div>
-                        <div className="text-[10.5px] font-black text-[#2d1b0e] truncate w-full mt-1">
-                          {hDef.name}
-                        </div>
-                        <div className="text-[8.5px] font-bold text-[#7d5125] tabular-nums">
-                          전투력 {formatNum(hStat?.power || 0)}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl border border-dashed border-[#a87c43] flex items-center justify-center text-[10px] font-bold text-[#8a6539]">
-                        배치
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Inline Hero Picker */}
-            {editingSlot !== null && (
-              <div className="rounded-xl bg-[#efe0bd] border border-[#b58d52] p-2 space-y-1.5">
-                <div className="text-[9.5px] font-black text-[#5c3615]">
-                  {editingSlot === 0 ? '수성 주장' : '수성 부장 ' + editingSlot} 선택
-                </div>
-                <div className="grid grid-cols-3 gap-1.5 max-h-[120px] overflow-y-auto no-scrollbar">
-                  {unlockedHeroes.map((h) => {
-                    const selected = wg.heroes.includes(h.id);
-                    return (
-                      <button
-                        key={h.id}
-                        onClick={() => handlePickHero(h.id)}
-                        className={
-                          'px-1.5 py-1 rounded-lg border text-left flex items-center gap-1.5 cursor-pointer ' +
-                          (selected ? 'bg-[#ffe9a8] border-[#c47c12]' : 'bg-[#fbf2dc] border-[#cbb082]')
-                        }
-                      >
-                        <AssetImg assetKey={h.assetKey} alt={h.name} className="w-6 h-6 rounded-md object-cover shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-[9.5px] font-black text-[#2d1b0e] truncate">{h.name}</div>
-                          <div className="text-[8px] font-bold text-[#7d5125]">{TROOP_LABEL[h.troopClass]}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Lead Hero Expedition Skill #1 Defense Bonus */}
-            {leadHeroDef && leadExpSkill && (
-              <div className="rounded-xl bg-[#f3e3bf] border border-[#c69d5c] p-2 flex items-start gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#3b200d] border border-[#ffd95e] flex items-center justify-center shrink-0 mt-0.5">
-                  <Sparkles className="w-4 h-4 text-[#ffd95e]" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-black text-[#6e3b09]">
-                    주장 {leadHeroDef.name} 원정 1번 스킬 수성 적용 · {leadExpSkill.name}
-                  </div>
-                  <div className="text-[9px] font-bold text-[#5d4024] leading-snug mt-0.5">
-                    {leadExpSkill.desc}
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Garrison Formation Selector */}
@@ -301,7 +442,7 @@ export const GarrisonModal: React.FC<{
                     data-testid={'garrison-formation-' + fKey}
                     onClick={() => onSetFormation(fKey)}
                     className={
-                      'rounded-xl p-2.5 border-2 text-left transition-all cursor-pointer relative ' +
+                      'min-h-[68px] rounded-xl p-2.5 border-2 text-left transition-all cursor-pointer relative ' +
                       (active
                         ? 'bg-gradient-to-b from-[#fff5cc] to-[#f4d47c] border-[#c47a0e] shadow-md'
                         : 'bg-[#f8ecd4] border-[#cfb280]')
