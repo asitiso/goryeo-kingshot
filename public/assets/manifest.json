@@ -1,15 +1,15 @@
 {
-  "project": "고려 킹샷 (Goryeo Kingshot)",
+  "project": "킹샷 고려 (Kingshot Goryeo)",
   "artStyle": "Kingdom Rush (Ironhide Game Studio) 2D cartoon vector-ink",
   "era": "고려시대 (Goryeo Dynasty, 918–1392)",
-  "totalAssets": 46,
+  "totalAssets": 52,
   "categories": {
     "backgrounds": 3,
     "buildings": 14,
-    "heroes": 13,
-    "icons": 6,
+    "heroes": 15,
+    "icons": 9,
     "title": 1,
-    "units": 9
+    "units": 10
   },
   "assets": [
     {
@@ -587,6 +587,82 @@
       "alphaBytes": 152509,
       "alphaWebpPath": "units/monk-hangmagun_alpha.webp",
       "alphaWebpBytes": 35750
+    },
+    {
+      "id": "jeong-ji",
+      "category": "heroes",
+      "path": "heroes/jeong-ji.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 529299,
+      "webpPath": "heroes/jeong-ji.webp",
+      "webpBytes": 87526
+    },
+    {
+      "id": "bak-wi",
+      "category": "heroes",
+      "path": "heroes/bak-wi.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 506135,
+      "webpPath": "heroes/bak-wi.webp",
+      "webpBytes": 81948
+    },
+    {
+      "id": "villager-goryeo",
+      "category": "units",
+      "path": "units/villager-goryeo.png",
+      "width": 384,
+      "height": 384,
+      "bytes": 129274,
+      "webpPath": "units/villager-goryeo.webp",
+      "webpBytes": 24386,
+      "alphaPath": "units/villager-goryeo_alpha.png",
+      "alphaBytes": 147785,
+      "alphaWebpPath": "units/villager-goryeo_alpha.webp",
+      "alphaWebpBytes": 35848
+    },
+    {
+      "id": "icon-chest",
+      "category": "icons",
+      "path": "icons/icon-chest.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 91954,
+      "webpPath": "icons/icon-chest.webp",
+      "webpBytes": 15902,
+      "alphaPath": "icons/icon-chest_alpha.png",
+      "alphaBytes": 116093,
+      "alphaWebpPath": "icons/icon-chest_alpha.webp",
+      "alphaWebpBytes": 25790
+    },
+    {
+      "id": "icon-scroll",
+      "category": "icons",
+      "path": "icons/icon-scroll.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 70505,
+      "webpPath": "icons/icon-scroll.webp",
+      "webpBytes": 10598,
+      "alphaPath": "icons/icon-scroll_alpha.png",
+      "alphaBytes": 77675,
+      "alphaWebpPath": "icons/icon-scroll_alpha.webp",
+      "alphaWebpBytes": 17832
+    },
+    {
+      "id": "icon-power",
+      "category": "icons",
+      "path": "icons/icon-power.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 74875,
+      "webpPath": "icons/icon-power.webp",
+      "webpBytes": 13024,
+      "alphaPath": "icons/icon-power_alpha.png",
+      "alphaBytes": 82564,
+      "alphaWebpPath": "icons/icon-power_alpha.webp",
+      "alphaWebpBytes": 21412
     }
   ]
 }

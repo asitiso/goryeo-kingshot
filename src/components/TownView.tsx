@@ -52,6 +52,24 @@ const TOWN_POSITIONS: Record<BuildingId, { x: number; y: number; scale: number }
   watchtower: { x: 540, y: 825, scale: 1.32 },
 };
 
+
+const VILLAGER_QUOTES = [
+  '미곡이 풍년이오!',
+  '관아 증축 중이오!',
+  '성문을 사수하라!',
+  '개경 성채 만세!',
+  '거란군을 물리쳐라!',
+  '철광을 나르오!',
+];
+
+const HERO_QUOTES = [
+  '성문을 사수하라!',
+  '거란군을 물리쳐라!',
+  '고려의 기상을 보라!',
+  '전군 돌격하라!',
+  '개경은 무너지지 않는다!',
+];
+
 interface VillagerRoute { id: number; robeColor: string; trimColor: string; speed: number; phase: number; points: [number, number][]; }
 const VILLAGER_ROUTES: VillagerRoute[] = [
   { id: 1, robeColor: '#fff5dc', trimColor: '#3da597', speed: 0.055, phase: 0.0, points: [[200, 420], [380, 410], [540, 390], [340, 560]] },
@@ -74,6 +92,7 @@ function sampleRoute(points: [number, number][], t: number) {
 }
 
 interface LiveHero {
+  speech?: string; speechTimer?: number;
   id: string; name: string; rarity: 'SSR' | 'SR' | 'R'; assetKey: string; skillName: string; skillEffect: string;
   isLeader: boolean; x: number; y: number; homeX: number; homeY: number;
   hp: number; maxHp: number; atk: number; range: number; speed: number; atkCd: number; rage: number; swingAnim: number;
@@ -208,6 +227,7 @@ export const TownView: React.FC<TownViewProps> = ({
       return {
         id, name: def.name, rarity: def.rarity, assetKey: def.assetKey,
         skillName: def.conquestSkill.name, skillEffect: def.conquestSkill.effect,
+        speech: idx === 0 ? '성문을 사수하라!' : undefined, speechTimer: idx === 0 ? 3.2 : 0,
         isLeader: idx === 0, x: W * spreadX[idx], y: H * spreadY[idx],
         homeX: W * spreadX[idx], homeY: H * spreadY[idx],
         hp: Math.round(def.baseHp * mult * 0.5), maxHp: Math.round(def.baseHp * mult * 0.5),
@@ -266,7 +286,9 @@ export const TownView: React.FC<TownViewProps> = ({
     const sim = simRef.current;
     const hero = sim.heroes.find((h) => h.id === heroId);
     if (!hero || hero.rage < 100) return;
-    hero.rage = 0; hero.swingAnim = 0.45; sim.shake = 8; sound.skill();
+    hero.rage = 0;
+    hero.speech = hero.skillName + '!';
+    hero.speechTimer = 2.8; hero.swingAnim = 0.45; sim.shake = 8; sound.skill();
     const target = sim.enemies[0];
     const tx = target ? target.x : WORLD_W * 0.5;
     const ty = target ? target.y : BATTLE_H * 0.48;
@@ -660,6 +682,36 @@ export const TownView: React.FC<TownViewProps> = ({
         const bw = r * 2, bx = h.x - bw / 2, by = h.y - r - 11 - jump;
         ctx.fillStyle = '#2b1506'; ctx.fillRect(bx - 1.5, by - 1.5, bw + 3, 7);
         ctx.fillStyle = '#4cd15e'; ctx.fillRect(bx, by, bw * Math.max(0, h.hp / h.maxHp), 4);
+        if (h.speech && h.speechTimer && h.speechTimer > 0) {
+          const alpha = Math.min(1, h.speechTimer < 0.45 ? h.speechTimer / 0.45 : 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = '900 12px "Noto Sans KR", sans-serif';
+          const tw = ctx.measureText(h.speech).width;
+          const pw = tw + 18;
+          const ph = 24;
+          const px = h.x - pw / 2;
+          const py = by - ph - 10;
+          ctx.fillStyle = '#fff9e6';
+          ctx.strokeStyle = '#3b2008';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(px, py, pw, ph, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(h.x - 5, py + ph - 1);
+          ctx.lineTo(h.x + 5, py + ph - 1);
+          ctx.lineTo(h.x, py + ph + 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#3b2008';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(h.speech, h.x, py + ph / 2 + 0.5);
+          ctx.restore();
+        }
         ctx.restore();
       }
 
@@ -807,15 +859,36 @@ export const TownView: React.FC<TownViewProps> = ({
           <AssetImg assetKey="bg_town_map" alt="개경 성채 영지" className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none" />
           <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#5c3a21]/80 to-transparent pointer-events-none" />
 
-          {/* Walking Goryeo Villagers across wide districts */}
-          {VILLAGER_ROUTES.map((v) => {
+          {/* Walking Kingdom Rush Goryeo Villagers with Comic Speech Bubbles */}
+          {VILLAGER_ROUTES.map((v, idx) => {
             const pos = sampleRoute(v.points, clock * v.speed + v.phase);
-            const bob = Math.abs(Math.sin(clock * 8 + v.id * 1.4)) * 3;
+            const bob = Math.abs(Math.sin(clock * 8 + v.id * 1.4)) * 3.5;
+            const cycleSlot = Math.floor(clock / 4.2);
+            const activeSpeakerA = cycleSlot % VILLAGER_ROUTES.length;
+            const activeSpeakerB = (cycleSlot + 3) % VILLAGER_ROUTES.length;
+            const showSpeech = idx === activeSpeakerA || idx === activeSpeakerB;
+            const quote = VILLAGER_QUOTES[(cycleSlot + idx) % VILLAGER_QUOTES.length];
             return (
-              <div key={v.id} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: pos.x, top: pos.y, zIndex: Math.round(pos.y / 10) }}>
-                <div className="flex flex-col items-center" style={{ transform: 'translateY(' + -bob + 'px) scaleX(' + (pos.facingLeft ? -1 : 1) + ')' }}>
-                  <div className="w-3 h-3 rounded-full bg-[#f5d3ad] border border-[#2d1b0e]" />
-                  <div className="w-3.5 h-3.5 -mt-0.5 rounded-t-sm border border-[#2d1b0e]" style={{ backgroundColor: v.robeColor, borderBottomColor: v.trimColor, borderBottomWidth: 3 }} />
+              <div key={v.id} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: pos.x, top: pos.y, zIndex: Math.round(pos.y / 10) + 5 }}>
+                {showSpeech && (
+                  <div
+                    key={cycleSlot + '-' + v.id}
+                    className="absolute -top-9 left-1/2 animate-speech-fade whitespace-nowrap z-30"
+                  >
+                    <div className="relative px-2.5 py-0.5 rounded-xl bg-[#fff9e6] border-2 border-[#3b2008] text-[10px] font-black text-[#2d1b0e] shadow-md">
+                      {quote}
+                      <span className="absolute left-1/2 -bottom-1.5 -translate-x-1/2 w-2.5 h-2.5 bg-[#fff9e6] border-r-2 border-b-2 border-[#3b2008] rotate-45" />
+                    </div>
+                  </div>
+                )}
+                <div className="relative flex flex-col items-center" style={{ transform: 'translateY(' + -bob + 'px)' }}>
+                  <div className="w-7 h-2 rounded-full bg-[#241306]/35 blur-[1px] translate-y-10" />
+                  <AssetImg
+                    assetKey="unit_villager"
+                    alt="고려 백성"
+                    className="w-11 h-11 object-contain drop-shadow-[0_2px_2px_rgba(30,15,5,0.55)]"
+                    style={{ transform: 'scaleX(' + (pos.facingLeft ? -1 : 1) + ')' }}
+                  />
                 </div>
               </div>
             );
@@ -846,7 +919,38 @@ export const TownView: React.FC<TownViewProps> = ({
                   className="relative flex flex-col items-center active:scale-95 transition-transform cursor-pointer"
                 >
                   <div className="relative flex items-center justify-center" style={{ width: sizePx, height: sizePx }}>
-                    <AssetImg assetKey={b.assetKey} alt={b.name} className={'w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' + (isUpgrading ? 'brightness-90' : '')} />
+                    {bs.level >= 5 && (
+                      <div
+                        className={
+                          'pointer-events-none absolute inset-2 rounded-full blur-md opacity-55 ' +
+                          (bs.level >= 10
+                            ? 'bg-radial from-[#ffd95e]/75 to-transparent'
+                            : 'bg-radial from-[#63e0b5]/65 to-transparent')
+                        }
+                      />
+                    )}
+                    <AssetImg
+                      assetKey={b.assetKey}
+                      alt={b.name}
+                      className={
+                        'relative z-10 w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(28,14,4,0.65)] ' +
+                        (isUpgrading ? 'brightness-90 ' : '') +
+                        (bs.level >= 10 ? 'animate-tier-gold' : bs.level >= 5 ? 'animate-tier-celadon' : '')
+                      }
+                    />
+                    {bs.level >= 5 && !isUpgrading && (
+                      <div
+                        className={
+                          'absolute -top-1 -left-1 z-20 px-1.5 py-0.5 rounded-full border-2 text-[9px] font-black shadow-md flex items-center gap-0.5 ' +
+                          (bs.level >= 10
+                            ? 'bg-gradient-to-b from-[#ffe27a] to-[#d4890d] border-[#4d2704] text-[#2e1603]'
+                            : 'bg-gradient-to-b from-[#7ce8c3] to-[#2e8f75] border-[#113d32] text-[#0b2922]')
+                        }
+                      >
+                        <Sparkles className="w-2.5 h-2.5" />
+                        <span>{bs.level >= 10 ? '황실' : '청자'}</span>
+                      </div>
+                    )}
                     {isUpgrading && (
                       <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#ffd95e] border-2 border-[#4d2d15] flex items-center justify-center animate-bounce">
                         <Hammer className="w-3.5 h-3.5 text-[#361c04]" />
@@ -901,7 +1005,7 @@ export const TownView: React.FC<TownViewProps> = ({
           <CalendarDays className="w-3 h-3 text-[#361c04]" /><span>일정</span>
         </button>
         <button onClick={() => { sound.tap(); onOpenEdicts(); }} className="px-2 py-1 rounded-xl ks-btn-celadon text-[9.5px] font-black flex items-center gap-1 cursor-pointer">
-          <ScrollText className="w-3 h-3 text-white" /><span>교서</span>
+          <AssetImg assetKey="icon_scroll" alt="교서" className="w-4 h-4 object-contain shrink-0" /><span>교서</span>
         </button>
       </div>
 
@@ -913,7 +1017,7 @@ export const TownView: React.FC<TownViewProps> = ({
             className={'px-2 py-1 rounded-xl border-2 text-left shadow-md cursor-pointer active:scale-95 ' + (questReady ? 'ks-btn-green' : 'bg-[#fbf3df]/95 border-[#5c3a21] text-[#2d1b0e]')}
           >
             <div className="flex items-center gap-1">
-              {questReady ? <CheckCircle2 className="w-3 h-3 text-white shrink-0" /> : <Gift className="w-3 h-3 text-[#b8251a] shrink-0" />}
+              {questReady ? <AssetImg assetKey="icon_chest" alt="보상" className="w-4 h-4 object-contain shrink-0 animate-bounce" /> : <AssetImg assetKey="icon_scroll" alt="임무" className="w-4 h-4 object-contain shrink-0" />}
               <span className="text-[9.5px] font-black truncate max-w-[128px]">{questReady ? '보상: ' : ''}{currentQuest.title}</span>
             </div>
           </button>

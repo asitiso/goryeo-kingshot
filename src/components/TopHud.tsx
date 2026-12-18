@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
+import { Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
 import { formatNum, computeTotalPower } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
@@ -7,14 +7,18 @@ import { sound } from '../engine/sound';
 
 interface TopHudProps {
   state: GameState;
+  bgmEnabled: boolean;
   onToggleSound: () => void;
+  onToggleBgm: () => void;
   onOpenEdicts: () => void;
   onReset: () => void;
 }
 
 export const TopHud: React.FC<TopHudProps> = ({
   state,
+  bgmEnabled,
   onToggleSound,
+  onToggleBgm,
   onOpenEdicts,
   onReset,
 }) => {
@@ -54,7 +58,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md ks-res-pill w-fit">
-              <Crown className="w-3 h-3 text-[#ffd95e] shrink-0" />
+              <AssetImg assetKey="icon_power" alt="전투력" className="w-4 h-4 object-contain shrink-0 drop-shadow" />
               <span className="text-[11px] font-black text-[#ffe68a] game-outline-sm leading-none">
                 {formatNum(computeTotalPower(state))}
               </span>
@@ -68,21 +72,32 @@ export const TopHud: React.FC<TopHudProps> = ({
               sound.tap();
               onOpenEdicts();
             }}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 px-1.5 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer"
             title="민심 & 조정 교서"
           >
             <Smile className={`w-3.5 h-3.5 ${moraleColor}`} />
-            <span className={`text-[11px] font-black game-outline-sm ${moraleColor}`}>
+            <span className={`text-[10.5px] font-black game-outline-sm ${moraleColor}`}>
               {Math.round(state.morale)}%
             </span>
           </button>
 
           <button
-            onClick={() => {
-              onToggleSound();
-            }}
+            onClick={onToggleBgm}
+            className={`relative w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer ${
+              bgmEnabled && state.soundEnabled ? 'border-[#ffd95e]' : 'opacity-70'
+            }`}
+            title={bgmEnabled ? '고려 배경음악 끄기' : '고려 배경음악 켜기'}
+          >
+            <Music className={`w-3.5 h-3.5 ${bgmEnabled && state.soundEnabled ? 'text-[#7bf28a]' : 'text-[#c7b399]'}`} />
+            {(!bgmEnabled || !state.soundEnabled) && (
+              <span className="absolute w-4 h-0.5 bg-[#ff786e] rotate-45 rounded-full" />
+            )}
+          </button>
+
+          <button
+            onClick={onToggleSound}
             className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
-            title="사운드 켜기/끄기"
+            title="효과음 켜기/끄기"
           >
             {state.soundEnabled ? (
               <Volume2 className="w-3.5 h-3.5 text-[#ffd95e]" />

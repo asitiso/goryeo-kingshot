@@ -1091,7 +1091,7 @@ export const WaveDefenseCanvas: React.FC<WaveDefenseCanvasProps> = ({
               {result === 'victory' && !chestOpened ? (
                 <>
                   <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-b from-[#f0c96e] to-[#8c5814] border-2 border-[#fff2c6] flex items-center justify-center mb-3 shadow-[0_0_32px_rgba(240,201,110,0.65)] animate-pulse-ring">
-                    <Gift className="w-10 h-10 text-[#1a1004] animate-bounce" />
+                    <AssetImg assetKey="icon_chest" alt="승전 보물함" className="w-16 h-16 object-contain animate-bounce drop-shadow-lg" />
                   </div>
                   <h2 className="font-serif-kr text-xl font-black text-[#ffe6a3]">
                     {mode === 'tiger'

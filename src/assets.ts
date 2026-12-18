@@ -9,7 +9,7 @@ export const ASSETS: Record<string, AssetEntry> = {
   title_key_art: {
     webp: '/assets/title/key-art.webp',
     png: '/assets/title/key-art.png',
-    label: '고려 킹샷 타이틀',
+    label: '킹샷 고려 타이틀',
   },
   bg_town_map: {
     webp: '/assets/backgrounds/town-map.webp',
@@ -99,7 +99,7 @@ export const ASSETS: Record<string, AssetEntry> = {
     label: '객관',
   },
 
-  // Heroes (All 13 dedicated authentic Goryeo portraits)
+  // Heroes (All 15 dedicated authentic Goryeo portraits)
   hero_gang_gamchan: {
     webp: '/assets/heroes/gang-gamchan.webp',
     png: '/assets/heroes/gang-gamchan.png',
@@ -166,6 +166,16 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/heroes/ji-chaemun.png',
     label: '지채문',
   },
+  hero_jeong_ji: {
+    webp: '/assets/heroes/jeong-ji.webp',
+    png: '/assets/heroes/jeong-ji.png',
+    label: '정지 장군',
+  },
+  hero_bak_wi: {
+    webp: '/assets/heroes/bak-wi.webp',
+    png: '/assets/heroes/bak-wi.png',
+    label: '박위 장군',
+  },
 
   // Units & Enemies
   unit_infantry: {
@@ -214,6 +224,11 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/units/enemy-mongol_alpha.png',
     label: '몽골 기마병',
   },
+  unit_villager: {
+    webp: '/assets/units/villager-goryeo_alpha.webp',
+    png: '/assets/units/villager-goryeo_alpha.png',
+    label: '고려 백성',
+  },
 
   // Resource Icons
   icon_rice: {
@@ -245,6 +260,21 @@ export const ASSETS: Record<string, AssetEntry> = {
     webp: '/assets/icons/icon-celadon_alpha.webp',
     png: '/assets/icons/icon-celadon_alpha.png',
     label: '고려청자',
+  },
+  icon_chest: {
+    webp: '/assets/icons/icon-chest_alpha.webp',
+    png: '/assets/icons/icon-chest_alpha.png',
+    label: '고려 보물함',
+  },
+  icon_scroll: {
+    webp: '/assets/icons/icon-scroll_alpha.webp',
+    png: '/assets/icons/icon-scroll_alpha.png',
+    label: '조정 교서',
+  },
+  icon_power: {
+    webp: '/assets/icons/icon-power_alpha.webp',
+    png: '/assets/icons/icon-power_alpha.png',
+    label: '전투력 문장',
   },
 };
 
@@ -300,6 +330,13 @@ export function preloadBattleAssets() {
     'hero_bae_jungson',
     'hero_kim_yunhu',
     'hero_bak_seo',
+    'hero_wang_geon',
+    'hero_choe_yeong',
+    'hero_jeong_mongju',
+    'hero_ji_chaemun',
+    'hero_jeong_ji',
+    'hero_bak_wi',
+    'unit_villager',
     'icon_rice',
     'icon_eunbyeong',
   ].forEach((k) => getCanvasImage(k));

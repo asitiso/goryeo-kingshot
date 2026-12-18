@@ -24,7 +24,7 @@ export const BagView: React.FC<{ state: GameState; onUseItem: (id: string) => vo
   return (
     <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden">
       <div className="px-3.5 py-2.5 border-b border-[#c8a873]">
-        <h2 className="font-serif-kr text-sm font-black text-[#7d3f04]">보물 창고 (가방)</h2>
+        <div className="flex items-center gap-1.5"><AssetImg assetKey="icon_chest" alt="보물함" className="w-5 h-5 object-contain shrink-0" /><h2 className="font-serif-kr text-sm font-black text-[#7d3f04]">보물 창고 (가방)</h2></div>
         <p className="text-[10px] text-[#63452a]">가속령, 자원 상자, 병법 서책 및 고려청자 보물함</p>
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2">
@@ -79,7 +79,7 @@ const SHOP_OFFERS = [
   { id: 'xp_book', name: '병법 서책 x10', desc: '영웅 레벨업 경험치 서책', cost: 90, qty: 10, iconKey: 'icon_celadon' },
   { id: 'chest_rice', name: '개경 군량미 상자 x2', desc: '미곡 2,000 즉시 보급', cost: 70, qty: 2, iconKey: 'icon_rice' },
   { id: 'chest_iron', name: '고려 철광 상자 x2', desc: '철광 1,600 즉시 보급', cost: 85, qty: 2, iconKey: 'icon_iron' },
-  { id: 'celadon_box', name: '고려청자 보물함 x1', desc: '은병 + 미곡 + 철광 대보상', cost: 120, qty: 1, iconKey: 'icon_celadon' },
+  { id: 'celadon_box', name: '고려 나전칠기 보물함 x1', desc: '은병 + 미곡 + 철광 대보상', cost: 120, qty: 1, iconKey: 'icon_chest' },
 ];
 
 export const ShopView: React.FC<{
@@ -167,7 +167,7 @@ export const AllianceView: React.FC<{
             onClick={() => onAction('gift')}
             className="p-3 rounded-xl ks-btn-gold flex flex-col items-center gap-1 cursor-pointer"
           >
-            <Gift className="w-5 h-5" />
+            <AssetImg assetKey="icon_chest" alt="연맹 선물" className="w-6 h-6 object-contain drop-shadow" />
             <span className="text-xs font-black">연맹 선물 ({al.giftsAvailable})</span>
             <span className="text-[9px] opacity-90">자원 + 가속령 수령</span>
           </button>

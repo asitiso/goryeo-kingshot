@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { BottomNav } from './components/BottomNav';
@@ -16,16 +16,83 @@ import {
 import { CastleBattleModal } from './components/CastleBattleModal';
 import { GuidedOnboarding } from './components/GuidedOnboarding';
 import { useGameState } from './engine/useGameState';
+import { sound } from './engine/sound';
+import { computeTotalPower, formatNum } from './data/gameData';
+import { AssetImg } from './components/AssetImg';
 import type { BuildingId, MainTab } from './types';
 
 export default function App() {
   const game = useGameState();
+  const [bgmEnabled, setBgmEnabled] = useState(true);
+  const [powerBanner, setPowerBanner] = useState<{
+    id: number;
+    delta: number;
+    displayDelta: number;
+    total: number;
+  } | null>(null);
   const [started, setStarted] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>('town');
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingId | null>(null);
   const [combatMode, setCombatMode] = useState<UnifiedCombatMode>('standard');
   const [eventsTab, setEventsTab] = useState<'tiger' | 'waegu' | 'login' | 'calendar' | null>(null);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
+
+  useEffect(() => {
+    sound.setEnabled(game.state.soundEnabled);
+  }, [game.state.soundEnabled]);
+
+  useEffect(() => {
+    sound.setBgmEnabled(bgmEnabled);
+  }, [bgmEnabled]);
+
+  useEffect(() => {
+    const unlockAudio = () => {
+      if (game.state.soundEnabled && bgmEnabled) {
+        sound.startBgm();
+      }
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio);
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+  }, [game.state.soundEnabled, bgmEnabled]);
+
+  const totalPower = computeTotalPower(game.state);
+  const prevPowerRef = useRef<number>(totalPower);
+  const bannerTimerRef = useRef<number | null>(null);
+  const rollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const prev = prevPowerRef.current;
+    if (totalPower > prev && started) {
+      const gained = totalPower - prev;
+      sound.powerUp();
+      setPowerBanner((cur) => {
+        const nextDelta = (cur ? cur.delta : 0) + gained;
+        const startFrom = cur ? cur.displayDelta : 0;
+        const bannerId = Date.now();
+        if (rollRafRef.current) cancelAnimationFrame(rollRafRef.current);
+        const t0 = performance.now();
+        const dur = 460;
+        const step = (now: number) => {
+          const p = Math.min(1, (now - t0) / dur);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const val = Math.round(startFrom + (nextDelta - startFrom) * eased);
+          setPowerBanner((b) => (b && b.id === bannerId ? { ...b, displayDelta: val } : b));
+          if (p < 1) rollRafRef.current = requestAnimationFrame(step);
+        };
+        rollRafRef.current = requestAnimationFrame(step);
+        return { id: bannerId, delta: nextDelta, displayDelta: startFrom, total: totalPower };
+      });
+      if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = window.setTimeout(() => setPowerBanner(null), 2500);
+    }
+    prevPowerRef.current = totalPower;
+  }, [totalPower, started]);
 
   const hasSave =
     game.state.stats.upgradesDone > 0 ||
@@ -44,13 +111,15 @@ export default function App() {
       {/* 9:16 Mobile Full-Screen Viewport */}
       <div className="relative w-full h-full sm:max-w-[450px] sm:h-[100dvh] sm:border-x-4 sm:border-[#5c3a21] sm:shadow-[0_0_60px_rgba(0,0,0,0.85)] bg-[#f4e6c8] flex flex-col overflow-hidden">
         {!started ? (
-          <TitleScreen onStart={() => setStarted(true)} hasSave={hasSave} />
+          <TitleScreen onStart={() => { setStarted(true); if (game.state.soundEnabled && bgmEnabled) sound.startBgm(); }} hasSave={hasSave} />
         ) : (
           <>
             {/* Top Kingshot Wood HUD */}
             <TopHud
               state={game.state}
+              bgmEnabled={bgmEnabled}
               onToggleSound={game.toggleSound}
+              onToggleBgm={() => { setBgmEnabled((v) => !v); sound.tap(); }}
               onOpenEdicts={() => setSelectedBuilding('gwana')}
               onReset={game.resetGame}
             />
@@ -186,6 +255,36 @@ export default function App() {
               />
             )}
           </>
+        )}
+
+        {/* Kingshot Signature Animated +전투력 (Power-Up) Banner */}
+        {powerBanner && (
+          <div
+            key={powerBanner.id}
+            className="pointer-events-none absolute top-[88px] left-1/2 z-[65] animate-power-banner"
+          >
+            <div className="relative overflow-hidden flex items-center gap-2 px-4 py-1.5 rounded-2xl bg-gradient-to-b from-[#6e3a0f] via-[#4a2308] to-[#2e1404] border-2 border-[#ffd95e] shadow-[0_6px_22px_rgba(0,0,0,0.65),0_0_18px_rgba(255,217,94,0.45)]">
+              <div className="pointer-events-none absolute inset-0 animate-shimmer opacity-60" />
+              <AssetImg
+                assetKey="icon_power"
+                alt="전투력 상승"
+                className="relative z-10 w-8 h-8 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] shrink-0"
+              />
+              <div className="relative z-10 flex flex-col leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-black text-[#ffe7a3] tracking-wider game-outline-sm">
+                    전투력 상승!
+                  </span>
+                  <span className="text-[15px] font-black text-[#7bf28a] game-outline-sm tabular-nums">
+                    +{formatNum(powerBanner.displayDelta)}
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold text-[#ffd95e] game-outline-sm tabular-nums">
+                  총 전투력 {formatNum(powerBanner.total)}
+                </span>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Kingshot Warm Wood Toast Notification */}

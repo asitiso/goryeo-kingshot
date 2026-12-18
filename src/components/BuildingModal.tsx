@@ -234,7 +234,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
-                  <ScrollText className="w-4 h-4 text-[#944d06]" />
+                  <AssetImg assetKey="icon_scroll" alt="조정 교서" className="w-5 h-5 object-contain shrink-0" />
                   조정 교서 (6종 발령)
                 </h4>
                 <span className="text-[10px] text-[#9be8d2]">

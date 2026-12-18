@@ -19,7 +19,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart, hasSave }) =>
       {/* Fullscreen Sunlit Kingdom Rush Goryeo Key Art */}
       <AssetImg
         assetKey="title_key_art"
-        alt="고려 킹샷 타이틀"
+        alt="킹샷 고려 타이틀"
         className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
       />
 
@@ -34,12 +34,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart, hasSave }) =>
         <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full ks-wood-bar mb-3">
           <Sparkles className="w-3.5 h-3.5 text-[#ffd95e]" />
           <span className="text-[11px] font-black tracking-wider text-[#fff4d4] game-outline-sm">
-            고려시대 고증 · 킹샷 스타일 모바일 전략
+            고려시대 전략 성채 방어전
           </span>
         </div>
 
         <h1 className="font-serif-kr text-[44px] leading-none font-black tracking-tight text-[#ffe27a] game-outline drop-shadow-[0_6px_0_#4a2308]">
-          고려 킹샷
+          킹샷 고려
         </h1>
         <div className="mt-2 px-4 py-1 rounded-full ks-ribbon text-[11px] font-black tracking-[0.18em]">
           개경 수성전 · GORYEO KINGSHOT
