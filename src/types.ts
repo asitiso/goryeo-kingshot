@@ -788,6 +788,91 @@ export interface MysticTrialState {
   lastBattle: MysticTrialLastBattle | null;
 }
 
+
+// v25: Swordland Showdown (검역 대결전 — 연맹 거점 점령전)
+export type SwordlandBuildingId =
+  | 'north_sanctum'
+  | 'south_sanctum'
+  | 'north_shrine'
+  | 'east_shrine'
+  | 'west_shrine'
+  | 'south_shrine'
+  | 'bell_tower'
+  | 'royal_stables'
+  | 'sword_shrine'
+  | 'hall_of_reform'
+  | 'mercenary_camp';
+
+export type SwordlandOwner = 'ally' | 'enemy' | 'neutral';
+
+export interface SwordlandBuildingState {
+  id: SwordlandBuildingId;
+  owner: SwordlandOwner;
+  firstCapturedBy: SwordlandOwner | null;
+  garrisonPower: number;
+  captureProgress: number; // 0..100
+  garrisonedByMe: boolean;
+}
+
+export interface SwordlandBattleLog {
+  id: string;
+  buildingId: SwordlandBuildingId;
+  buildingName: string;
+  action: 'capture' | 'garrison' | 'mercenary';
+  victory: boolean;
+  relicsEarned: number;
+  enemyKilled: number;
+  timestamp: number;
+}
+
+export interface SwordlandState {
+  phase: 1 | 2;
+  elapsedMin: number;
+  personalRelics: number;
+  allianceRelics: number;
+  rivalRelics: number;
+  freeTeleports: number;
+  freeSpeedups: number;
+  teleportCooldownSec: number;
+  speedupBoostActive: boolean;
+  buildings: Record<SwordlandBuildingId, SwordlandBuildingState>;
+  claimedMilestones: number[];
+  logs: SwordlandBattleLog[];
+}
+
+// v25: 6-Slot Saved March Presets (부대 출정 프리셋 6슬롯)
+export interface MarchPresetSlot {
+  slot: 1 | 2 | 3 | 4 | 5 | 6;
+  name: string;
+  heroes: string[];
+  infPct: number;
+  cavPct: number;
+  arcPct: number;
+}
+
+// v25: Hero Generations & Historical Bonds (영웅 세대 도감 & 역사 인연)
+export interface HeroGenerationDef {
+  id: 'gen1' | 'gen2' | 'gen3';
+  name: string;
+  subtitle: string;
+  heroIds: string[];
+}
+
+export interface HeroBondDef {
+  id: string;
+  name: string;
+  desc: string;
+  heroIds: string[];
+  effectText: string;
+  bonuses: {
+    atkPct?: number;
+    defPct?: number;
+    lethalityPct?: number;
+    hpPct?: number;
+    marchSpeedPct?: number;
+  };
+}
+
 export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
 
 export interface GameState {
@@ -857,6 +942,8 @@ export interface GameState {
   truegold?: TruegoldState;
   island?: IslandState;
   mysticTrial?: MysticTrialState;
+  swordland?: SwordlandState;
+  marchPresets?: MarchPresetSlot[];
   storehouseSupply?: StorehouseSupplyState;
   wallGarrison?: WallGarrisonState;
   tavern?: TavernState;

@@ -1,4 +1,4 @@
-import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats, getIslandBonuses, getPetCombatBonuses, getTruegoldBonuses } from '../data/gameData';
+import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats, getIslandBonuses, getPetCombatBonuses, getTruegoldBonuses, getHeroBondBonuses } from '../data/gameData';
 import type { GameState, GovernorGearSlot, HeroGearSlot, RallyJoiner } from '../types';
 
 export type ExpeditionTroopType = 'infantry' | 'cavalry' | 'archer';
@@ -218,6 +218,13 @@ export function computeExpeditionAccountStats(state: GameState, heroIds: string[
       hpBonus += 0.1;
     }
   }
+
+  // v25: Hero Codex & Historical Bonds passive bonuses
+  const bondBonuses = getHeroBondBonuses(state);
+  atkBonus += bondBonuses.atkPct / 100;
+  defBonus += bondBonuses.defPct / 100;
+  lethalityBonus += bondBonuses.lethalityPct / 100;
+  hpBonus += bondBonuses.hpPct / 100;
 
   return {
     atkPct: Number((1 + atkBonus).toFixed(2)),

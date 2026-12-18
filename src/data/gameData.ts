@@ -6,6 +6,12 @@ import type {
   MysticRatioId,
   MysticTrialStageId,
   MysticTrialState,
+  SwordlandBuildingId,
+  SwordlandBuildingState,
+  SwordlandState,
+  MarchPresetSlot,
+  HeroGenerationDef,
+  HeroBondDef,
   AllianceMobilizationState,
   AllianceTechBranch,
   KhitanVengeanceState,
@@ -2591,6 +2597,8 @@ export function createInitialGameState(): GameState {
     truegold: createInitialTruegoldState(),
     island: createInitialIslandState(),
     mysticTrial: createInitialMysticTrialState(),
+    swordland: createInitialSwordlandState(),
+    marchPresets: createInitialMarchPresets(),
     wallGarrison: createInitialWallGarrison(),
     tavern: {
       normalFreeUsed: false,
@@ -4582,5 +4590,340 @@ export function createInitialMysticTrialState(): MysticTrialState {
     selectedRatio: 'balanced',
     attemptsLeft: 5,
     lastBattle: null,
+  };
+}
+
+
+// =========================================================================
+// v25: 검역 대결전 (Swordland Showdown) · 6슬롯 출정 프리셋 · 영웅 세대 도감 & 역사 인연
+// =========================================================================
+export interface SwordlandBuildingDef {
+  id: SwordlandBuildingId;
+  name: string;
+  phase: 1 | 2;
+  x: number; // 0..100 SVG coordinate
+  y: number; // 0..100 SVG coordinate
+  firstAllianceRelics: number;
+  firstPersonalRelics: number;
+  relicsPerMin: number;
+  buffLabel: string;
+  enemyScale: number;
+  tier: 'sanctum' | 'shrine' | 'special' | 'core';
+}
+
+export const SWORDLAND_BUILDINGS: SwordlandBuildingDef[] = [
+  {
+    id: 'north_sanctum',
+    name: '북부 성소',
+    phase: 1,
+    x: 50,
+    y: 12,
+    firstAllianceRelics: 2400,
+    firstPersonalRelics: 1200,
+    relicsPerMin: 120,
+    buffLabel: '연맹 유물 분당 +120',
+    enemyScale: 0.72,
+    tier: 'sanctum',
+  },
+  {
+    id: 'south_sanctum',
+    name: '남부 성소',
+    phase: 1,
+    x: 50,
+    y: 88,
+    firstAllianceRelics: 2400,
+    firstPersonalRelics: 1200,
+    relicsPerMin: 120,
+    buffLabel: '연맹 유물 분당 +120',
+    enemyScale: 0.72,
+    tier: 'sanctum',
+  },
+  {
+    id: 'north_shrine',
+    name: '북부 사원',
+    phase: 1,
+    x: 20,
+    y: 22,
+    firstAllianceRelics: 1400,
+    firstPersonalRelics: 700,
+    relicsPerMin: 75,
+    buffLabel: '연맹 유물 분당 +75',
+    enemyScale: 0.58,
+    tier: 'shrine',
+  },
+  {
+    id: 'east_shrine',
+    name: '동부 사원',
+    phase: 1,
+    x: 82,
+    y: 28,
+    firstAllianceRelics: 1400,
+    firstPersonalRelics: 700,
+    relicsPerMin: 75,
+    buffLabel: '연맹 유물 분당 +75',
+    enemyScale: 0.58,
+    tier: 'shrine',
+  },
+  {
+    id: 'west_shrine',
+    name: '서부 사원',
+    phase: 1,
+    x: 18,
+    y: 72,
+    firstAllianceRelics: 1400,
+    firstPersonalRelics: 700,
+    relicsPerMin: 75,
+    buffLabel: '연맹 유물 분당 +75',
+    enemyScale: 0.58,
+    tier: 'shrine',
+  },
+  {
+    id: 'south_shrine',
+    name: '남부 사원',
+    phase: 1,
+    x: 80,
+    y: 78,
+    firstAllianceRelics: 1400,
+    firstPersonalRelics: 700,
+    relicsPerMin: 75,
+    buffLabel: '연맹 유물 분당 +75',
+    enemyScale: 0.58,
+    tier: 'shrine',
+  },
+  {
+    id: 'bell_tower',
+    name: '종루',
+    phase: 1,
+    x: 18,
+    y: 48,
+    firstAllianceRelics: 1800,
+    firstPersonalRelics: 900,
+    relicsPerMin: 90,
+    buffLabel: '점령 시간 -50%',
+    enemyScale: 0.68,
+    tier: 'special',
+  },
+  {
+    id: 'royal_stables',
+    name: '왕실 마구간',
+    phase: 1,
+    x: 82,
+    y: 52,
+    firstAllianceRelics: 1800,
+    firstPersonalRelics: 900,
+    relicsPerMin: 90,
+    buffLabel: '순간이동 쿨타임 -50%',
+    enemyScale: 0.68,
+    tier: 'special',
+  },
+  {
+    id: 'sword_shrine',
+    name: '검의 신전',
+    phase: 2,
+    x: 50,
+    y: 50,
+    firstAllianceRelics: 9000,
+    firstPersonalRelics: 4500,
+    relicsPerMin: 360,
+    buffLabel: '최초 점령 연맹 +9,000 · 개인 +4,500',
+    enemyScale: 0.96,
+    tier: 'core',
+  },
+  {
+    id: 'hall_of_reform',
+    name: '개혁의 전당',
+    phase: 2,
+    x: 34,
+    y: 33,
+    firstAllianceRelics: 3600,
+    firstPersonalRelics: 1800,
+    relicsPerMin: 160,
+    buffLabel: '부대 피해 +15% · 받는 피해 -15%',
+    enemyScale: 0.84,
+    tier: 'core',
+  },
+  {
+    id: 'mercenary_camp',
+    name: '용병 진영',
+    phase: 2,
+    x: 66,
+    y: 67,
+    firstAllianceRelics: 2600,
+    firstPersonalRelics: 1300,
+    relicsPerMin: 130,
+    buffLabel: '지원군 출격 · 추가 유물 획득',
+    enemyScale: 0.78,
+    tier: 'core',
+  },
+];
+
+export const SWORDLAND_BUILDING_MAP: Record<SwordlandBuildingId, SwordlandBuildingDef> =
+  SWORDLAND_BUILDINGS.reduce((acc, b) => {
+    acc[b.id] = b;
+    return acc;
+  }, {} as Record<SwordlandBuildingId, SwordlandBuildingDef>);
+
+export const SWORDLAND_MILESTONES = [
+  { pts: 1500, label: '1,500', rewardLabel: '은병 120 · 가속령 3', eunbyeong: 120, speedups: 3, hammers: 0, truegold: 0, shards: 0 },
+  { pts: 4000, label: '4,000', rewardLabel: '은병 200 · 단조 망치 4', eunbyeong: 200, speedups: 4, hammers: 4, truegold: 0, shards: 0 },
+  { pts: 8000, label: '8,000', rewardLabel: '은병 320 · 진금 10', eunbyeong: 320, speedups: 5, hammers: 5, truegold: 10, shards: 0 },
+  { pts: 14000, label: '14,000', rewardLabel: '은병 480 · 강감찬 조각 8', eunbyeong: 480, speedups: 6, hammers: 6, truegold: 14, shards: 8 },
+  { pts: 22000, label: '22,000', rewardLabel: '은병 750 · 진금 20 · 조각 15', eunbyeong: 750, speedups: 10, hammers: 10, truegold: 20, shards: 15 },
+];
+
+export function createInitialSwordlandState(): SwordlandState {
+  const buildings = {} as Record<SwordlandBuildingId, SwordlandBuildingState>;
+  for (const def of SWORDLAND_BUILDINGS) {
+    const initialOwner =
+      def.id === 'north_shrine'
+        ? 'ally'
+        : def.id === 'east_shrine' || def.id === 'south_sanctum'
+        ? 'enemy'
+        : 'neutral';
+    buildings[def.id] = {
+      id: def.id,
+      owner: initialOwner,
+      firstCapturedBy: initialOwner === 'neutral' ? null : initialOwner,
+      garrisonPower: Math.round(12500 * def.enemyScale),
+      captureProgress: initialOwner === 'neutral' ? 0 : 100,
+      garrisonedByMe: def.id === 'north_shrine',
+    };
+  }
+  return {
+    phase: 1,
+    elapsedMin: 0,
+    personalRelics: 600,
+    allianceRelics: 2800,
+    rivalRelics: 3100,
+    freeTeleports: 5,
+    freeSpeedups: 6,
+    teleportCooldownSec: 0,
+    speedupBoostActive: false,
+    buildings,
+    claimedMilestones: [],
+    logs: [],
+  };
+}
+
+export function createInitialMarchPresets(): MarchPresetSlot[] {
+  return [
+    { slot: 1, name: '집결 공격', heroes: ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu'], infPct: 50, cavPct: 20, arcPct: 30 },
+    { slot: 2, name: '성채 방진', heroes: ['bak_seo', 'kim_yunhu', 'gang_gamchan'], infPct: 60, cavPct: 20, arcPct: 20 },
+    { slot: 3, name: '대호 극딜', heroes: ['yang_gyu', 'choe_museon', 'gang_gamchan'], infPct: 10, cavPct: 10, arcPct: 80 },
+    { slot: 4, name: '기병 돌파', heroes: ['yun_gwan', 'wang_geon', 'ji_chaemun'], infPct: 30, cavPct: 50, arcPct: 20 },
+    { slot: 5, name: '자원 채집', heroes: ['seo_hee', 'bak_seo', 'bae_jungson'], infPct: 40, cavPct: 30, arcPct: 30 },
+    { slot: 6, name: '사용자 지정', heroes: ['gang_gamchan', 'yang_gyu', 'seo_hee'], infPct: 50, cavPct: 20, arcPct: 30 },
+  ];
+}
+
+export const HERO_GENERATIONS: HeroGenerationDef[] = [
+  {
+    id: 'gen1',
+    name: '제1세대 건국 공신',
+    subtitle: '개국과 강동 6주의 초석을 다진 고려 개국 명장',
+    heroIds: ['wang_geon', 'seo_hee', 'ji_chaemun', 'bak_seo', 'jeong_mongju'],
+  },
+  {
+    id: 'gen2',
+    name: '제2세대 거란 항쟁',
+    subtitle: '귀주대첩과 항몽 수성전으로 나라를 지켜낸 구국 명장',
+    heroIds: ['gang_gamchan', 'yang_gyu', 'kim_yunhu', 'bae_jungson', 'choe_yeong'],
+  },
+  {
+    id: 'gen3',
+    name: '제3세대 별무반 원정',
+    subtitle: '동북 9성 개척과 화포 수군 혁신을 이끈 원정 명장',
+    heroIds: ['yun_gwan', 'cheok_jungyeong', 'choe_museon', 'jeong_ji', 'bak_wi'],
+  },
+];
+
+export const HERO_BONDS: HeroBondDef[] = [
+  {
+    id: 'gwiju_heroes',
+    name: '귀주대첩의 영웅들',
+    desc: '거란 대군을 격파하고 개경을 지켜낸 여요전쟁의 전설적 명장들',
+    heroIds: ['gang_gamchan', 'yang_gyu', 'ji_chaemun'],
+    effectText: '부대 공격력 +6%',
+    bonuses: { atkPct: 6 },
+  },
+  {
+    id: 'iron_wall_defense',
+    name: '고려 철벽 수성진',
+    desc: '귀주성과 처인성에서 난공불락의 수성 신화를 쓴 고려 방어 명장들',
+    heroIds: ['bak_seo', 'kim_yunhu'],
+    effectText: '부대 방어력 +6%',
+    bonuses: { defPct: 6 },
+  },
+  {
+    id: 'byeolmuban_expedition',
+    name: '별무반 여진 정벌',
+    desc: '별무반을 창설하고 동북 9성을 개척한 고려 최강 원정 사령관들',
+    heroIds: ['yun_gwan', 'cheok_jungyeong'],
+    effectText: '부대 살상력 +6%',
+    bonuses: { lethalityPct: 6 },
+  },
+  {
+    id: 'diplomacy_and_defense',
+    name: '외교와 국방의 기둥',
+    desc: '강동 6주 외교 담판과 화통도감 창설로 고려의 국격을 세운 두 거목',
+    heroIds: ['seo_hee', 'choe_museon'],
+    effectText: '부대 체력 +6%',
+    bonuses: { hpPct: 6 },
+  },
+  {
+    id: 'gaegyeong_royal_archers',
+    name: '개경 호국 신궁대',
+    desc: '태조의 기상과 진포·관음포 화포 신궁으로 바다와 육지를 제압한 정예군',
+    heroIds: ['wang_geon', 'jeong_ji', 'bak_wi'],
+    effectText: '전군 행군 속도 +8% · 공격력 +4%',
+    bonuses: { marchSpeedPct: 8, atkPct: 4 },
+  },
+];
+
+export function getHeroBondBonuses(state: GameState): {
+  atkPct: number;
+  defPct: number;
+  lethalityPct: number;
+  hpPct: number;
+  marchSpeedPct: number;
+  unlockedBondIds: string[];
+  totalUnlockedHeroes: number;
+  totalHeroes: number;
+  collectionPct: number;
+} {
+  const totalHeroes = HERO_LIST.length;
+  const totalUnlockedHeroes = HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked).length;
+  // Passive collection bonus: +0.5% atk & def per owned hero
+  const collectionPct = Number((totalUnlockedHeroes * 0.5).toFixed(1));
+
+  let atkPct = collectionPct;
+  let defPct = collectionPct;
+  let lethalityPct = 0;
+  let hpPct = 0;
+  let marchSpeedPct = 0;
+  const unlockedBondIds: string[] = [];
+
+  for (const bond of HERO_BONDS) {
+    const allOwned = bond.heroIds.every((id) => Boolean(state.heroes[id]?.unlocked));
+    if (allOwned) {
+      unlockedBondIds.push(bond.id);
+      atkPct += bond.bonuses.atkPct || 0;
+      defPct += bond.bonuses.defPct || 0;
+      lethalityPct += bond.bonuses.lethalityPct || 0;
+      hpPct += bond.bonuses.hpPct || 0;
+      marchSpeedPct += bond.bonuses.marchSpeedPct || 0;
+    }
+  }
+
+  return {
+    atkPct: Number(atkPct.toFixed(1)),
+    defPct: Number(defPct.toFixed(1)),
+    lethalityPct: Number(lethalityPct.toFixed(1)),
+    hpPct: Number(hpPct.toFixed(1)),
+    marchSpeedPct: Number(marchSpeedPct.toFixed(1)),
+    unlockedBondIds,
+    totalUnlockedHeroes,
+    totalHeroes,
+    collectionPct,
   };
 }

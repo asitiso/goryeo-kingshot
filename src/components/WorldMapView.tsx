@@ -25,6 +25,8 @@ interface WorldMapViewProps {
   onSpeedupMarch: (marchId: string) => void;
   onMarkReportsRead: () => void;
   onOpenCastleBattle: () => void;
+  onOpenSwordland?: () => void;
+  onSaveMarchPreset?: (slot: 1 | 2 | 3 | 4 | 5 | 6, payload: { name?: string; heroes: string[]; infPct: number; cavPct: number; arcPct: number }) => void;
   onOpenPets?: () => void;
   onExpandZone: () => void;
   onRefillStamina: (mode: 'item' | 'eunbyeong') => void;
@@ -75,7 +77,7 @@ function getRegionName(cx: number, cy: number): string {
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
   state, onDispatchMarch,
   onSpeedupMarch,
-  onMarkReportsRead, onOpenCastleBattle, onOpenPets, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
+  onMarkReportsRead, onOpenCastleBattle, onOpenSwordland, onSaveMarchPreset, onOpenPets, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState({ x: MAP_SIZE * 0.5, y: MAP_SIZE * 0.5, zoom: 0.56 });
@@ -621,6 +623,16 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           <Crown className="w-3.5 h-3.5 text-[#ffe478]" />
           <span>왕성전</span>
         </button>
+        {onOpenSwordland && (
+          <button
+            data-testid="world-swordland-btn"
+            onClick={() => { sound.tap(); onOpenSwordland(); }}
+            className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md"
+          >
+            <Swords className="w-3.5 h-3.5 text-[#5a2208]" />
+            <span>검역전</span>
+          </button>
+        )}
         {onOpenPets && (
           <button
             data-testid="world-pets-btn"
@@ -1003,6 +1015,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           state={state}
           tile={marchModalTile}
           onClose={() => setMarchModalTile(null)}
+          onSavePreset={onSaveMarchPreset}
           onConfirmMarch={(cfg) => onDispatchMarch(marchModalTile, cfg)}
         />
       )}

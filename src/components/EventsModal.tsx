@@ -82,6 +82,7 @@ export const EventsModal: React.FC<{
   onStartWaeguDefense: () => void;
   onClaimMilestone: (eventId: EventCenterId, milestone: number) => void;
   onOpenCastleBattle?: () => void;
+  onOpenSwordland?: () => void;
   onSetKhitanDifficulty?: (level: number) => void;
   onSetKhitanStrategy?: (strategy: KhitanDefenseStrategy) => void;
   onDefendKhitanWaves?: (count: 1 | 5) => void;
@@ -106,6 +107,7 @@ export const EventsModal: React.FC<{
   onStartWaeguDefense,
   onClaimMilestone,
   onOpenCastleBattle,
+  onOpenSwordland,
   onSetKhitanDifficulty,
   onSetKhitanStrategy,
   onDefendKhitanWaves,
@@ -295,20 +297,35 @@ export const EventsModal: React.FC<{
           </button>
         </div>
 
-        {/* v22 King's Castle & Sanctuary Battle Banner */}
-        {onOpenCastleBattle && (
-          <div className="px-2.5 pt-2 bg-[#e6d0a6] shrink-0">
-            <button
-              data-testid="events-open-castle-battle"
-              onClick={() => {
-                sound.tap();
-                onOpenCastleBattle();
-              }}
-              className="w-full px-3 py-1.5 rounded-xl ks-btn-red text-[10.5px] font-black flex items-center justify-between cursor-pointer"
-            >
-              <span>개경 황성 · 성역 쟁탈전 (점령 {state.castleBattle.captureProgress}%)</span>
-              <span className="px-1.5 py-0.5 rounded bg-[#4a100c] text-[#ffe478] text-[9px]">출정하기</span>
-            </button>
+        {/* v22 King's Castle & v25 Swordland Showdown Banners */}
+        {(onOpenCastleBattle || onOpenSwordland) && (
+          <div className="px-2.5 pt-2 bg-[#e6d0a6] shrink-0 grid grid-cols-2 gap-1.5">
+            {onOpenCastleBattle && (
+              <button
+                data-testid="events-open-castle-battle"
+                onClick={() => {
+                  sound.tap();
+                  onOpenCastleBattle();
+                }}
+                className="px-2 py-1.5 rounded-xl ks-btn-red text-[10px] font-black flex items-center justify-between gap-1 cursor-pointer"
+              >
+                <span className="truncate">황성 쟁탈전 ({state.castleBattle.captureProgress}%)</span>
+                <span className="px-1 py-0.5 rounded bg-[#4a100c] text-[#ffe478] text-[8.5px] shrink-0">출정</span>
+              </button>
+            )}
+            {onOpenSwordland && (
+              <button
+                data-testid="events-open-swordland"
+                onClick={() => {
+                  sound.tap();
+                  onOpenSwordland();
+                }}
+                className="px-2 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center justify-between gap-1 cursor-pointer"
+              >
+                <span className="truncate">검역 대결전</span>
+                <span className="px-1 py-0.5 rounded bg-[#4a2b13] text-[#ffe478] text-[8.5px] shrink-0">거점전</span>
+              </button>
+            )}
           </div>
         )}
 

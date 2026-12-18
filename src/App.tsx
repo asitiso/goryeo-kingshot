@@ -22,6 +22,7 @@ import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
 import { GovernorProfileModal, StorehouseSupplyModal, VipModal } from './components/GovernorVipModals';
 import { CastleBattleModal } from './components/CastleBattleModal';
+import { SwordlandModal } from './components/SwordlandModal';
 import { EmbassyModal } from './components/EmbassyModal';
 import { PetModal } from './components/PetModal';
 import { TruegoldModal } from './components/TruegoldModal';
@@ -52,6 +53,7 @@ export default function App() {
   const [eventsTab, setEventsTab] = useState<EventsModalTabId | null>(null);
   const [showSupply, setShowSupply] = useState(false);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
+  const [showSwordland, setShowSwordland] = useState(false);
   const [showEmbassy, setShowEmbassy] = useState(false);
   const [showPets, setShowPets] = useState(false);
   const [showTruegold, setShowTruegold] = useState(false);
@@ -206,6 +208,8 @@ export default function App() {
                   onSpeedupMarch={game.speedupMarch}
                   onMarkReportsRead={game.markMarchReportsRead}
                   onOpenCastleBattle={() => setShowCastleBattle(true)}
+                  onOpenSwordland={() => setShowSwordland(true)}
+                  onSaveMarchPreset={game.saveMarchPreset}
                   onOpenPets={() => setShowPets(true)}
                   onExpandZone={game.expandWorldZone}
                   onRefillStamina={game.refillStamina}
@@ -352,6 +356,10 @@ export default function App() {
                   setEventsTab(null);
                   setShowCastleBattle(true);
                 }}
+                onOpenSwordland={() => {
+                  setEventsTab(null);
+                  setShowSwordland(true);
+                }}
               />
             )}
 
@@ -474,6 +482,18 @@ export default function App() {
             )}
 
             {/* Castle Battle & KvK Modal */}
+            {showSwordland && (
+              <SwordlandModal
+                state={game.state}
+                onClose={() => setShowSwordland(false)}
+                onAttackBuilding={game.attackSwordlandBuilding}
+                onUseTeleport={game.useSwordlandTeleport}
+                onUseSpeedup={game.useSwordlandSpeedup}
+                onUnlockPhase2={game.unlockSwordlandPhase2}
+                onClaimMilestone={game.claimSwordlandMilestone}
+              />
+            )}
+
             {showCastleBattle && (
               <CastleBattleModal
                 state={game.state}

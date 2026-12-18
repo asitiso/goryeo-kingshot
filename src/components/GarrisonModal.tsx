@@ -6,6 +6,7 @@ import {
   HERO_LIST,
   computeWallGarrisonPower,
   createInitialWallGarrison,
+  createInitialMarchPresets,
   formatNum,
   getHeroDualSkills,
   getHeroStats,
@@ -139,6 +140,36 @@ export const GarrisonModal: React.FC<{
                 className="h-full bg-gradient-to-r from-[#28943c] via-[#4cd662] to-[#9cf58b] transition-all duration-300"
                 style={{ width: durPct + '%' }}
               />
+            </div>
+          </div>
+
+          {/* v25: 6-Slot Quick Preset Load */}
+          <div className="ks-card rounded-2xl p-2 space-y-1.5" data-testid="garrison-preset-bar">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-black text-[#2d1b0e]">출정 프리셋 빠른 불러오기 (6슬롯)</span>
+              <span className="text-[9px] font-bold text-[#7c562c]">1탭 주둔 영웅 적용</span>
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {(state.marchPresets && state.marchPresets.length === 6
+                ? state.marchPresets
+                : createInitialMarchPresets()
+              ).map((p) => (
+                <button
+                  key={p.slot}
+                  type="button"
+                  data-testid={'garrison-preset-slot-' + p.slot}
+                  onClick={() => {
+                    sound.tap();
+                    const valid = p.heroes.filter((id) => state.heroes[id]?.unlocked);
+                    const fallback = unlockedHeroes.map((h) => h.id).filter((id) => !valid.includes(id));
+                    onSetHeroes([...valid, ...fallback].slice(0, 3));
+                  }}
+                  className="py-1 rounded-lg ks-card-inset border border-[#b98d4b] hover:bg-[#fff6dc] text-center cursor-pointer"
+                >
+                  <div className="text-[10.5px] font-black text-[#2d1b0e] leading-none">{p.slot}</div>
+                  <div className="text-[7px] font-bold text-[#6a4420] truncate px-0.5 mt-0.5">{p.name.split(' ')[0]}</div>
+                </button>
+              ))}
             </div>
           </div>
 

@@ -4,6 +4,7 @@ import {
   HEROES,
   HERO_LIST,
   TROOP_RATIO_PRESETS,
+  createInitialMarchPresets,
   formatNum,
   getHeroDualSkills,
   getHeroStats,
@@ -17,6 +18,10 @@ interface WorldMarchModalProps {
   state: GameState;
   tile: WorldTile;
   onClose: () => void;
+  onSavePreset?: (
+    slot: 1 | 2 | 3 | 4 | 5 | 6,
+    payload: { name?: string; heroes: string[]; infPct: number; cavPct: number; arcPct: number }
+  ) => void;
   onConfirmMarch: (config: {
     heroes: string[];
     troopMix: { infantry: number; cavalry: number; archer: number };
@@ -29,6 +34,7 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
   state,
   tile,
   onClose,
+  onSavePreset,
   onConfirmMarch,
 }) => {
   const unlocked = useMemo(() => HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked), [state.heroes]);
@@ -38,6 +44,11 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
   });
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
   const [activePresetId, setActivePresetId] = useState<string>('balanced');
+  const savedPresets = useMemo(
+    () => (state.marchPresets && state.marchPresets.length === 6 ? state.marchPresets : createInitialMarchPresets()),
+    [state.marchPresets]
+  );
+  const [activeSlot, setActiveSlot] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
 
   const maxInf = Math.max(10, state.troops.infantry.count);
   const maxCav = Math.max(10, state.troops.cavalry.count);
@@ -52,6 +63,35 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
   };
 
   const [troopMix, setTroopMix] = useState(() => computeFromRatio(50, 20, 30));
+
+  const loadSavedSlot = (slotNum: 1 | 2 | 3 | 4 | 5 | 6) => {
+    const slotDef = savedPresets.find((p) => p.slot === slotNum);
+    if (!slotDef) return;
+    sound.tap();
+    setActiveSlot(slotNum);
+    setActivePresetId('custom_slot_' + slotNum);
+    const validHeroes = slotDef.heroes.filter((id) => state.heroes[id]?.unlocked);
+    const fallbackHeroes = unlocked.map((h) => h.id).filter((id) => !validHeroes.includes(id));
+    const mergedHeroes = [...validHeroes, ...fallbackHeroes].slice(0, 3);
+    setSelectedHeroes(mergedHeroes);
+    setTroopMix(computeFromRatio(slotDef.infPct, slotDef.cavPct, slotDef.arcPct));
+  };
+
+  const handleSaveCurrentSlot = () => {
+    if (!onSavePreset) return;
+    const sum = Math.max(1, troopMix.infantry + troopMix.cavalry + troopMix.archer);
+    const infPct = Math.round((troopMix.infantry / sum) * 100);
+    const cavPct = Math.round((troopMix.cavalry / sum) * 100);
+    const arcPct = Math.max(0, 100 - infPct - cavPct);
+    const curSlot = savedPresets.find((p) => p.slot === activeSlot);
+    onSavePreset(activeSlot, {
+      name: curSlot?.name,
+      heroes: selectedHeroes.slice(0, 3),
+      infPct,
+      cavPct,
+      arcPct,
+    });
+  };
 
   const applyPreset = (preset: (typeof TROOP_RATIO_PRESETS)[number]) => {
     sound.tap();
@@ -104,6 +144,59 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {/* v25: 6-Slot Saved March Formation Presets */}
+          <div className="ks-card rounded-xl p-2 border-2 border-[#c89649] space-y-1.5" data-testid="march-presets-bar">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-black text-[#2d1b0e] truncate">
+                부대 출정 프리셋 · {activeSlot}번 {savedPresets.find((p) => p.slot === activeSlot)?.name}
+              </span>
+              {onSavePreset && (
+                <button
+                  type="button"
+                  data-testid="march-preset-save-btn"
+                  onClick={handleSaveCurrentSlot}
+                  className="px-2 py-0.5 rounded-lg ks-btn-green text-[9.5px] font-black cursor-pointer shrink-0"
+                >
+                  현재 편성 저장
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {savedPresets.map((p) => {
+                const isSel = activeSlot === p.slot;
+                return (
+                  <button
+                    key={p.slot}
+                    type="button"
+                    data-testid={'march-preset-slot-' + p.slot}
+                    onClick={() => loadSavedSlot(p.slot)}
+                    className={[
+                      'py-1 rounded-lg text-center cursor-pointer transition-all',
+                      isSel
+                        ? 'ks-btn-gold text-[#2b1504]'
+                        : 'ks-card-inset text-[#4a2b13] border border-[#b98d4b]',
+                    ].join(' ')}
+                  >
+                    <div className="text-[11px] font-black leading-none">{p.slot}</div>
+                    <div className="text-[7.5px] font-bold truncate px-0.5 mt-0.5 opacity-90">
+                      {p.name.split(' ')[0]}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {(() => {
+              const cur = savedPresets.find((p) => p.slot === activeSlot);
+              if (!cur) return null;
+              return (
+                <div className="text-[9px] font-bold text-[#6a4420] flex items-center justify-between px-0.5">
+                  <span>저장 비율: 보 {cur.infPct}% · 기 {cur.cavPct}% · 궁 {cur.arcPct}%</span>
+                  <span>1탭 불러오기</span>
+                </div>
+              );
+            })()}
+          </div>
+
           {/* 3-Hero Formation */}
           <div className="ks-card rounded-xl p-2.5 border border-[#c8a873]">
             <div className="flex items-center justify-between mb-1.5">

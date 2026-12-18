@@ -23,6 +23,9 @@ import {
   getHeroDualSkills,
   getHeroExclusiveWeapon,
   getHeroStats,
+  HERO_GENERATIONS,
+  HERO_BONDS,
+  getHeroBondBonuses,
 } from '../data/gameData';
 import type { GameState, HeroGearSlot } from '../types';
 import { AssetImg } from './AssetImg';
@@ -42,7 +45,7 @@ interface HeroesViewProps {
   onOpenPets?: () => void;
 }
 
-type TopSubTab = 'roster' | 'drill';
+type TopSubTab = 'roster' | 'drill' | 'codex';
 type InnerTab = 'skills' | 'gear' | 'star';
 
 const ROLE_META: Record<
@@ -172,7 +175,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-1">
           <button
             onClick={() => {
               sound.tap();
@@ -180,14 +183,14 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
             }}
             data-testid="heroes-tab-roster"
             className={[
-              'py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all',
+              'py-1.5 px-1 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap',
               topTab === 'roster'
                 ? 'ks-btn-gold'
                 : 'bg-[#3e2412]/80 border border-[#8f6439] text-[#f3dfb8]',
             ].join(' ')}
           >
-            <Swords className="w-3.5 h-3.5" />
-            <span>명장 도감 ({unlockedHeroes.length}/{HERO_LIST.length})</span>
+            <Swords className="w-3 h-3 shrink-0" />
+            <span>명장 육성 ({unlockedHeroes.length}/{HERO_LIST.length})</span>
           </button>
           <button
             onClick={() => {
@@ -196,14 +199,30 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
             }}
             data-testid="heroes-tab-drill"
             className={[
-              'py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all',
+              'py-1.5 px-1 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap',
               topTab === 'drill'
                 ? 'ks-btn-celadon'
                 : 'bg-[#3e2412]/80 border border-[#8f6439] text-[#f3dfb8]',
             ].join(' ')}
           >
-            <Users className="w-3.5 h-3.5" />
-            <span>훈련소 · 동기화 Lv.{drillInfo.syncLevel}</span>
+            <Users className="w-3 h-3 shrink-0" />
+            <span>훈련소 Lv.{drillInfo.syncLevel}</span>
+          </button>
+          <button
+            onClick={() => {
+              sound.tap();
+              setTopTab('codex');
+            }}
+            data-testid="heroes-tab-codex"
+            className={[
+              'py-1.5 px-1 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all whitespace-nowrap',
+              topTab === 'codex'
+                ? 'ks-btn-gold'
+                : 'bg-[#3e2412]/80 border border-[#8f6439] text-[#f3dfb8]',
+            ].join(' ')}
+          >
+            <BookOpen className="w-3 h-3 shrink-0" />
+            <span>도감 · 인연</span>
           </button>
         </div>
       </div>
@@ -781,6 +800,224 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
       {/* ============================================================
           TAB 2: 훈련소 (DRILL CAMP — Top 5 Instructors + Free Level Sync)
          ============================================================ */}
+      {/* ============================================================
+          v25 TAB 3: 영웅 세대 도감 & 고려 역사 인연 버프
+         ============================================================ */}
+      {topTab === 'codex' && (() => {
+        const bondInfo = getHeroBondBonuses(state);
+        const collectRatio = Math.round((bondInfo.totalUnlockedHeroes / bondInfo.totalHeroes) * 100);
+        return (
+          <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2.5 pb-4" data-testid="heroes-codex-panel">
+            {/* Collection Progress & Passive Stat Summary */}
+            <div className="ks-card rounded-2xl p-3 space-y-2 border-2 border-[#c89649]">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[13px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                    <BookOpen className="w-4 h-4 text-[#8a4706]" />
+                    <span>고려 명장 도감 수집률</span>
+                  </h3>
+                  <p className="text-[9.5px] font-bold text-[#6a4420]">
+                    보유 명장 및 활성화된 역사 인연 버프가 모든 원정 전투에 자동 적용됩니다
+                  </p>
+                </div>
+                <div className="px-2.5 py-1 rounded-xl bg-[#4a2b13] border border-[#f5b427] text-center shrink-0">
+                  <div className="text-[12px] font-black text-[#ffe478] tabular-nums">
+                    {bondInfo.totalUnlockedHeroes}/{bondInfo.totalHeroes}
+                  </div>
+                  <div className="text-[8px] font-bold text-[#f5e2bf]">{collectRatio}%</div>
+                </div>
+              </div>
+
+              <div className="h-2.5 rounded-full bg-[#4a2b13]/25 border border-[#a97d42] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#d88919] to-[#ffd95e] transition-all"
+                  style={{ width: collectRatio + '%' }}
+                />
+              </div>
+
+              <div className="grid grid-cols-5 gap-1 text-center pt-0.5">
+                <div className="ks-card-inset rounded-lg py-1 px-0.5">
+                  <div className="text-[8px] font-bold text-[#7c562c]">공격력</div>
+                  <div className="text-[10px] font-black text-[#b52a20] tabular-nums">+{bondInfo.atkPct}%</div>
+                </div>
+                <div className="ks-card-inset rounded-lg py-1 px-0.5">
+                  <div className="text-[8px] font-bold text-[#7c562c]">방어력</div>
+                  <div className="text-[10px] font-black text-[#1d7366] tabular-nums">+{bondInfo.defPct}%</div>
+                </div>
+                <div className="ks-card-inset rounded-lg py-1 px-0.5">
+                  <div className="text-[8px] font-bold text-[#7c562c]">살상력</div>
+                  <div className="text-[10px] font-black text-[#8a4706] tabular-nums">+{bondInfo.lethalityPct}%</div>
+                </div>
+                <div className="ks-card-inset rounded-lg py-1 px-0.5">
+                  <div className="text-[8px] font-bold text-[#7c562c]">체력</div>
+                  <div className="text-[10px] font-black text-[#2e6b35] tabular-nums">+{bondInfo.hpPct}%</div>
+                </div>
+                <div className="ks-card-inset rounded-lg py-1 px-0.5">
+                  <div className="text-[8px] font-bold text-[#7c562c]">행군속도</div>
+                  <div className="text-[10px] font-black text-[#5c3c92] tabular-nums">+{bondInfo.marchSpeedPct}%</div>
+                </div>
+              </div>
+            </div>
+
+            {/* 5 Historical Goryeo Hero Bonds */}
+            <div className="ks-card rounded-2xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#b86d0b]" />
+                  <span>고려 역사 인연 ({bondInfo.unlockedBondIds.length}/{HERO_BONDS.length} 활성)</span>
+                </span>
+                <span className="text-[9px] font-bold text-[#7c562c]">영웅 전원 보유 시 자동 활성화</span>
+              </div>
+
+              <div className="space-y-1.5">
+                {HERO_BONDS.map((bond) => {
+                  const ownedCount = bond.heroIds.filter((id) => state.heroes[id]?.unlocked).length;
+                  const active = ownedCount === bond.heroIds.length;
+                  return (
+                    <div
+                      key={bond.id}
+                      data-testid={'hero-bond-' + bond.id}
+                      className={[
+                        'rounded-xl p-2 border-2 transition-all',
+                        active
+                          ? 'bg-gradient-to-r from-[#fff8e1] to-[#ffefc2] border-[#f5b427] shadow-[0_0_12px_rgba(245,180,39,0.35)]'
+                          : 'ks-card-inset border-[#c6a572]',
+                      ].join(' ')}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[11.5px] font-black text-[#2d1b0e] truncate">{bond.name}</span>
+                          <span
+                            className={[
+                              'px-1.5 py-0.5 rounded text-[8px] font-black shrink-0',
+                              active
+                                ? 'bg-[#1d7366] text-[#fff6df]'
+                                : 'bg-[#7c5c34]/20 text-[#6a4420]',
+                            ].join(' ')}
+                          >
+                            {active ? '활성화' : ownedCount + '/' + bond.heroIds.length}
+                          </span>
+                        </div>
+                        <span
+                          className={[
+                            'px-1.5 py-0.5 rounded-lg text-[9px] font-black shrink-0',
+                            active
+                              ? 'bg-[#b52a20] text-[#ffe478]'
+                              : 'bg-[#e6d3ad] text-[#6a4420]',
+                          ].join(' ')}
+                        >
+                          {bond.effectText}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {bond.heroIds.map((hid) => {
+                          const hDef = HEROES[hid];
+                          if (!hDef) return null;
+                          const owned = Boolean(state.heroes[hid]?.unlocked);
+                          return (
+                            <button
+                              key={hid}
+                              type="button"
+                              onClick={() => {
+                                sound.tap();
+                                setSelectedId(hid);
+                                setTopTab('roster');
+                              }}
+                              className={[
+                                'flex items-center gap-1.5 pr-2 pl-1 py-0.5 rounded-lg border cursor-pointer transition-all',
+                                owned
+                                  ? 'bg-[#fff6df] border-[#d69c36]'
+                                  : 'bg-[#e3d3b3]/70 border-[#b89b6a] opacity-60 grayscale',
+                              ].join(' ')}
+                            >
+                              <AssetImg
+                                assetKey={hDef.assetKey}
+                                alt={hDef.name}
+                                className="w-6 h-6 rounded-md object-cover border border-[#7b522c]"
+                              />
+                              <span className="text-[9.5px] font-black text-[#2d1b0e]">{hDef.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3-Generation Hero Codex */}
+            {HERO_GENERATIONS.map((gen) => {
+              const genOwned = gen.heroIds.filter((id) => state.heroes[id]?.unlocked).length;
+              return (
+                <div key={gen.id} className="ks-card rounded-2xl p-2.5 space-y-2" data-testid={'hero-gen-' + gen.id}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                        <Crown className="w-3.5 h-3.5 text-[#b86d0b] shrink-0" />
+                        <span>{gen.name}</span>
+                      </div>
+                      <div className="text-[9px] font-bold text-[#6a4420] truncate">{gen.subtitle}</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-lg bg-[#4a2b13] text-[#ffe478] text-[9.5px] font-black shrink-0 tabular-nums">
+                      {genOwned}/{gen.heroIds.length}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {gen.heroIds.map((hid) => {
+                      const hDef = HEROES[hid];
+                      if (!hDef) return null;
+                      const owned = Boolean(state.heroes[hid]?.unlocked);
+                      const rarityCls =
+                        hDef.rarity === 'SSR'
+                          ? 'border-[#f5b427] bg-[#fff5d4]'
+                          : hDef.rarity === 'SR'
+                          ? 'border-[#9b59b6] bg-[#f5e8ff]'
+                          : 'border-[#4a90e2] bg-[#e8f2ff]';
+                      return (
+                        <button
+                          key={hid}
+                          type="button"
+                          onClick={() => {
+                            sound.tap();
+                            setSelectedId(hid);
+                            setTopTab('roster');
+                          }}
+                          className={[
+                            'rounded-xl p-1 border-2 flex flex-col items-center cursor-pointer transition-transform hover:scale-105',
+                            rarityCls,
+                            owned ? '' : 'opacity-55 grayscale',
+                          ].join(' ')}
+                        >
+                          <div className="relative w-11 h-11 rounded-lg overflow-hidden border border-[#5a381e]">
+                            <AssetImg
+                              assetKey={hDef.assetKey}
+                              alt={hDef.name}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-0 left-0 px-1 rounded-br bg-[#3a1f0b]/90 text-[7px] font-black text-[#ffe478]">
+                              {hDef.rarity}
+                            </span>
+                          </div>
+                          <span className="mt-1 text-[8.5px] font-black text-[#2d1b0e] truncate w-full text-center">
+                            {hDef.name.replace(' 장군', '').replace('태조 ', '')}
+                          </span>
+                          <span className="text-[7.5px] font-bold text-[#6a4420]">
+                            {owned ? 'Lv.' + (state.heroes[hid]?.level || 1) : '미보유'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       {topTab === 'drill' && (
         <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2.5 pb-4">
           {/* Drill Camp Banner */}

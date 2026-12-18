@@ -73,12 +73,20 @@ import {
   MYSTIC_TRIAL_RATIOS,
   MYSTIC_TRIAL_STAGES,
   createInitialMysticTrialState,
+  SWORDLAND_BUILDINGS,
+  SWORDLAND_BUILDING_MAP,
+  SWORDLAND_MILESTONES,
+  createInitialSwordlandState,
+  createInitialMarchPresets,
+  getHeroBondBonuses,
 } from '../data/gameData';
 import type {
   TruegoldBuildingId,
   IslandDecoId,
   MysticRatioId,
   MysticTrialStageId,
+  SwordlandBuildingId,
+  MarchPresetSlot,
   KhitanDefenseStrategy,
   MobilizationTask,
   MobilizationTaskKind,
@@ -311,6 +319,24 @@ function loadSavedState(): GameState {
             },
           }
         : createInitialMysticTrialState(),
+      swordland: parsed.swordland
+        ? {
+            ...createInitialSwordlandState(),
+            ...parsed.swordland,
+            buildings: {
+              ...createInitialSwordlandState().buildings,
+              ...(parsed.swordland.buildings || {}),
+            },
+            claimedMilestones: Array.isArray(parsed.swordland.claimedMilestones)
+              ? parsed.swordland.claimedMilestones
+              : [],
+            logs: Array.isArray(parsed.swordland.logs) ? parsed.swordland.logs : [],
+          }
+        : createInitialSwordlandState(),
+      marchPresets:
+        Array.isArray(parsed.marchPresets) && parsed.marchPresets.length === 6
+          ? parsed.marchPresets
+          : createInitialMarchPresets(),
       wallGarrison: parsed.wallGarrison
         ? {
             ...createInitialWallGarrison(),
@@ -2199,7 +2225,9 @@ export function useGameState() {
           tile.type === 'rice' || tile.type === 'wood' || tile.type === 'stone' || tile.type === 'iron';
         const isRally = Boolean(config?.isRally || tile.type === 'boss');
         const petBonuses = getPetCombatBonuses(prev);
-        const marchSec = Math.max(6, Math.round((isRally ? 18 : 14) / (1 + (petBonuses.marchSpeedPct || 0) / 100)));
+        const bondBonuses = getHeroBondBonuses(prev);
+        const totalMarchSpeedPct = (petBonuses.marchSpeedPct || 0) + (bondBonuses.marchSpeedPct || 0);
+        const marchSec = Math.max(6, Math.round((isRally ? 18 : 14) / (1 + totalMarchSpeedPct / 100)));
         const rallyJoiners = !isGather
           ? ALLIANCE_RALLY_JOINERS_POOL.slice(0, 3).map((j, idx) => ({
               ...j,
@@ -5757,6 +5785,319 @@ export function useGameState() {
     [showToast]
   );
 
+
+  // v25: Swordland Showdown (검역 대결전) & 6-Slot March Presets
+  const attackSwordlandBuilding = useCallback(
+    (buildingId: SwordlandBuildingId, mode: 'capture' | 'garrison') => {
+      setState((prev) => {
+        const sw = prev.swordland || createInitialSwordlandState();
+        const def = SWORDLAND_BUILDING_MAP[buildingId];
+        if (!def) return prev;
+        if (def.phase === 2 && sw.phase < 2) {
+          showToast(def.name + '은(는) 15분 중반 개방 후 출정할 수 있습니다!');
+          return prev;
+        }
+        const curB = sw.buildings[buildingId];
+        const heroes = prev.squad.filter((id) => prev.heroes[id]?.unlocked).slice(0, 3);
+        const allyMix = {
+          infantry: Math.max(40, Math.round(prev.troops.infantry.count * 0.5)),
+          cavalry: Math.max(25, Math.round(prev.troops.cavalry.count * 0.5)),
+          archer: Math.max(40, Math.round(prev.troops.archer.count * 0.5)),
+        };
+        const allyTotal = allyMix.infantry + allyMix.cavalry + allyMix.archer;
+        const hasReform = sw.buildings.hall_of_reform?.owner === 'ally';
+        const hasBell = sw.buildings.bell_tower?.owner === 'ally';
+        const scaleMult =
+          def.enemyScale *
+          (mode === 'garrison' ? 0.75 : 1.0) *
+          (hasReform ? 0.85 : 1.0) *
+          (sw.speedupBoostActive ? 0.88 : 1.0);
+        const enemyTotal = Math.max(50, Math.round(allyTotal * scaleMult));
+        const enemyMix = {
+          infantry: Math.round(enemyTotal * 0.45),
+          cavalry: Math.round(enemyTotal * 0.25),
+          archer: Math.max(10, enemyTotal - Math.round(enemyTotal * 0.7)),
+        };
+        const sim = simulateKingshotExpeditionBattle({
+          state: prev,
+          allyHeroes: heroes,
+          allyTroops: allyMix,
+          enemyTroops: enemyMix,
+          enemyTier: Math.max(1, (prev.troops.infantry.tier || 1) + (def.tier === 'core' ? 1 : 0)),
+          enemyStatMult: hasReform ? 0.85 : 0.96,
+          isRally: mode === 'capture' && def.tier === 'core',
+          seed: Date.now() ^ (buildingId.length * 1337),
+        });
+        const victory = sim.result === 'victory';
+        const now = Date.now();
+        const killScoreRate = mode === 'capture' ? 80 : 40;
+        const killRelics = Math.max(
+          mode === 'capture' ? 240 : 160,
+          Math.round((sim.enemyKilled / 100) * killScoreRate)
+        );
+        const isFirstAllyCapture = victory && mode === 'capture' && curB.firstCapturedBy !== 'ally';
+        const mercBonus = victory && buildingId === 'mercenary_camp' ? 1200 : 0;
+        const personalEarned =
+          killRelics +
+          (isFirstAllyCapture ? def.firstPersonalRelics : victory ? Math.round(def.relicsPerMin * 2.5) : 90) +
+          Math.round(mercBonus * 0.5);
+        const allianceEarned =
+          killRelics * 2 +
+          (isFirstAllyCapture ? def.firstAllianceRelics : victory ? Math.round(def.relicsPerMin * 4) : 140) +
+          mercBonus;
+        const enemyHeldIncome = SWORDLAND_BUILDINGS.reduce(
+          (sum, b) => sum + (sw.buildings[b.id]?.owner === 'enemy' ? b.relicsPerMin : 0),
+          0
+        );
+        const rivalGain = Math.max(180, Math.round(enemyHeldIncome * 2.2));
+        const nextBuildings = { ...sw.buildings };
+        const progressStep = hasBell ? 100 : victory ? 100 : 40;
+        const nextProgress = Math.min(100, (curB.owner === 'ally' ? 100 : curB.captureProgress) + progressStep);
+        const nowAllyOwned = victory || nextProgress >= 100 || curB.owner === 'ally';
+        nextBuildings[buildingId] = {
+          ...curB,
+          owner: nowAllyOwned ? 'ally' : curB.owner,
+          firstCapturedBy: isFirstAllyCapture ? 'ally' : curB.firstCapturedBy,
+          captureProgress: nowAllyOwned ? 100 : nextProgress,
+          garrisonedByMe: nowAllyOwned ? true : curB.garrisonedByMe,
+          garrisonPower: nowAllyOwned
+            ? Math.max(curB.garrisonPower, Math.round(allyTotal * 85))
+            : Math.max(4000, curB.garrisonPower - Math.round(sim.enemyKilled * 18)),
+        };
+        const nextElapsed = Math.min(60, sw.elapsedMin + 5);
+        const allyOwnedCount = Object.values(nextBuildings).filter((b) => b.owner === 'ally').length;
+        const nextPhase: 1 | 2 = sw.phase === 2 || nextElapsed >= 15 || allyOwnedCount >= 3 ? 2 : 1;
+        const heavyInf = Math.min(Math.max(0, prev.troops.infantry.count - 10), Math.round(sim.allyWoundedByType.infantry * 0.25));
+        const heavyCav = Math.min(Math.max(0, prev.troops.cavalry.count - 6), Math.round(sim.allyWoundedByType.cavalry * 0.25));
+        const heavyArc = Math.min(Math.max(0, prev.troops.archer.count - 10), Math.round(sim.allyWoundedByType.archer * 0.25));
+        const troopsInjured = heavyInf + heavyCav + heavyArc;
+        const battleMail: MailEntry = {
+          id: 'mail_swordland_' + now,
+          category: 'battle',
+          title: '[검역 대결전] ' + def.name + (mode === 'capture' ? ' 거점 점령 ' : ' 수비 주둔 ') + (victory ? '승전' : '교전'),
+          sender: '검역 전장 사령부',
+          body:
+            def.name + ' 교전 결과: 적 ' + sim.enemyKilled + '명 격파 · 개인 유물 +' + personalEarned + ' · 연맹 유물 +' + allianceEarned + (isFirstAllyCapture ? ' (최초 점령 보너스 적용!)' : ''),
+          createdAt: now,
+          read: false,
+          claimed: true,
+          battle: {
+            result: victory ? 'victory' : 'defeat',
+            location: '검역 · ' + def.name,
+            enemiesKilled: sim.enemyKilled,
+            heroes,
+            waveOrStage: def.phase === 2 ? '검역 중반 핵심 거점' : '검역 개막 거점',
+            allyTroops: allyTotal,
+            enemyTroops: enemyTotal,
+            allyLightWounded: sim.allyLightWounded,
+            allyHeavyWounded: troopsInjured,
+            enemyLightWounded: sim.enemyLightWounded,
+            enemyHeavyWounded: sim.enemyHeavyWounded,
+            heroDamages: sim.heroDamages,
+            formulaAnalysis: {
+              totalRounds: sim.totalRounds,
+              skillMod: sim.skillMod,
+              counterTriggers: sim.counterTriggers,
+              cavalryFlanks: sim.cavalryFlanks,
+              joinerSkillsApplied: sim.joinerSkillsApplied,
+              roundLogs: sim.roundLogs.slice(0, 6),
+              troopStatSummary: sim.troopStatSummary,
+            },
+          },
+        };
+        const newLog = {
+          id: 'swlog_' + now,
+          buildingId,
+          buildingName: def.name,
+          action: buildingId === 'mercenary_camp' && victory ? ('mercenary' as const) : mode,
+          victory,
+          relicsEarned: personalEarned,
+          enemyKilled: sim.enemyKilled,
+          timestamp: now,
+        };
+        if (victory) {
+          sound.victory();
+          showToast(
+            isFirstAllyCapture
+              ? def.name + ' 최초 점령 성공! 개인 유물 +' + personalEarned + ' · 연맹 +' + allianceEarned
+              : def.name + (mode === 'garrison' ? ' 수비 주둔 성공!' : ' 점령 승전!') + ' 유물 +' + personalEarned
+          );
+        } else {
+          sound.sword();
+          showToast(def.name + ' 교전 완료! 개인 유물 +' + personalEarned + ' · 서신함 전투 보고서 도착');
+        }
+        return {
+          ...prev,
+          troops: {
+            ...prev.troops,
+            infantry: {
+              ...prev.troops.infantry,
+              count: Math.max(10, prev.troops.infantry.count - heavyInf),
+              injured: prev.troops.infantry.injured + heavyInf,
+            },
+            cavalry: {
+              ...prev.troops.cavalry,
+              count: Math.max(6, prev.troops.cavalry.count - heavyCav),
+              injured: prev.troops.cavalry.injured + heavyCav,
+            },
+            archer: {
+              ...prev.troops.archer,
+              count: Math.max(10, prev.troops.archer.count - heavyArc),
+              injured: prev.troops.archer.injured + heavyArc,
+            },
+          },
+          mails: [battleMail, ...(prev.mails || [])].slice(0, 35),
+          swordland: {
+            ...sw,
+            phase: nextPhase,
+            elapsedMin: nextElapsed,
+            personalRelics: sw.personalRelics + personalEarned,
+            allianceRelics: sw.allianceRelics + allianceEarned,
+            rivalRelics: sw.rivalRelics + rivalGain,
+            speedupBoostActive: false,
+            teleportCooldownSec: Math.max(0, sw.teleportCooldownSec - 60),
+            buildings: nextBuildings,
+            logs: [newLog, ...sw.logs].slice(0, 8),
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const useSwordlandTeleport = useCallback(() => {
+    setState((prev) => {
+      const sw = prev.swordland || createInitialSwordlandState();
+      if (sw.freeTeleports <= 0) {
+        showToast('무료 고급 순간이동 횟수를 모두 사용했습니다.');
+        return prev;
+      }
+      const hasStables = sw.buildings.royal_stables?.owner === 'ally';
+      const cdSec = hasStables ? 150 : 300;
+      sound.tap();
+      showToast('고급 순간이동 완료! 전장 유리 고지로 재배치되었습니다.' + (hasStables ? ' (왕실 마구간 쿨타임 -50% 적용)' : ''));
+      return {
+        ...prev,
+        swordland: {
+          ...sw,
+          freeTeleports: sw.freeTeleports - 1,
+          teleportCooldownSec: cdSec,
+          personalRelics: sw.personalRelics + 150,
+          allianceRelics: sw.allianceRelics + 300,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const useSwordlandSpeedup = useCallback(() => {
+    setState((prev) => {
+      const sw = prev.swordland || createInitialSwordlandState();
+      if (sw.freeSpeedups <= 0) {
+        showToast('무료 행군 가속 횟수를 모두 사용했습니다.');
+        return prev;
+      }
+      sound.tap();
+      showToast('행군 가속 발동! 다음 검역 거점 출정 시 공격 효율 +15% 및 즉시 도착!');
+      return {
+        ...prev,
+        swordland: {
+          ...sw,
+          freeSpeedups: sw.freeSpeedups - 1,
+          speedupBoostActive: true,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const unlockSwordlandPhase2 = useCallback(() => {
+    setState((prev) => {
+      const sw = prev.swordland || createInitialSwordlandState();
+      if (sw.phase >= 2) return prev;
+      sound.victory();
+      showToast('중반 핵심 거점(검의 신전 · 개혁의 전당 · 용병 진영)이 개방되었습니다!');
+      return {
+        ...prev,
+        swordland: {
+          ...sw,
+          phase: 2,
+          elapsedMin: Math.max(15, sw.elapsedMin),
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimSwordlandMilestone = useCallback(
+    (pts: number) => {
+      setState((prev) => {
+        const sw = prev.swordland || createInitialSwordlandState();
+        const def = SWORDLAND_MILESTONES.find((m) => m.pts === pts);
+        if (!def) return prev;
+        if (sw.personalRelics < pts) {
+          showToast('개인 유물 점수가 부족합니다.');
+          return prev;
+        }
+        if (sw.claimedMilestones.includes(pts)) return prev;
+        const nextBag = { ...prev.bag };
+        if (def.speedups > 0) nextBag.speedup_5m = (nextBag.speedup_5m || 0) + def.speedups;
+        if (def.hammers > 0) nextBag.forgehammer = (nextBag.forgehammer || 0) + def.hammers;
+        if (def.truegold > 0) nextBag.truegold = (nextBag.truegold || 0) + def.truegold;
+        const nextHeroes = { ...prev.heroes };
+        if (def.shards > 0 && nextHeroes.gang_gamchan) {
+          nextHeroes.gang_gamchan = {
+            ...nextHeroes.gang_gamchan,
+            shards: nextHeroes.gang_gamchan.shards + def.shards,
+          };
+        }
+        sound.victory();
+        showToast('검역 유물 ' + def.label + '점 보상 수령: ' + def.rewardLabel);
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + def.eunbyeong,
+          },
+          bag: nextBag,
+          heroes: nextHeroes,
+          swordland: {
+            ...sw,
+            claimedMilestones: [...sw.claimedMilestones, pts],
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const saveMarchPreset = useCallback(
+    (
+      slot: 1 | 2 | 3 | 4 | 5 | 6,
+      payload: { name?: string; heroes: string[]; infPct: number; cavPct: number; arcPct: number }
+    ) => {
+      setState((prev) => {
+        const presets: MarchPresetSlot[] =
+          prev.marchPresets && prev.marchPresets.length === 6
+            ? [...prev.marchPresets]
+            : createInitialMarchPresets();
+        const idx = presets.findIndex((p) => p.slot === slot);
+        if (idx === -1) return prev;
+        presets[idx] = {
+          ...presets[idx],
+          name: payload.name || presets[idx].name,
+          heroes: payload.heroes.slice(0, 3),
+          infPct: payload.infPct,
+          cavPct: payload.cavPct,
+          arcPct: payload.arcPct,
+        };
+        sound.tap();
+        showToast(slot + '번 부대 프리셋(' + presets[idx].name + ' · ' + payload.infPct + '/' + payload.cavPct + '/' + payload.arcPct + ') 저장 완료!');
+        return {
+          ...prev,
+          marchPresets: presets,
+        };
+      });
+    },
+    [showToast]
+  );
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -5880,6 +6221,12 @@ export function useGameState() {
     claimIslandProsperityChest,
     setMysticRatio,
     challengeMysticTrial,
+    attackSwordlandBuilding,
+    useSwordlandTeleport,
+    useSwordlandSpeedup,
+    unlockSwordlandPhase2,
+    claimSwordlandMilestone,
+    saveMarchPreset,
     toggleSound,
     resetGame,
   };
