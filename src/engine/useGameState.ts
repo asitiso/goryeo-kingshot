@@ -29,6 +29,7 @@ import {
   TROOP_TIERS,
   ARENA_SHOP_ITEMS,
   HEROES,
+  formatNum,
   MEAL_TIERS,
   createDefaultHeroGearSlots,
   BEAR_DAMAGE_CHESTS,
@@ -4635,6 +4636,10 @@ export function useGameState() {
           marches: prev.marches.filter((x) => x.id !== marchId),
           marchReports: nextReports,
           mails: nextMails,
+          raidedTiles:
+            m.tileType === 'khitan' || m.tileType === 'bandit' || m.tileType === 'mongol' || m.tileType === 'boss'
+              ? { ...(prev.raidedTiles || {}), [m.tileId]: Date.now() }
+              : prev.raidedTiles,
         };
       });
     },
@@ -6098,6 +6103,260 @@ export function useGameState() {
     },
     [showToast]
   );
+  // ============================================================
+  // v27 UI, VISUAL POLISH & 1-TAP GAMEPLAY QoL ACTIONS
+  // ============================================================
+  const cheerVillager = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      morale: Math.min(100, Math.round((prev.morale + 1) * 10) / 10),
+    }));
+  }, []);
+
+  const speedupAllBuildings = useCallback(() => {
+    setState((prev) => {
+      const now = Date.now();
+      const activeIds = BUILDING_LIST.map((b) => b.id).filter((id) => {
+        const end = prev.buildings[id]?.upgradeEndAt;
+        return typeof end === 'number' && end > now;
+      });
+      if (activeIds.length === 0) return prev;
+
+      const nextBag = { ...prev.bag };
+      const nextBuildings = { ...prev.buildings };
+      let nextAlliance = prev.alliance;
+      let completedCount = 0;
+      let spedCount = 0;
+      let nextUpgradesDone = prev.stats.upgradesDone;
+
+      for (const id of activeIds) {
+        const bs = nextBuildings[id];
+        if (!bs || !bs.upgradeEndAt) continue;
+        let reduceMs = 30_000;
+        if ((nextBag.speedup_1m || 0) > 0) {
+          nextBag.speedup_1m -= 1;
+          reduceMs = 60_000;
+        } else {
+          nextAlliance = { ...nextAlliance, points: nextAlliance.points + 20 };
+        }
+        spedCount += 1;
+        const newEnd = bs.upgradeEndAt - reduceMs;
+        if (newEnd <= now) {
+          const def = BUILDINGS[id];
+          const wasUnbuilt = bs.level === 0;
+          const assignedNow = Object.values(nextBuildings).reduce((a, b) => a + b.workers, 0);
+          const freeNow = Math.max(0, prev.totalVillagers - assignedNow);
+          nextBuildings[id] = {
+            ...bs,
+            level: bs.level + 1,
+            workers: wasUnbuilt && def.produces ? Math.min(2, freeNow) : bs.workers,
+            pendingCollect: wasUnbuilt && def.produces ? 60 : bs.pendingCollect,
+            upgradeEndAt: null,
+            upgradeTotalSec: 0,
+          };
+          completedCount += 1;
+          nextUpgradesDone += 1;
+        } else {
+          nextBuildings[id] = { ...bs, upgradeEndAt: newEnd };
+        }
+      }
+
+      if (completedCount > 0) {
+        playFanfare();
+        showToast(`일괄 가속 완료! 시설 ${completedCount}곳 완공!`);
+      } else {
+        sound.upgrade();
+        showToast(`일괄 가속 적용! 진행 중 공사 ${spedCount}곳 단축!`);
+      }
+
+      return {
+        ...prev,
+        bag: nextBag,
+        alliance: nextAlliance,
+        buildings: nextBuildings,
+        events: completedCount > 0 ? withHogPoints(prev, 0, completedCount * 140) : prev.events,
+        stats: { ...prev.stats, upgradesDone: nextUpgradesDone },
+      };
+    });
+  }, [showToast]);
+
+  const deliverScoutReport = useCallback(
+    (tile: WorldTile) => {
+      const power = Math.max(1200, tile.power || 2500);
+      const totalTroops = Math.max(120, Math.round(power / 18));
+      let infRatio = 0.45;
+      let cavRatio = 0.25;
+      let arcRatio = 0.30;
+      let recommendedRatio = '신보군 50% · 신기군 20% · 궁병대 30%';
+      let counterTip = '균형 편성으로 적 전열을 버티며 궁병 화력을 집중하십시오.';
+
+      if (tile.type === 'khitan' || tile.type === 'mongol') {
+        infRatio = 0.28;
+        cavRatio = 0.52;
+        arcRatio = 0.20;
+        recommendedRatio = '신보군 60% · 신기군 15% · 궁병대 25%';
+        counterTip = '적 기병 비중이 높습니다! 신보군(방패벽)을 두텁게 세워 기병 돌파를 차단하십시오.';
+      } else if (tile.type === 'bandit') {
+        infRatio = 0.50;
+        cavRatio = 0.18;
+        arcRatio = 0.32;
+        recommendedRatio = '신보군 40% · 신기군 35% · 궁병대 25%';
+        counterTip = '적 궁병 후열이 취약합니다! 신기군 비중을 높여 후열 돌파를 노리십시오.';
+      } else if (tile.type === 'boss' || tile.type === 'capital') {
+        infRatio = 0.40;
+        cavRatio = 0.30;
+        arcRatio = 0.30;
+        recommendedRatio = '신보군 50% · 신기군 20% · 궁병대 30%';
+        counterTip = '강력한 정예 수비대입니다! 연맹 집결(50/20/30 표준 비율)로 합동 공략을 권장합니다.';
+      }
+
+      const infantry = Math.round(totalTroops * infRatio);
+      const cavalry = Math.round(totalTroops * cavRatio);
+      const archer = Math.max(20, totalTroops - infantry - cavalry);
+      const estRice = Math.round(power * 0.45);
+      const estWood = Math.round(power * 0.35);
+
+      const scoutMail: MailEntry = {
+        id: 'scout_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        category: 'battle',
+        title: `[정찰 보고] ${tile.name} 병력 파악 완료`,
+        sender: '개경 척후대',
+        body: `척후병이 ${tile.name} (X:${tile.x * 10} Y:${tile.y * 10}) 내부 방비와 병종 구성을 정밀 파악했습니다.`,
+        createdAt: Date.now(),
+        read: false,
+        claimed: true,
+        scout: {
+          tileId: tile.id,
+          tileName: tile.name,
+          tileType: tile.type,
+          location: `X:${tile.x * 10} Y:${tile.y * 10}`,
+          enemyPower: power,
+          infantry,
+          cavalry,
+          archer,
+          recommendedRatio,
+          counterTip,
+          estimatedLoot: `미곡 ${formatNum(estRice)} · 목재 ${formatNum(estWood)}`,
+        },
+      };
+
+      setState((prev) => ({
+        ...prev,
+        mails: [scoutMail, ...(prev.mails || [])].slice(0, 45),
+      }));
+      sound.tap();
+      showToast(`정찰 완료! 서신함에 [${tile.name}] 정찰 보고서가 도착했습니다.`);
+    },
+    [showToast]
+  );
+
+  const togglePeaceShield = useCallback(() => {
+    setState((prev) => {
+      const now = Date.now();
+      const active = (prev.peaceShieldUntil || 0) > now;
+      if (active) {
+        sound.tap();
+        showToast('개경 성채 평화의 방패를 해제했습니다.');
+        return { ...prev, peaceShieldUntil: 0 };
+      }
+      playFanfare();
+      showToast('평화의 방패 발동! 8시간 동안 개경 성채가 청자빛 보호막으로 보호됩니다.');
+      return { ...prev, peaceShieldUntil: now + 8 * 3600 * 1000 };
+    });
+  }, [showToast]);
+
+  const batchUpgradeHeroGear = useCallback(
+    (heroId: string) => {
+      let upgradedCount = 0;
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked) return prev;
+        const slots = hs.gearSlots ? { ...hs.gearSlots } : createDefaultHeroGearSlots(hs.gearLevel || 1);
+        let parts = prev.bag.gear_parts || 0;
+        const slotOrder: HeroGearSlot[] = ['helm', 'armor', 'gloves', 'boots'];
+
+        for (const sl of slotOrder) {
+          const cur = { ...slots[sl] };
+          if (cur.enhLevel >= 100) continue;
+          const cost = 2 + Math.floor(cur.enhLevel / 10);
+          if (parts >= cost) {
+            parts -= cost;
+            cur.enhLevel += 1;
+            slots[sl] = cur;
+            upgradedCount += 1;
+          }
+        }
+
+        if (upgradedCount === 0) {
+          showToast('강화 부품이 부족하거나 모든 장비가 최대치입니다.');
+          return prev;
+        }
+        sound.victory();
+        showToast(`${HEROES[heroId]?.name || '명장'} 장비 4부위 일괄 강화 (+${upgradedCount}회) 완료!`);
+        return {
+          ...prev,
+          bag: { ...prev.bag, gear_parts: parts },
+          heroes: { ...prev.heroes, [heroId]: { ...hs, gearSlots: slots } },
+        };
+      });
+      return upgradedCount;
+    },
+    [showToast]
+  );
+
+  const maxUpgradeHeroSkills = useCallback(
+    (heroId: string, track: 'conquest' | 'expedition') => {
+      let upgradedCount = 0;
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked) return prev;
+        const levels: [number, number, number] =
+          track === 'conquest'
+            ? ([...(hs.conquestSkillLevels || [1, 1, 1])] as [number, number, number])
+            : ([...(hs.expeditionSkillLevels || [1, 1, 1])] as [number, number, number]);
+        const manualKey = track === 'conquest' ? 'conquest_manual' : 'expedition_manual';
+        let owned = prev.bag[manualKey] || 0;
+
+        // Upgrade lowest-level affordable skill repeatedly until max or out of manuals
+        for (let iter = 0; iter < 15; iter++) {
+          let bestIdx: 0 | 1 | 2 | -1 = -1;
+          let bestLv = 99;
+          for (let i = 0; i < 3; i++) {
+            const lv = levels[i];
+            if (lv < 5 && lv < bestLv && owned >= lv * 2) {
+              bestLv = lv;
+              bestIdx = i as 0 | 1 | 2;
+            }
+          }
+          if (bestIdx === -1) break;
+          owned -= levels[bestIdx] * 2;
+          levels[bestIdx] += 1;
+          upgradedCount += 1;
+        }
+
+        if (upgradedCount === 0) {
+          showToast(`${track === 'conquest' ? '정벌 교본' : '원정 교본'}이 부족하거나 모든 스킬이 최대치입니다.`);
+          return prev;
+        }
+        sound.victory();
+        showToast(`${HEROES[heroId]?.name || '명장'} ${track === 'conquest' ? '정벌' : '원정'} 스킬 최대 강화 (+${upgradedCount}레벨)!`);
+        return {
+          ...prev,
+          bag: { ...prev.bag, [manualKey]: owned },
+          heroes: {
+            ...prev.heroes,
+            [heroId]: {
+              ...hs,
+              ...(track === 'conquest' ? { conquestSkillLevels: levels } : { expeditionSkillLevels: levels }),
+            },
+          },
+        };
+      });
+      return upgradedCount;
+    },
+    [showToast]
+  );
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -6227,6 +6486,12 @@ export function useGameState() {
     unlockSwordlandPhase2,
     claimSwordlandMilestone,
     saveMarchPreset,
+    cheerVillager,
+    speedupAllBuildings,
+    deliverScoutReport,
+    togglePeaceShield,
+    batchUpgradeHeroGear,
+    maxUpgradeHeroSkills,
     toggleSound,
     resetGame,
   };

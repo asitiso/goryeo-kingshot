@@ -198,6 +198,9 @@ export default function App() {
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
                   onChangeAtmosphere={game.setTownAtmosphere}
+                  onCheerVillager={game.cheerVillager}
+                  onSpeedupAllBuildings={game.speedupAllBuildings}
+                  onHealAllTroops={game.healAllTroops}
                 />
               )}
 
@@ -215,6 +218,9 @@ export default function App() {
                   onRefillStamina={game.refillStamina}
                   onRunIntelMission={game.runIntelMission}
                   onClaimAllIntel={game.claimAllIntelMissions}
+                  onDeliverScoutReport={game.deliverScoutReport}
+                  onTogglePeaceShield={game.togglePeaceShield}
+                  onOpenMail={() => setShowMail(true)}
                 />
               )}
 
@@ -246,6 +252,8 @@ export default function App() {
                   onResetHeroLevel={game.resetHeroLevel}
                   onOpenTavern={() => setShowTavern(true)}
                   onOpenPets={() => setShowPets(true)}
+                  onBatchUpgradeGear={game.batchUpgradeHeroGear}
+                  onMaxUpgradeSkills={game.maxUpgradeHeroSkills}
                 />
               )}
 
@@ -669,8 +677,8 @@ export default function App() {
         {game.toast && (
           <div
             className={[
-              'pointer-events-none absolute left-1/2 -translate-x-1/2 z-[60] px-3.5 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] text-[11px] font-black text-[#fff4d4] game-outline-sm shadow-xl whitespace-nowrap max-w-[92%] truncate animate-fade-up transition-all',
-              'bottom-[74px]',
+              'pointer-events-none absolute left-1/2 -translate-x-1/2 z-[65] px-3.5 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] text-[11px] font-black text-[#fff4d4] game-outline-sm shadow-xl whitespace-nowrap max-w-[90%] truncate animate-fade-up transition-all',
+              activeTab === 'world' ? 'bottom-[228px]' : 'bottom-[78px]',
             ].join(' ')}
           >
             {game.toast}

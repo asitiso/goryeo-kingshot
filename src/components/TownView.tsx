@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Trees, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, Heart, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Trees, Users, Zap,
 } from 'lucide-react';
 import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount, getIslandBonuses, getTruegoldBonuses } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -40,6 +40,9 @@ interface TownViewProps {
   onTigerFinish: (damage: number) => void;
   onWaeguVictory: (kills: number, bonusRice?: number, bonusEun?: number) => void;
   onChangeAtmosphere: (mode: TownAtmosphere) => void;
+  onCheerVillager?: () => void;
+  onSpeedupAllBuildings?: () => void;
+  onHealAllTroops?: () => void;
 }
 
 interface HarvestEffect {
@@ -247,6 +250,9 @@ export const TownView: React.FC<TownViewProps> = ({
   onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onOpenEmbassy, onOpenPets, onOpenTruegold, onOpenIsland, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
   onChangeAtmosphere,
+  onCheerVillager,
+  onSpeedupAllBuildings,
+  onHealAllTroops,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   // Start camera showing BOTH upper open wilderness town clearing + valley choke + live non-stop battle!
@@ -259,6 +265,20 @@ export const TownView: React.FC<TownViewProps> = ({
     { id: number; x: number; y: number; name: string; level: number; isNew: boolean; powerGain: number }[]
   >([]);
   const [questClaimBurst, setQuestClaimBurst] = useState<string | null>(null);
+  const [villagerPops, setVillagerPops] = useState<{ id: number; x: number; y: number }[]>([]);
+  const villagerCooldownRef = useRef<Record<number, number>>({});
+  const handleTapVillager = useCallback((vid: number, x: number, y: number) => {
+    const now = Date.now();
+    if ((villagerCooldownRef.current[vid] || 0) > now) return;
+    villagerCooldownRef.current[vid] = now + 4000;
+    sound.tap();
+    onCheerVillager?.();
+    const popId = now + Math.random();
+    setVillagerPops((prev) => [...prev, { id: popId, x, y }]);
+    window.setTimeout(() => {
+      setVillagerPops((prev) => prev.filter((item) => item.id !== popId));
+    }, 1400);
+  }, [onCheerVillager]);
   const prevLevelsRef = useRef<Record<string, number>>(
     Object.fromEntries(BUILDING_LIST.map((b) => [b.id, state.buildings[b.id]?.level ?? 0]))
   );
@@ -288,7 +308,7 @@ export const TownView: React.FC<TownViewProps> = ({
       setTimeout(() => {
         const ids = new Set(completed.map((nb) => nb.id));
         setBuildBursts((prev) => prev.filter((item) => !ids.has(item.id)));
-      }, 1650);
+      }, 2350);
     }
   }, [state.buildings]);
 
@@ -1857,6 +1877,7 @@ export const TownView: React.FC<TownViewProps> = ({
     onOpenQuests();
   };
 
+  const totalWounded = (state.troops.infantry?.injured || 0) + (state.troops.archer?.injured || 0) + (state.troops.cavalry?.injured || 0);
   const readyHarvestBuildings = useMemo(() => {
     return BUILDING_LIST.filter((def) => {
       if (!def.produces) return false;
@@ -2074,20 +2095,48 @@ export const TownView: React.FC<TownViewProps> = ({
 
         {/* UPPER 1080 x 900: OPEN WILDERNESS TOWN CLEARING */}
         <div className="relative w-full" style={{ height: TOWN_H }}>
-          {/* Walking Goryeo Villagers with Chibi Cartoon Sprites & Occasional Speech Bubbles */}
+          {/* v27 Walking Goryeo Villagers with Live Mood Bubbles & 1-Tap Cheer Interaction */}
           {VILLAGER_ROUTES.map((v, idx) => {
             const p = sampleRoute(v.points, clock * v.speed + v.phase);
             const bob = Math.abs(Math.sin(clock * 7 + v.id)) * 3.5;
-            const quoteCycle = Math.floor((clock + idx * 3.7) / 8);
-            const quotePhase = (clock + idx * 3.7) % 8;
-            const showBubble = idx < 3 && quotePhase < 2.6;
-            const quoteText = VILLAGER_QUOTES[(quoteCycle + idx) % VILLAGER_QUOTES.length];
+            const quoteCycle = Math.floor((clock + idx * 3.1) / 6.5);
+            const quotePhase = (clock + idx * 3.1) % 6.5;
+            const showBubble = idx < 4 && quotePhase < 3.4;
+            const liveQuotes: string[] = [
+              state.morale >= 70 ? '배불러서 힘난다!' : '성주님 만세!',
+              state.buildings.gwana.level >= 2 ? '관아가 웅장해졌어' : '고려 만세!',
+              v.carry === 'wood'
+                ? '목재를 나르는 중'
+                : v.carry === 'grain'
+                ? '미곡을 나르는 중'
+                : v.carry === 'herb'
+                ? '약초를 나르는 중'
+                : v.carry === 'stone'
+                ? '석재를 나르는 중'
+                : '철광을 나르는 중',
+              state.buildings.hyeminguk.level > 0 ? '혜민국 덕분에 든든하오' : '성주님 만세!',
+            ];
+            const quoteText = liveQuotes[(quoteCycle + idx) % liveQuotes.length];
             return (
-              <div key={v.id} className="pointer-events-none absolute z-10" style={{ left: p.x, top: p.y, transform: 'translate(-50%, -85%)' }}>
+              <button
+                key={v.id}
+                type="button"
+                data-testid={'town-villager-' + v.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleTapVillager(v.id, p.x, p.y);
+                }}
+                className="pointer-events-auto absolute z-15 min-w-[44px] min-h-[44px] flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer active:scale-110 transition-transform"
+                style={{ left: p.x, top: p.y, transform: 'translate(-50%, -85%)' }}
+                title="백성 격려 (민심 +1%)"
+              >
                 {showBubble && (
-                  <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#fff9e6]/95 border-[1.5px] border-[#3b2008] text-[9.5px] font-black text-[#3b2008] whitespace-nowrap shadow-md">
+                  <div
+                    data-testid={'town-villager-bubble-' + v.id}
+                    className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#fff9e6]/95 border-[1.5px] border-[#4a280a] text-[10px] font-black text-[#3b2008] whitespace-nowrap shadow-md"
+                  >
                     {quoteText}
-                    <span className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-2 h-2 bg-[#fff9e6] border-r-[1.5px] border-b-[1.5px] border-[#3b2008] rotate-45" />
+                    <span className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-2 h-2 bg-[#fff9e6] border-r-[1.5px] border-b-[1.5px] border-[#4a280a] rotate-45" />
                   </div>
                 )}
                 <div className="relative flex flex-col items-center">
@@ -2108,9 +2157,24 @@ export const TownView: React.FC<TownViewProps> = ({
                   </div>
                   <div className="-mt-1.5 w-6 h-2 rounded-full bg-black/30" />
                 </div>
-              </div>
+              </button>
             );
           })}
+
+          {/* Floating Villager Cheer Heart & Morale +1% Pops */}
+          {villagerPops.map((pop) => (
+            <div
+              key={pop.id}
+              data-testid="villager-cheer-pop"
+              className="pointer-events-none absolute z-50 animate-ks-heart-pop"
+              style={{ left: pop.x, top: pop.y - 46 }}
+            >
+              <div className="px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ff7a8a] to-[#c92a42] border-2 border-[#fff4d6] shadow-lg flex items-center gap-1 whitespace-nowrap">
+                <Heart className="w-3.5 h-3.5 text-[#ffe680] fill-[#ffe680]" />
+                <span className="text-[10.5px] font-black text-[#fff9eb]">민심 +1%</span>
+              </div>
+            </div>
+          ))}
 
           {/* 13 Town Buildings */}
           {BUILDING_LIST.filter((b) => b.id !== 'wall').map((b) => {
@@ -2640,32 +2704,54 @@ export const TownView: React.FC<TownViewProps> = ({
             );
           })()}
 
-          {/* Golden Celebratory Starburst + +전투력 Floating Text on Construction/Upgrade Completion */}
+          {/* v27 Golden Vertical Light Pillar + Radial Sparkles + Floating Lv.N 완공! Ribbon */}
           {buildBursts.map((bb) => (
-            <div key={bb.id} className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-1/2" style={{ left: bb.x, top: bb.y }}>
-              <div className="w-40 h-40 rounded-full bg-radial from-[#ffe787]/90 via-[#ffd042]/45 to-transparent animate-ping" />
+            <div
+              key={bb.id}
+              data-testid="town-build-pillar-vfx"
+              className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-1/2"
+              style={{ left: bb.x, top: bb.y }}
+            >
+              {/* Golden Vertical Light Pillar */}
+              <div
+                className="absolute bottom-2 left-1/2 w-24 h-64 origin-bottom animate-ks-light-pillar rounded-t-full"
+                style={{
+                  background:
+                    'linear-gradient(to top, rgba(255,224,102,0.92) 0%, rgba(255,204,64,0.52) 48%, rgba(255,244,185,0) 100%)',
+                  boxShadow: '0 0 36px rgba(255,214,82,0.85)',
+                }}
+              />
+              {/* Inner Bright Core Beam */}
+              <div
+                className="absolute bottom-2 left-1/2 w-10 h-56 origin-bottom animate-ks-light-pillar rounded-t-full"
+                style={{
+                  background:
+                    'linear-gradient(to top, rgba(255,252,224,0.98) 0%, rgba(255,232,128,0.68) 55%, rgba(255,252,224,0) 100%)',
+                }}
+              />
+              <div className="w-44 h-44 rounded-full bg-radial from-[#ffe787]/90 via-[#ffd042]/45 to-transparent animate-ping" />
               <svg
                 viewBox="0 0 120 120"
-                className="absolute inset-0 w-40 h-40 animate-spin"
-                style={{ animationDuration: '4s' }}
+                className="absolute inset-0 w-44 h-44 animate-spin"
+                style={{ animationDuration: '3.6s' }}
               >
                 {Array.from({ length: 12 }).map((_, i) => (
                   <polygon
                     key={i}
                     points="60,4 64,44 60,52 56,44"
                     fill="#ffe675"
-                    opacity={i % 2 === 0 ? '0.92' : '0.62'}
+                    opacity={i % 2 === 0 ? '0.95' : '0.65'}
                     transform={`rotate(${i * 30} 60 60)`}
                   />
                 ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 animate-harvest-float">
-                <div className="px-3.5 py-1 rounded-full ks-btn-gold text-xs font-black whitespace-nowrap shadow-xl border-2 border-[#fff5d6] flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-[#5c2c04]" />
-                  <span>{bb.name} {bb.isNew ? '신축 완료!' : 'Lv.' + bb.level + ' 증축 완료!'}</span>
+                <div className="px-4 py-1.5 rounded-full bg-gradient-to-b from-[#ffe885] via-[#f0ad26] to-[#b56606] text-xs font-black text-[#331702] whitespace-nowrap shadow-[0_4px_18px_rgba(255,208,66,0.9)] border-2 border-[#fff8dc] flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#5c2c04]" />
+                  <span>{bb.name} Lv.{bb.level} 완공!</span>
                 </div>
                 <div className="px-2.5 py-0.5 rounded-full bg-[#248732] border border-[#c7ffd0] text-[10.5px] font-black text-[#fffbe6] shadow-lg whitespace-nowrap">
-                  +전투력 {bb.powerGain.toLocaleString()}
+                  전투력 +{bb.powerGain.toLocaleString()}
                 </div>
               </div>
             </div>
@@ -3319,12 +3405,13 @@ export const TownView: React.FC<TownViewProps> = ({
 
       {/* Quest Claim Celebratory Toast */}
       {questClaimBurst && (
-        <div className="pointer-events-none absolute bottom-[52px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-1 rounded-full ks-btn-gold text-[11px] font-black whitespace-nowrap shadow-2xl animate-hero-pop">
-          ✨ {questClaimBurst}
+        <div className="pointer-events-none absolute bottom-[56px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-1 rounded-full ks-btn-gold text-[11px] font-black whitespace-nowrap shadow-2xl animate-hero-pop flex items-center gap-1">
+          <Sparkles className="w-3.5 h-3.5 text-[#5c2c04]" />
+          <span>{questClaimBurst}</span>
         </div>
       )}
 
-      {/* 4. Bottom-Left: 1-Tap 모두 수확 Floating Golden Pill + Smart Next-Step Pill (추천 목표) */}
+      {/* 4. Bottom-Left: v27 1-Tap Quick-Action Pills (일괄 가속 · 일괄 치료 · 모두 수확) + Smart Next-Step Pill */}
       <div
         data-hud-overlay="bottom-left-quest"
         className={
@@ -3332,19 +3419,57 @@ export const TownView: React.FC<TownViewProps> = ({
           (floatingJoy.active ? 'opacity-30 pointer-events-none' : 'opacity-100')
         }
       >
-        {readyHarvestBuildings.length > 0 && (
-          <button
-            type="button"
-            data-testid="town-harvest-all-btn"
-            onClick={handleHarvestAll}
-            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ffe478] via-[#f0ad26] to-[#c47608] border-2 border-[#fff7d1] shadow-[0_3px_0_#593104,0_6px_14px_rgba(0,0,0,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
-          >
-            <Sparkles className="w-4 h-4 text-[#3b1c03] shrink-0" />
-            <span className="text-[11px] font-black text-[#2e1402] whitespace-nowrap">
-              모두 수확 ({readyHarvestBuildings.length})
-            </span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5 max-w-[235px]">
+          {activeUpgrades.length > 0 && (
+            <button
+              type="button"
+              data-testid="town-batch-speedup-btn"
+              onClick={() => {
+                playWoodClick();
+                if (onSpeedupAllBuildings) onSpeedupAllBuildings();
+                else onSpeedupBuilding(activeUpgrades[0].id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
+              }}
+              className="min-h-[44px] px-3 py-1.5 rounded-full bg-gradient-to-b from-[#45c75a] via-[#2b993d] to-[#1b6928] border-2 border-[#d4ffdb] shadow-[0_3px_0_#0f3d17,0_6px_14px_rgba(0,0,0,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+            >
+              <Zap className="w-4 h-4 text-[#ffe87a] fill-[#ffe87a] shrink-0" />
+              <span className="text-[11px] font-black text-[#fffbe8] game-outline-sm whitespace-nowrap">
+                일괄 가속 ({activeUpgrades.length})
+              </span>
+            </button>
+          )}
+
+          {totalWounded > 0 && (
+            <button
+              type="button"
+              data-testid="town-batch-heal-btn"
+              onClick={() => {
+                playWoodClick();
+                if (onHealAllTroops) onHealAllTroops();
+                else onOpenHospital();
+              }}
+              className="min-h-[44px] px-3 py-1.5 rounded-full bg-gradient-to-b from-[#33b8a6] via-[#1f8a7c] to-[#135c52] border-2 border-[#c2fff4] shadow-[0_3px_0_#0a3630,0_6px_14px_rgba(0,0,0,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+            >
+              <HeartPulse className="w-4 h-4 text-[#ffe87a] shrink-0" />
+              <span className="text-[11px] font-black text-[#fffbe8] game-outline-sm whitespace-nowrap">
+                일괄 치료 ({totalWounded})
+              </span>
+            </button>
+          )}
+
+          {readyHarvestBuildings.length > 0 && (
+            <button
+              type="button"
+              data-testid="town-harvest-all-btn"
+              onClick={handleHarvestAll}
+              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ffe478] via-[#f0ad26] to-[#c47608] border-2 border-[#fff7d1] shadow-[0_3px_0_#593104,0_6px_14px_rgba(0,0,0,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+            >
+              <Sparkles className="w-4 h-4 text-[#3b1c03] shrink-0" />
+              <span className="text-[11px] font-black text-[#2e1402] whitespace-nowrap">
+                모두 수확 ({readyHarvestBuildings.length})
+              </span>
+            </button>
+          )}
+        </div>
 
         {questCollapsed ? (
           <button

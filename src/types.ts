@@ -515,6 +515,19 @@ export interface MailEntry {
   read: boolean;
   claimed: boolean;
   rewards?: MailReward;
+  scout?: {
+    tileId: string;
+    tileName: string;
+    tileType: string;
+    location: string;
+    enemyPower: number;
+    infantry: number;
+    cavalry: number;
+    archer: number;
+    recommendedRatio: string;
+    counterTip: string;
+    estimatedLoot: string;
+  };
   battle?: {
     result: 'victory' | 'defeat';
     location: string;
@@ -958,6 +971,8 @@ export interface GameState {
     upgradesDone: number;
     collectionsDone?: number;
   };
+  peaceShieldUntil?: number;
+  raidedTiles?: Record<string, number>;
   townAtmosphere?: TownAtmosphere;
   unlockedCastleSkins?: CastleSkinId[];
   activeCastleSkin?: CastleSkinId;

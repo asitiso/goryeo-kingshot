@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
+  CloudFog, Compass, Crown, Eye, Flag, Flame, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec, getActivePetSkill } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
@@ -32,6 +32,9 @@ interface WorldMapViewProps {
   onRefillStamina: (mode: 'item' | 'eunbyeong') => void;
   onRunIntelMission: (missionId: string) => void;
   onClaimAllIntel: () => void;
+  onDeliverScoutReport?: (tile: WorldTile) => void;
+  onTogglePeaceShield?: () => void;
+  onOpenMail?: () => void;
 }
 
 const MAP_SIZE = 2000;
@@ -78,6 +81,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   state, onDispatchMarch,
   onSpeedupMarch,
   onMarkReportsRead, onOpenCastleBattle, onOpenSwordland, onSaveMarchPreset, onOpenPets, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
+  onDeliverScoutReport, onTogglePeaceShield, onOpenMail,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState({ x: MAP_SIZE * 0.5, y: MAP_SIZE * 0.5, zoom: 0.56 });
@@ -95,6 +99,32 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [searchPingTileId, setSearchPingTileId] = useState<string | null>(null);
   const [revealFlash, setRevealFlash] = useState(false);
   const [clashEffects, setClashEffects] = useState<{ id: string; x: number; y: number; label: string }[]>([]);
+  const [activeScouts, setActiveScouts] = useState<
+    { id: number; tile: WorldTile; startAt: number; arriveAt: number }[]
+  >([]);
+  const [scoutRadars, setScoutRadars] = useState<
+    { id: number; x: number; y: number; tileName: string }[]
+  >([]);
+  const [showOwnCastleModal, setShowOwnCastleModal] = useState(false);
+
+  const handleLaunchScout = (tile: WorldTile) => {
+    sound.tap();
+    const id = Date.now() + Math.random();
+    const startAt = Date.now();
+    const arriveAt = startAt + 1600;
+    setSelectedTile(null);
+    panToSmooth(tile.x * 20, tile.y * 20, Math.max(cam.zoom, 0.62));
+    setActiveScouts((prev) => [...prev, { id, tile, startAt, arriveAt }]);
+    window.setTimeout(() => {
+      setActiveScouts((prev) => prev.filter((s) => s.id !== id));
+      setScoutRadars((prev) => [...prev, { id, x: tile.x * 20, y: tile.y * 20, tileName: tile.name }]);
+      onDeliverScoutReport?.(tile);
+      window.setTimeout(() => {
+        setScoutRadars((prev) => prev.filter((r) => r.id !== id));
+      }, 2800);
+    }, 1600);
+  };
+
   const [tapRipples, setTapRipples] = useState<{ id: number; x: number; y: number }[]>([]);
   const rippleIdRef = useRef(1);
   const camRef = useRef(cam);
@@ -435,15 +465,78 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               </g>
             );
           })}
+          {/* v27 Cyan Dashed Scouting Lines */}
+          {activeScouts.map((sc) => (
+            <g key={'scout-line-' + sc.id}>
+              <line
+                x1={1000}
+                y1={1000}
+                x2={sc.tile.x * 20}
+                y2={sc.tile.y * 20}
+                stroke="rgba(56, 232, 255, 0.35)"
+                strokeWidth="12"
+                strokeLinecap="round"
+              />
+              <line
+                x1={1000}
+                y1={1000}
+                x2={sc.tile.x * 20}
+                y2={sc.tile.y * 20}
+                stroke="#4ff2ff"
+                strokeWidth="5.5"
+                strokeDasharray="12 10"
+                strokeLinecap="round"
+                className="animate-march-dash"
+              />
+            </g>
+          ))}
         </svg>
 
-        {/* Center Player Home Citadel (개경 성채) */}
-        <div className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center pointer-events-none" style={{ left: 1000, top: 1000 }}>
-          <div className="w-24 h-24 rounded-full bg-[#38b849]/25 border-4 border-[#ffd95e] flex items-center justify-center shadow-xl">
-            <AssetImg assetKey="building_town_center" alt="내 영지" className="w-20 h-20 object-contain drop-shadow-lg" />
-          </div>
-          <div className="-mt-1 px-3 py-0.5 rounded-full ks-btn-green text-xs font-black whitespace-nowrap">내 개경 성채 Lv.{state.buildings.gwana.level}</div>
-        </div>
+        {/* Center Player Home Citadel (개경 성채) + v27 Translucent Celadon Peace Shield Dome */}
+        {(() => {
+          const shieldActive = (state.peaceShieldUntil || 0) > nowMs;
+          return (
+            <button
+              type="button"
+              data-testid="world-own-castle"
+              data-map-tile="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (performance.now() < suppressClickUntilRef.current) return;
+                sound.tap();
+                setShowOwnCastleModal(true);
+              }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center cursor-pointer active:scale-95 transition-transform bg-transparent border-0 p-0"
+              style={{ left: 1000, top: 1000 }}
+            >
+              <div className="relative w-28 h-28 flex items-center justify-center">
+                {shieldActive && (
+                  <div
+                    data-testid="world-peace-shield-dome"
+                    className="pointer-events-none absolute -inset-3 rounded-full border-[4px] border-[#7af7e6] animate-ks-shield-shimmer"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 35% 30%, rgba(190,255,248,0.48) 0%, rgba(62,216,198,0.28) 55%, rgba(25,138,128,0.42) 100%)',
+                      boxShadow: '0 0 28px rgba(84,235,216,0.75), inset 0 0 22px rgba(210,255,249,0.65)',
+                    }}
+                  />
+                )}
+                <div className="w-24 h-24 rounded-full bg-[#38b849]/25 border-4 border-[#ffd95e] flex items-center justify-center shadow-xl">
+                  <AssetImg assetKey="building_town_center" alt="내 영지" className="w-20 h-20 object-contain drop-shadow-lg" />
+                </div>
+                {shieldActive && (
+                  <span className="absolute -top-2 -right-1 px-2 py-0.5 rounded-full bg-[#157a6e] border-2 border-[#a8fff2] text-[9.5px] font-black text-[#e6fffb] shadow flex items-center gap-0.5">
+                    <Shield className="w-3 h-3 text-[#7af7e6]" />
+                    <span>보호막</span>
+                  </span>
+                )}
+              </div>
+              <div className="-mt-1 px-3 py-0.5 rounded-full ks-btn-green text-xs font-black whitespace-nowrap">
+                내 개경 성채 Lv.{state.buildings.gwana.level}
+              </div>
+            </button>
+          );
+        })()}
 
         {/* 20 World Map Tiles across 5 Progressive Rings */}
         {WORLD_TILES.map((tile) => {
@@ -480,9 +573,25 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                     <Lock className="w-6 h-6 text-[#ffe478]" />
                   </span>
                 )}
+                {/* v27 Burning Embers & Rising Smoke on Recently Raided Enemy Camps */}
+                {isEnemy && state.raidedTiles?.[tile.id] && nowMs - state.raidedTiles[tile.id] < 600_000 && (
+                  <div
+                    data-testid="world-camp-smoke-vfx"
+                    className="pointer-events-none absolute -inset-2 flex items-center justify-center"
+                  >
+                    <span className="absolute -top-3 left-3 w-5 h-5 rounded-full bg-[#3a332d]/75 blur-[1px] animate-ks-smoke-rise" />
+                    <span
+                      className="absolute -top-4 right-3 w-6 h-6 rounded-full bg-[#4a4038]/70 blur-[1px] animate-ks-smoke-rise"
+                      style={{ animationDelay: '0.6s' }}
+                    />
+                    <span className="absolute bottom-1 right-1 w-6 h-6 rounded-full bg-[#ff6a1a]/90 border border-[#ffe478] flex items-center justify-center shadow-[0_0_12px_rgba(255,110,20,0.9)] animate-pulse">
+                      <Flame className="w-3.5 h-3.5 text-[#fff6c2]" />
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="mt-1 px-2.5 py-0.5 rounded-lg bg-[#3e2412]/95 border-2 border-[#c99652] text-xs font-black text-[#fff5dc] game-outline-sm whitespace-nowrap shadow-md">
-                {isCapital ? '👑 개경 만월대 왕성' : tile.type === 'boss' ? '연맹 보스 Lv.' + tile.level : tile.name.split(' ')[0] + ' Lv.' + tile.level}
+                {isCapital ? '개경 만월대 왕성' : tile.type === 'boss' ? '연맹 보스 Lv.' + tile.level : tile.name.split(' ')[0] + ' Lv.' + tile.level}
               </div>
             </button>
           );
@@ -563,6 +672,52 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             </React.Fragment>
           );
         })}
+
+        {/* v27 Animated Scout Flyer (척후병 비행) */}
+        {activeScouts.map((sc) => {
+          const frac = Math.max(0, Math.min(1, (nowMs - sc.startAt) / Math.max(1, sc.arriveAt - sc.startAt)));
+          const sx = 1000 + (sc.tile.x * 20 - 1000) * frac;
+          const sy = 1000 + (sc.tile.y * 20 - 1000) * frac;
+          return (
+            <div
+              key={'scout-fly-' + sc.id}
+              data-testid="world-scout-flyer"
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-[36] flex flex-col items-center"
+              style={{ left: sx, top: sy }}
+            >
+              <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#3ae0f5] to-[#0f748a] border-[3px] border-[#d9fcff] shadow-[0_0_20px_rgba(56,232,255,0.9)] flex items-center justify-center animate-ks-march-bob">
+                <Eye className="w-6 h-6 text-[#ffffff]" />
+              </div>
+              <span className="mt-1 px-2 py-0.5 rounded-full bg-[#0c3f4d]/95 border border-[#72f5ff] text-[10px] font-black text-[#d9fcff] whitespace-nowrap shadow">
+                척후 정찰 중
+              </span>
+            </div>
+          );
+        })}
+
+        {/* v27 Expanding Cyan Scouting Radar Rings on Target Arrival */}
+        {scoutRadars.map((r) => (
+          <div
+            key={'radar-' + r.id}
+            data-testid="world-scout-radar-vfx"
+            className="pointer-events-none absolute z-[36]"
+            style={{ left: r.x, top: r.y }}
+          >
+            <div className="absolute w-32 h-32 rounded-full border-[4px] border-[#4ff2ff] animate-ks-scout-radar" />
+            <div
+              className="absolute w-24 h-24 rounded-full border-[4px] border-[#a8fcff] animate-ks-scout-radar"
+              style={{ animationDelay: '0.35s' }}
+            />
+            <div className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+              <div className="w-11 h-11 rounded-full bg-[#0d6f85]/95 border-2 border-[#b8fcff] flex items-center justify-center shadow-[0_0_22px_rgba(79,242,255,0.95)]">
+                <Eye className="w-5 h-5 text-[#e6feff]" />
+              </div>
+              <span className="mt-1 px-2.5 py-0.5 rounded-full bg-[#093642]/95 border border-[#6ef2ff] text-[10.5px] font-black text-[#d9fcff] whitespace-nowrap shadow-lg">
+                정찰 완료 · {r.tileName}
+              </span>
+            </div>
+          </div>
+        ))}
 
         {/* Post-Impact Sword-Clash Shockwave Bursts */}
         {clashEffects.map((c) => (
@@ -812,7 +967,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
 
       {/* Active March Tracker (Above Bottom-Left Search Button) */}
       {state.marches.length > 0 && (
-        <div className="absolute left-2 bottom-[78px] z-30 space-y-1 max-w-[185px]">
+        <div className="absolute left-2 bottom-[92px] z-25 space-y-1 max-w-[175px]">
           {state.marches.map((m) => {
             const targetTs = m.status === 'marching' ? m.arriveAt : m.returnAt;
             const rem = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
@@ -851,7 +1006,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           sound.tap();
           panToSmooth(1000, 1000, 0.58);
         }}
-        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] shadow-xl flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
+        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[166px] px-2.5 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] shadow-xl flex items-center gap-1 cursor-pointer active:scale-95 transition-transform whitespace-nowrap overflow-hidden"
         title="개경 성채로 복귀"
       >
         <MapPin className="w-3.5 h-3.5 text-[#ffd95e] shrink-0" />
@@ -1038,12 +1193,23 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             </div>
 
             <div className="flex gap-2">
+              {(selectedTile.power || selectedTile.type === 'capital') && (
+                <button
+                  type="button"
+                  data-testid="tile-scout-btn"
+                  onClick={() => handleLaunchScout(selectedTile)}
+                  className="min-h-[44px] px-3.5 py-2.5 rounded-xl ks-btn-celadon border-2 border-[#b5fff0] text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>정찰</span>
+                </button>
+              )}
               {selectedTile.type === 'capital' ? (
-                <button onClick={() => { setSelectedTile(null); onOpenCastleBattle(); }} className="flex-1 py-2.5 rounded-xl ks-btn-red text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                <button onClick={() => { setSelectedTile(null); onOpenCastleBattle(); }} className="flex-1 min-h-[44px] py-2.5 rounded-xl ks-btn-red text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer">
                   <Crown className="w-4 h-4" /> 개경 만월대 왕성 쟁탈전 입장
                 </button>
               ) : (
-                <button data-testid="tile-open-march-btn" onClick={() => { sound.tap(); setMarchModalTile(selectedTile); setSelectedTile(null); }} className="flex-1 py-2.5 rounded-xl ks-btn-green text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                <button data-testid="tile-open-march-btn" onClick={() => { sound.tap(); setMarchModalTile(selectedTile); setSelectedTile(null); }} className="flex-1 min-h-[44px] py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer">
                   {selectedTile.power ? <Swords className="w-4 h-4" /> : <Flag className="w-4 h-4" />}
                   <span>{selectedTile.power ? '부대 출정 (토벌)' : '채집 부대 파견'}</span>
                 </button>
@@ -1052,6 +1218,63 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* v27 Own Castle Popup: 1-Tap 평화의 방패 Toggle */}
+      {showOwnCastleModal && (() => {
+        const shieldActive = (state.peaceShieldUntil || 0) > nowMs;
+        const shieldRemSec = shieldActive ? Math.max(0, Math.ceil(((state.peaceShieldUntil || 0) - nowMs) / 1000)) : 0;
+        return (
+          <div className="absolute inset-0 z-40 bg-[#261408]/65 flex items-end justify-center p-3" onClick={() => setShowOwnCastleModal(false)}>
+            <div className="w-full ks-panel rounded-2xl p-3.5 animate-ks-modal-pop" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-12 h-12 rounded-xl ks-card-inset flex items-center justify-center p-1">
+                    <AssetImg assetKey="building_town_center" alt="내 개경 성채" className="w-full h-full object-contain" />
+                  </div>
+                  <div>
+                    <h3 className="font-serif-kr text-sm font-black text-[#2d1b0e]">
+                      {state.lordName}의 개경 성채 Lv.{state.buildings.gwana.level}
+                    </h3>
+                    <div className="text-[11px] font-bold text-[#63452a]">
+                      {shieldActive ? '평화의 방패 활성 중 · 남은 시간 ' + formatSec(shieldRemSec) : '현재 성채 보호막 비활성'}
+                    </div>
+                  </div>
+                </div>
+                <button onClick={() => setShowOwnCastleModal(false)} className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  data-testid="world-shield-toggle-btn"
+                  onClick={() => {
+                    onTogglePeaceShield?.();
+                    setShowOwnCastleModal(false);
+                  }}
+                  className={'flex-1 min-h-[44px] py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 ' + (shieldActive ? 'ks-btn-red' : 'ks-btn-celadon border-2 border-[#b5fff0]')}
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>{shieldActive ? '평화의 방패 해제' : '평화의 방패 발동 (8시간)'}</span>
+                </button>
+                {onOpenMail && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOwnCastleModal(false);
+                      onOpenMail();
+                    }}
+                    className="min-h-[44px] px-3.5 py-2.5 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95 shrink-0"
+                  >
+                    <ScrollText className="w-4 h-4" />
+                    <span>서신함</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Battle / Gather Report Popup */}
       {activeReport && (

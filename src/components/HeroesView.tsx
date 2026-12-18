@@ -6,7 +6,9 @@ import {
   ChevronRight,
   Zap,
   Flame,
+  Gem,
   Hammer,
+  Wrench,
   RotateCcw,
   Shield,
   Crown, Sparkles,
@@ -46,6 +48,8 @@ interface HeroesViewProps {
   onResetHeroLevel: (heroId: string) => void;
   onOpenTavern: () => void;
   onOpenPets?: () => void;
+  onBatchUpgradeGear?: (heroId: string) => number;
+  onMaxUpgradeSkills?: (heroId: string, track: 'conquest' | 'expedition') => number;
 }
 
 type TopSubTab = 'roster' | 'drill' | 'codex';
@@ -79,6 +83,13 @@ const ROLE_META: Record<
 
 const GEAR_SLOTS: HeroGearSlot[] = ['helm', 'armor', 'gloves', 'boots'];
 
+const GearSlotIcon: React.FC<{ slot: HeroGearSlot; className?: string }> = ({ slot, className = 'w-5 h-5' }) => {
+  if (slot === 'helm') return <Crown className={className + ' text-[#b5740a]'} />;
+  if (slot === 'armor') return <Shield className={className + ' text-[#27689e]'} />;
+  if (slot === 'gloves') return <Swords className={className + ' text-[#a83226]'} />;
+  return <Zap className={className + ' text-[#1f7d6e]'} />;
+};
+
 export const HeroesView: React.FC<HeroesViewProps> = ({
   state,
   onUpgradeHero,
@@ -90,12 +101,15 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   onResetHeroLevel,
   onOpenTavern,
   onOpenPets,
+  onBatchUpgradeGear,
+  onMaxUpgradeSkills,
 }) => {
   const [topTab, setTopTab] = useState<TopSubTab>('roster');
   const [selectedId, setSelectedId] = useState<string>('gang_gamchan');
   const [innerTab, setInnerTab] = useState<InnerTab>('skills');
   const [skillTrack, setSkillTrack] = useState<'conquest' | 'expedition'>('expedition');
   const [selectedGearSlot, setSelectedGearSlot] = useState<HeroGearSlot>('helm');
+  const [starRingPulse, setStarRingPulse] = useState(0);
   const [powerPop, setPowerPop] = useState<{ id: number; delta: number } | null>(null);
   const popTimerRef = useRef<number | null>(null);
 
@@ -360,8 +374,46 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5">
-              {/* Full-body 2D Cartoon Sprite Pedestal with Centered Golden Starburst VFX */}
-              <div className="relative w-[86px] h-[96px] rounded-xl bg-gradient-to-b from-[#6e4520] via-[#4a2b13] to-[#2e1808] border-2 border-[#d9a441] flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+              {/* Full-body 2D Cartoon Sprite Pedestal with v27 Rarity Stage Aura & Centered Golden Starburst VFX */}
+              <div
+                className={
+                  'relative w-[86px] h-[96px] rounded-xl border-2 flex items-center justify-center shrink-0 overflow-hidden shadow-inner ' +
+                  (selectedDef.rarity === 'SSR'
+                    ? 'bg-gradient-to-b from-[#7a4b14] via-[#4d2a0c] to-[#2b1506] border-[#ffe066] shadow-[0_0_16px_rgba(255,212,72,0.45)]'
+                    : selectedDef.rarity === 'SR'
+                    ? 'bg-gradient-to-b from-[#55267a] via-[#361652] to-[#1f0b33] border-[#d39cff] shadow-[0_0_14px_rgba(182,115,255,0.4)]'
+                    : 'bg-gradient-to-b from-[#1e665c] via-[#134740] to-[#0b2b26] border-[#78f0dc] shadow-[0_0_14px_rgba(100,235,210,0.38)]')
+                }
+              >
+                {/* v27 Animated Rarity Aura Backdrop */}
+                <div
+                  data-testid="hero-rarity-aura"
+                  data-rarity={selectedDef.rarity}
+                  className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+                >
+                  {selectedDef.rarity === 'SSR' ? (
+                    <>
+                      <svg
+                        viewBox="0 0 120 120"
+                        className="absolute left-1/2 top-1/2 w-[136px] h-[136px] animate-ks-rarity-spin opacity-55"
+                      >
+                        {Array.from({ length: 12 }).map((_, i) => (
+                          <polygon
+                            key={i}
+                            points="60,4 66,56 60,60 54,56"
+                            fill="#ffe270"
+                            transform={`rotate(${i * 30} 60 60)`}
+                          />
+                        ))}
+                      </svg>
+                      <div className="absolute inset-1 rounded-full bg-radial from-[#ffe885]/50 via-[#f5a623]/20 to-transparent animate-pulse" />
+                    </>
+                  ) : selectedDef.rarity === 'SR' ? (
+                    <div className="absolute inset-0 bg-radial from-[#d199ff]/55 via-[#8838db]/25 to-transparent animate-pulse" />
+                  ) : (
+                    <div className="absolute inset-0 bg-radial from-[#7ff5e0]/50 via-[#1f9e8a]/25 to-transparent animate-pulse" />
+                  )}
+                </div>
                 {powerPop && (
                   <svg
                     key={'star-' + powerPop.id}
@@ -548,7 +600,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                         : 'text-[#5c3a1e]',
                     ].join(' ')}
                   >
-                    ⚔️ 정벌 스킬 (5v5)
+                    정벌 스킬 (5v5)
                   </button>
                   <button
                     onClick={() => {
@@ -563,22 +615,43 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                         : 'text-[#5c3a1e]',
                     ].join(' ')}
                   >
-                    🚩 원정 스킬 (월드·집결)
+                    원정 스킬 (월드·집결)
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl ks-card-inset text-[10.5px] font-black text-[#3b2412]">
-                <span>
-                  {skillTrack === 'conquest'
-                    ? '📖 5v5 정벌·경기장 전용 교본'
-                    : '📜 월드맵·집결·주둔 전용 교본'}
-                </span>
-                <span className="text-[#8a4706] tabular-nums">
-                  {skillTrack === 'conquest'
-                    ? `정벌 교본 ${state.bag.conquest_manual || 0}권`
-                    : `원정 교본 ${state.bag.expedition_manual || 0}권`}
-                </span>
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl ks-card-inset text-[10.5px] font-black text-[#3b2412]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <BookOpen className="w-3.5 h-3.5 text-[#8a4706] shrink-0" />
+                    <span className="truncate">
+                      {skillTrack === 'conquest'
+                        ? '5v5 정벌·경기장 교본'
+                        : '월드맵·집결·주둔 교본'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#8a4706] tabular-nums mt-0.5">
+                    보유:{' '}
+                    {skillTrack === 'conquest'
+                      ? `정벌 교본 ${state.bag.conquest_manual || 0}권`
+                      : `원정 교본 ${state.bag.expedition_manual || 0}권`}
+                  </div>
+                </div>
+                {onMaxUpgradeSkills && (
+                  <button
+                    type="button"
+                    data-testid="hero-skill-max-btn"
+                    disabled={!selectedState.unlocked}
+                    onClick={() => {
+                      const gained = onMaxUpgradeSkills(selectedDef.id, skillTrack);
+                      if (gained > 0) triggerPowerPop(gained * 180);
+                    }}
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+                  >
+                    <Zap className="w-3.5 h-3.5 text-[#4a2304]" />
+                    <span>최대 강화</span>
+                  </button>
+                )}
               </div>
 
               {/* 3 Skills List */}
@@ -636,7 +709,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                               : 'bg-[#d8c49e] text-[#7a5b39] border border-[#b98d4b]',
                           ].join(' ')}
                         >
-                          {isMax ? 'MAX' : `강화 (${cost}권)`}
+                          {isMax ? '최대' : `강화 (${cost}권)`}
                         </button>
                       </div>
                     </div>
@@ -652,13 +725,34 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
           {innerTab === 'gear' && (
             <div className="space-y-2">
               <div className="ks-panel rounded-2xl p-2.5 space-y-2">
-                {/* Troop Gear Priority Tip */}
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#4a2c14] border border-[#b98d4b] text-[10px] font-black text-[#ffe478]">
-                  <span>🛡️ {role.gearTip}</span>
-                  <span className="text-[#f5e2bf] tabular-nums">
-                    ⚙️{state.bag.gear_parts || 0} · 🔨{state.bag.forgehammer || 0}
+                {/* Troop Gear Priority Tip + v27 1-Tap 4-Slot Batch Enhance */}
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#4a2c14] border border-[#b98d4b] text-[10px] font-black text-[#ffe478]">
+                  <span className="flex items-center gap-1 min-w-0 truncate">
+                    <Shield className="w-3.5 h-3.5 text-[#ffe478] shrink-0" />
+                    <span className="truncate">{role.gearTip}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[#f5e2bf] tabular-nums shrink-0">
+                    <span className="inline-flex items-center gap-0.5"><Wrench className="w-3 h-3 text-[#ffe478]" />{state.bag.gear_parts || 0}</span>
+                    <span className="inline-flex items-center gap-0.5"><Hammer className="w-3 h-3 text-[#f5b427]" />{state.bag.forgehammer || 0}</span>
                   </span>
                 </div>
+
+                {onBatchUpgradeGear && (
+                  <button
+                    type="button"
+                    data-testid="hero-gear-batch-btn"
+                    disabled={!selectedState.unlocked}
+                    onClick={() => {
+                      playAnvilClang();
+                      const gained = onBatchUpgradeGear(selectedDef.id);
+                      if (gained > 0) triggerPowerPop(gained * 140);
+                    }}
+                    className="w-full min-h-[44px] py-2 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-md"
+                  >
+                    <Zap className="w-4 h-4 text-[#ffe87a] fill-[#ffe87a]" />
+                    <span>장비 4부위 일괄 강화 (부품 {state.bag.gear_parts || 0}개 보유)</span>
+                  </button>
+                )}
 
                 {/* 4 Gear Slots Grid */}
                 <div className="grid grid-cols-4 gap-1.5">
@@ -680,13 +774,13 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                             : 'ks-card border-[#c8a873]',
                         ].join(' ')}
                       >
-                        <span className="text-lg leading-none">{meta.icon}</span>
+                        <div className="w-7 h-7 rounded-lg bg-[#e8d5ad] border border-[#c8a368] flex items-center justify-center"><GearSlotIcon slot={slot} className="w-4 h-4" /></div>
                         <span className="text-[10px] font-black text-[#2d1b0e] mt-1">{meta.name}</span>
                         <span className="text-[8.5px] font-black text-[#248732] tabular-nums">
                           강화 +{st.enhLevel}
                         </span>
                         <span className="text-[8.5px] font-black text-[#b52a20] tabular-nums">
-                          🔨 Lv.{st.masteryLevel}
+                          단조 Lv.{st.masteryLevel}
                         </span>
                       </button>
                     );
@@ -697,7 +791,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                 <div className="ks-card rounded-xl p-2.5 border border-[#c8a873] space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-base">{HERO_GEAR_SLOT_META[selectedGearSlot].icon}</span>
+                      <div className="w-6 h-6 rounded-md bg-[#e8d5ad] border border-[#c8a368] flex items-center justify-center"><GearSlotIcon slot={selectedGearSlot} className="w-3.5 h-3.5" /></div>
                       <div>
                         <div className="text-[12px] font-black text-[#2d1b0e]">
                           {HERO_GEAR_SLOT_META[selectedGearSlot].name} · {HERO_GEAR_SLOT_META[selectedGearSlot].statLabel}
@@ -713,7 +807,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   <div className="rounded-xl ks-card-inset p-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-[10.5px] font-black text-[#2d1b0e]">
-                        ⚙️ 일반 강화 (XP) · +{activeSlotState.enhLevel} / 100
+                        일반 강화 (경험치) · +{activeSlotState.enhLevel} / 100
                       </div>
                       <div className="text-[9.5px] font-bold text-[#63452a]">
                         정벌 + 원정 기본 능력치 +{(activeSlotState.enhLevel * 1.5).toFixed(1)}%
@@ -750,7 +844,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                       }}
                       className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer"
                     >
-                      단조 (🔨{(activeSlotState.masteryLevel + 1) * 10})
+                      단조 (망치 {(activeSlotState.masteryLevel + 1) * 10})
                     </button>
                   </div>
                 </div>
@@ -769,13 +863,14 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                           {exclusiveWeapon.mode}
                         </span>
                       </div>
-                      <div className="text-[12px] font-black text-[#2d1b0e] mt-1">
-                        💎 {exclusiveWeapon.name} (Lv.{exclusiveLv}/10)
+                      <div className="text-[12px] font-black text-[#2d1b0e] mt-1 flex items-center gap-1">
+                        <Gem className="w-3.5 h-3.5 text-[#b52a20] shrink-0" />
+                        <span>{exclusiveWeapon.name} (Lv.{exclusiveLv}/10)</span>
                       </div>
                       <div className="text-[10px] font-bold text-[#7d4908]">
                         {exclusiveWeapon.effectDesc}{' '}
                         <strong className="text-[#b52a20]">+{exclusiveLv * exclusiveWeapon.perLevelPct}%</strong>{' '}
-                        (보유 💎{state.bag.exclusive_stone || 0})
+                        (보유 석재 {state.bag.exclusive_stone || 0})
                       </div>
                     </div>
                     <button
@@ -786,7 +881,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                       }}
                       className="px-3 py-2 rounded-xl ks-btn-red text-[10px] font-black shrink-0 cursor-pointer"
                     >
-                      {exclusiveLv >= 10 ? 'MAX' : `강화 (💎${exclusiveLv + 2})`}
+                      {exclusiveLv >= 10 ? '최대' : `강화 (${exclusiveLv + 2}개)`}
                     </button>
                   </div>
                 </div>
@@ -810,8 +905,44 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                 </div>
               </div>
 
-              {/* 6-Segment Visual Bar */}
-              <div className="ks-card-inset rounded-xl p-2.5">
+              {/* v27 6-Segment Golden Ring Breakthrough Visual */}
+              <div className="ks-card-inset rounded-xl p-3 flex items-center gap-3">
+                <div
+                  key={'ring-' + starRingPulse}
+                  data-testid="hero-star-ring-vfx"
+                  className={'relative w-20 h-20 shrink-0 flex items-center justify-center ' + (starRingPulse > 0 ? 'animate-ks-ring-pulse' : '')}
+                >
+                  <svg viewBox="0 0 100 100" className="w-20 h-20 -rotate-90">
+                    {[0, 1, 2, 3, 4, 5].map((segIdx) => {
+                      const filled = selectedState.stars >= 5 || segIdx < starSeg;
+                      const circumference = 2 * Math.PI * 38;
+                      const segLen = circumference / 6 - 5;
+                      const offset = -(segIdx * (circumference / 6));
+                      return (
+                        <circle
+                          key={segIdx}
+                          cx="50"
+                          cy="50"
+                          r="38"
+                          fill="none"
+                          stroke={filled ? '#f5b427' : '#d2bc93'}
+                          strokeWidth={filled ? '8.5' : '6.5'}
+                          strokeDasharray={`${segLen} ${circumference - segLen}`}
+                          strokeDashoffset={offset}
+                          strokeLinecap="round"
+                          className="transition-all duration-300"
+                        />
+                      );
+                    })}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <Star className="w-6 h-6 text-[#e59a0c] fill-[#ffd95e] drop-shadow" />
+                    <span className="text-[10px] font-black text-[#4a2606] leading-none mt-0.5 tabular-nums">
+                      {selectedState.stars >= 5 ? '5성' : `${starSeg}/6`}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between text-[10px] font-black text-[#3b2412] mb-1.5">
                   <span>현재 진행도</span>
                   <span className="text-[#8a4706]">
@@ -836,6 +967,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     );
                   })}
                 </div>
+                </div>
               </div>
 
               {/* Shard Inventory */}
@@ -845,7 +977,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   <span className="text-[#8a4706] tabular-nums">{selectedState.shards}개</span>
                 </div>
                 <div className="ks-card rounded-xl p-2 flex items-center justify-between">
-                  <span className="text-[#5c3a1e]">🌟 만능 조각</span>
+                  <span className="text-[#5c3a1e]">만능 조각</span>
                   <span className="text-[#1d7366] tabular-nums">{state.bag.universal_shard || 0}개</span>
                 </div>
               </div>
@@ -855,16 +987,18 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   disabled={!selectedState.unlocked || selectedState.stars >= 5}
                   onClick={() => {
                     onUpgradeStarSegment(selectedDef.id, false);
+                    setStarRingPulse((n) => n + 1);
                     triggerPowerPop(240);
                   }}
                   className="flex-1 py-2.5 rounded-xl ks-btn-gold text-[11px] font-black cursor-pointer"
                 >
-                  {selectedState.stars >= 5 ? '최고 성급 MAX' : `전용 조각 돌파 (${segShardNeed}개)`}
+                  {selectedState.stars >= 5 ? '최고 성급 달성' : `전용 조각 돌파 (${segShardNeed}개)`}
                 </button>
                 <button
                   disabled={!selectedState.unlocked || selectedState.stars >= 5}
                   onClick={() => {
                     onUpgradeStarSegment(selectedDef.id, true);
+                    setStarRingPulse((n) => n + 1);
                     triggerPowerPop(240);
                   }}
                   className="flex-1 py-2.5 rounded-xl ks-btn-celadon text-[11px] font-black cursor-pointer"

@@ -931,3 +931,147 @@ button,
 .animate-ks-modal-pop {
   animation: ksModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* ============================================================
+   v27 UI & SCREEN PRESENTATION VFX ANIMATIONS
+   ============================================================ */
+@keyframes ksLightPillar {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.35) scaleY(0.2);
+  }
+  18% {
+    opacity: 0.96;
+    transform: translateX(-50%) scaleX(1.15) scaleY(1);
+  }
+  72% {
+    opacity: 0.85;
+    transform: translateX(-50%) scaleX(0.95) scaleY(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(1.4) scaleY(1.12);
+  }
+}
+.animate-ks-light-pillar {
+  animation: ksLightPillar 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ksHeartPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.14);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -26px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -38px) scale(0.88);
+  }
+}
+.animate-ks-heart-pop {
+  animation: ksHeartPop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ksScoutRadar {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  70% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.35);
+  }
+}
+.animate-ks-scout-radar {
+  animation: ksScoutRadar 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes ksShieldShimmer {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.03);
+  }
+}
+.animate-ks-shield-shimmer {
+  animation: ksShieldShimmer 2.6s ease-in-out infinite;
+}
+
+@keyframes ksSmokeRise {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.6);
+  }
+  30% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scale(1.35);
+  }
+}
+.animate-ks-smoke-rise {
+  animation: ksSmokeRise 1.9s ease-out infinite;
+}
+
+@keyframes ksRaritySpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+.animate-ks-rarity-spin {
+  animation: ksRaritySpin 16s linear infinite;
+}
+
+@keyframes ksStarPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-25deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.26) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+.animate-ks-star-pop {
+  animation: ksStarPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes ksRingPulse {
+  0% {
+    filter: drop-shadow(0 0 2px rgba(255, 224, 102, 0.5));
+    transform: scale(0.96);
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(255, 224, 102, 0.95));
+    transform: scale(1.06);
+  }
+  100% {
+    filter: drop-shadow(0 0 4px rgba(255, 224, 102, 0.65));
+    transform: scale(1);
+  }
+}
+.animate-ks-ring-pulse {
+  animation: ksRingPulse 0.7s ease-out;
+}

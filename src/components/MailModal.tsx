@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CheckCheck,
   ChevronRight,
+  Eye,
   Gift,
   Mail,
   MailOpen,
@@ -76,7 +77,7 @@ export const MailModal: React.FC<{
   const totalClaimable = mails.filter((m) => !m.claimed && m.rewards).length;
 
   const selectedReport = selectedReportId
-    ? mails.find((m) => m.id === selectedReportId && m.battle) || null
+    ? mails.find((m) => m.id === selectedReportId && (m.battle || m.scout)) || null
     : null;
 
   // Compute detailed metrics for battle report detail card (with safe fallbacks for legacy saves)
@@ -344,6 +345,61 @@ export const MailModal: React.FC<{
     );
   };
 
+
+  const renderScoutReportDetail = (mail: MailEntry) => {
+    const sc = mail.scout!;
+    const total = Math.max(1, sc.infantry + sc.cavalry + sc.archer);
+    const infPct = Math.round((sc.infantry / total) * 100);
+    const cavPct = Math.round((sc.cavalry / total) * 100);
+    const arcPct = Math.max(0, 100 - infPct - cavPct);
+    return (
+      <div className="p-3 overflow-y-auto space-y-2.5 flex-1 bg-[#f7ebd2]" data-testid="scout-report-detail">
+        <div className="rounded-2xl p-3 border-2 border-[#7af7e6] shadow-md text-center bg-gradient-to-b from-[#1a7a78] via-[#135f5e] to-[#0d4545]">
+          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/25 border border-[#8cfaf0]/50 text-[10px] font-black text-[#d6fffb]">
+            <Eye className="w-3.5 h-3.5 text-[#7af7e6]" />
+            <span>개경 척후대 정찰 보고 · {sc.location}</span>
+          </div>
+          <div className="font-serif-kr text-xl font-black text-[#fff9e8] game-outline mt-1">
+            {sc.tileName}
+          </div>
+          <div className="text-[11px] font-black text-[#b8fff5] mt-0.5">
+            적 추정 전투력 {formatNum(sc.enemyPower)} · 총 병력 {formatNum(total)}명
+          </div>
+        </div>
+
+        <div className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm space-y-2">
+          <div className="text-[11px] font-black text-[#3b200a]">적 병종 구성 파악</div>
+          {[
+            { label: '신보군 (보병)', count: sc.infantry, pct: infPct, color: 'from-[#3688d6] to-[#1e5999]' },
+            { label: '신기군 (기병)', count: sc.cavalry, pct: cavPct, color: 'from-[#d64536] to-[#992218]' },
+            { label: '궁병대 (궁병)', count: sc.archer, pct: arcPct, color: 'from-[#32a852] to-[#1c6e32]' },
+          ].map((row) => (
+            <div key={row.label} className="space-y-0.5">
+              <div className="flex items-center justify-between text-[10.5px] font-black text-[#4a2b0f]">
+                <span>{row.label}</span>
+                <span className="tabular-nums">{formatNum(row.count)}명 ({row.pct}%)</span>
+              </div>
+              <div className="h-2.5 rounded-full bg-[#e8d5ae] border border-[#c8a368] overflow-hidden">
+                <div className={'h-full bg-gradient-to-r ' + row.color} style={{ width: Math.max(8, row.pct) + '%' }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="rounded-2xl p-2.5 bg-[#e6f7f4] border-2 border-[#4bb5a8] shadow-sm space-y-1.5">
+          <div className="text-[11px] font-black text-[#0f524a]">추천 상성 편성 비율</div>
+          <div className="px-2.5 py-1.5 rounded-xl bg-[#13695f] text-[11px] font-black text-[#fff8dc] text-center shadow-sm">
+            {sc.recommendedRatio}
+          </div>
+          <p className="text-[10.5px] font-bold text-[#1a5951] leading-snug">{sc.counterTip}</p>
+          <div className="text-[10px] font-black text-[#5c3614] pt-1 border-t border-[#9adbd3]">
+            예상 약탈 전리품: {sc.estimatedLoot}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div
       className="absolute inset-0 z-50 bg-[#1f1006]/75 flex items-center justify-center p-2.5 animate-fade-up"
@@ -400,7 +456,7 @@ export const MailModal: React.FC<{
 
         {/* Detail View vs List View */}
         {selectedReport ? (
-          renderBattleReportDetail(selectedReport)
+          selectedReport.scout ? renderScoutReportDetail(selectedReport) : renderBattleReportDetail(selectedReport)
         ) : (
           <>
             {/* 3 Category Tabs */}
@@ -449,6 +505,7 @@ export const MailModal: React.FC<{
                 filtered.map((mail) => {
                   const hasUnclaimed = Boolean(mail.rewards && !mail.claimed);
                   const isBattle = Boolean(mail.battle);
+                  const isScout = Boolean(mail.scout);
                   return (
                     <div
                       key={mail.id}
@@ -456,7 +513,7 @@ export const MailModal: React.FC<{
                       onClick={() => {
                         sound.tap();
                         if (!mail.read) onMarkRead(mail.id);
-                        if (isBattle) setSelectedReportId(mail.id);
+                        if (isBattle || isScout) setSelectedReportId(mail.id);
                       }}
                       className={`rounded-xl p-2.5 border-2 transition-all cursor-pointer active:scale-[0.99] ${
                         hasUnclaimed
@@ -477,7 +534,9 @@ export const MailModal: React.FC<{
                                 : 'bg-[#ead9b7] border-[#c4a472] text-[#7c5c36]'
                             }`}
                           >
-                            {mail.battle ? (
+                            {mail.scout ? (
+                              <Eye className="w-4 h-4 text-[#146e66]" />
+                            ) : mail.battle ? (
                               <Swords className="w-4 h-4" />
                             ) : mail.read ? (
                               <MailOpen className="w-4 h-4" />
@@ -491,6 +550,11 @@ export const MailModal: React.FC<{
                               {!mail.read && (
                                 <span className="px-1.5 py-0.5 rounded bg-[#e53935] text-[8.5px] font-black text-white">
                                   신규
+                                </span>
+                              )}
+                              {mail.scout && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#147a70] text-[8.5px] font-black text-[#e8fffc]">
+                                  정찰 보고
                                 </span>
                               )}
                               {mail.battle && (
@@ -512,7 +576,7 @@ export const MailModal: React.FC<{
                           </div>
                         </div>
 
-                        {isBattle && (
+                        {(isBattle || isScout) && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-[#ead6ad] border border-[#c8a368] text-[9.5px] font-black text-[#5c320d] shrink-0">
                             <span>상세</span>
                             <ChevronRight className="w-3 h-3" />
