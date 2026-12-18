@@ -1,0 +1,347 @@
+import React, { useState } from 'react';
+import {
+  Flame,
+  Gift,
+  HandHelping,
+  Shield,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Users,
+  X,
+} from 'lucide-react';
+import { BAG_ITEM_DEFS, computeTotalPower, formatNum } from '../data/gameData';
+import type { GameState } from '../types';
+import { AssetImg } from './AssetImg';
+import { sound } from '../engine/sound';
+
+/* ================= BAG VIEW ================= */
+export const BagView: React.FC<{ state: GameState; onUseItem: (id: string) => void }> = ({
+  state,
+  onUseItem,
+}) => {
+  const entries = Object.entries(BAG_ITEM_DEFS).filter(([id]) => (state.bag[id] || 0) > 0);
+  return (
+    <div className="w-full h-full flex flex-col bg-[#14100c] overflow-hidden">
+      <div className="px-3.5 py-2.5 border-b border-[#d6a954]/30">
+        <h2 className="font-serif-kr text-sm font-black text-[#ffe6a3]">보물 창고 (가방)</h2>
+        <p className="text-[10px] text-[#cbbba0]">가속령, 자원 상자, 병법 서책 및 고려청자 보물함</p>
+      </div>
+      <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2">
+        {entries.length === 0 ? (
+          <div className="text-center text-xs text-[#9b8d77] py-12">보유 중인 아이템이 없습니다.</div>
+        ) : (
+          entries.map(([id, def]) => (
+            <div
+              key={id}
+              className="goryeo-panel rounded-xl p-3 flex items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-black/50 border border-[#e6b85c]/40 flex items-center justify-center text-xl shrink-0">
+                  {id === 'celadon_box' ? (
+                    <AssetImg assetKey="icon_celadon" className="w-8 h-8 object-contain" />
+                  ) : (
+                    def.icon
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-black text-[#fff3d4] truncate">{def.name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#e6b85c]/20 text-[#f0c96e] text-[10px] font-black">
+                      x{state.bag[id]}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-[#cbbba0] mt-0.5">{def.desc}</p>
+                </div>
+              </div>
+              {def.category === 'resource' || def.category === 'special' ? (
+                <button
+                  onClick={() => onUseItem(id)}
+                  className="px-3 py-1.5 rounded-lg goryeo-btn-gold text-xs shrink-0 cursor-pointer"
+                >
+                  사용
+                </button>
+              ) : (
+                <span className="text-[10px] font-bold text-[#8ae3c8] shrink-0">자동 연동</span>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ================= SHOP VIEW ================= */
+const SHOP_OFFERS = [
+  { id: 'recruit_token', name: '조정 모집령 x1', desc: '객관 고려 명장 등용권', cost: 100, qty: 1, iconKey: 'icon_celadon' },
+  { id: 'speedup_1m', name: '파발 가속령 x5', desc: '건설·연구 시간 단축', cost: 80, qty: 5, iconKey: 'icon_eunbyeong' },
+  { id: 'xp_book', name: '병법 서책 x10', desc: '영웅 레벨업 경험치 서책', cost: 90, qty: 10, iconKey: 'icon_celadon' },
+  { id: 'chest_rice', name: '개경 군량미 상자 x2', desc: '미곡 2,000 즉시 보급', cost: 70, qty: 2, iconKey: 'icon_rice' },
+  { id: 'chest_iron', name: '고려 철광 상자 x2', desc: '철광 1,600 즉시 보급', cost: 85, qty: 2, iconKey: 'icon_iron' },
+  { id: 'celadon_box', name: '고려청자 보물함 x1', desc: '은병 + 미곡 + 철광 대보상', cost: 120, qty: 1, iconKey: 'icon_celadon' },
+];
+
+export const ShopView: React.FC<{
+  state: GameState;
+  onBuy: (itemId: string, cost: number, qty: number) => void;
+}> = ({ state, onBuy }) => {
+  return (
+    <div className="w-full h-full flex flex-col bg-[#14100c] overflow-hidden">
+      <div className="px-3.5 py-2.5 border-b border-[#d6a954]/30 flex items-center justify-between">
+        <div>
+          <h2 className="font-serif-kr text-sm font-black text-[#ffe6a3]">개경 시전 상점</h2>
+          <p className="text-[10px] text-[#cbbba0]">고려 은병(활구)으로 병법서와 보급품을 거래합니다</p>
+        </div>
+        <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/55 border border-[#6bb9a4]/50 text-xs font-black text-[#8ae3c8]">
+          <AssetImg assetKey="icon_eunbyeong" className="w-4 h-4" />
+          <span>{formatNum(state.resources.eunbyeong)}</span>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto no-scrollbar p-3 grid grid-cols-2 gap-2.5 content-start">
+        {SHOP_OFFERS.map((offer) => (
+          <div key={offer.id} className="goryeo-panel rounded-xl p-3 flex flex-col justify-between gap-2">
+            <div className="flex flex-col items-center text-center">
+              <div className="w-12 h-12 rounded-xl bg-black/45 border border-[#e6b85c]/40 p-1.5 flex items-center justify-center mb-1.5">
+                <AssetImg assetKey={offer.iconKey} className="w-full h-full object-contain" />
+              </div>
+              <div className="text-xs font-black text-[#fff3d4]">{offer.name}</div>
+              <div className="text-[10px] text-[#cbbba0] mt-0.5">{offer.desc}</div>
+            </div>
+            <button
+              onClick={() => onBuy(offer.id, offer.cost, offer.qty)}
+              className="w-full py-2 rounded-lg goryeo-btn-gold text-xs flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <AssetImg assetKey="icon_eunbyeong" className="w-3.5 h-3.5" />
+              <span>{offer.cost}</span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ================= ALLIANCE VIEW ================= */
+export const AllianceView: React.FC<{
+  state: GameState;
+  onAction: (action: 'help' | 'gift' | 'rally', rallyId?: string) => void;
+}> = ({ state, onAction }) => {
+  const al = state.alliance;
+  return (
+    <div className="w-full h-full flex flex-col bg-[#14100c] overflow-hidden">
+      <div className="px-3.5 py-3 border-b border-[#d6a954]/30 bg-gradient-to-r from-[#1d2e28] to-[#17120d]">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 rounded-xl bg-[#5ca490]/25 border border-[#8ae3c8] flex items-center justify-center font-serif-kr font-black text-sm text-[#a9eedb]">
+              {al.tag}
+            </div>
+            <div>
+              <div className="text-sm font-black text-[#ffe6a3]">
+                {al.name} <span className="text-[10px] text-[#8ae3c8]">Lv.{al.level}</span>
+              </div>
+              <div className="text-[10px] text-[#cbbba0]">
+                맹원 {al.members}/{al.maxMembers} · 연맹 점수 {formatNum(al.points)}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="mt-2 px-2.5 py-1 rounded-lg bg-black/45 border border-[#5ca490]/35 text-[10px] font-bold text-[#9be8d2] flex items-center gap-1">
+          <Shield className="w-3 h-3" />
+          영토 버프: {al.territoryBuff}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onAction('help')}
+            className="p-3 rounded-xl goryeo-btn-celadon flex flex-col items-center gap-1 cursor-pointer"
+          >
+            <HandHelping className="w-5 h-5" />
+            <span className="text-xs font-black">연맹 지원 ({al.helpsAvailable})</span>
+            <span className="text-[9px] opacity-90">은병 +30 · 점수 +100</span>
+          </button>
+          <button
+            onClick={() => onAction('gift')}
+            className="p-3 rounded-xl goryeo-btn-gold flex flex-col items-center gap-1 cursor-pointer"
+          >
+            <Gift className="w-5 h-5" />
+            <span className="text-xs font-black">연맹 선물 ({al.giftsAvailable})</span>
+            <span className="text-[9px] opacity-90">자원 + 가속령 수령</span>
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-xs font-black text-[#ffe6a3] flex items-center gap-1">
+            <Users className="w-4 h-4 text-[#f0c96e]" />
+            진행 중인 연맹 집결 (Rally)
+          </h3>
+          {al.rallies.map((r) => (
+            <div key={r.id} className="goryeo-panel rounded-xl p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-black text-[#fff3d4] truncate">{r.target}</div>
+                <div className="text-[10px] text-[#cbbba0]">
+                  집결장: {r.leader} · 총 전투력 {formatNum(r.power)}
+                </div>
+              </div>
+              <button
+                disabled={r.joined}
+                onClick={() => onAction('rally', r.id)}
+                className={`px-3 py-2 rounded-lg text-xs font-black shrink-0 cursor-pointer ${
+                  r.joined ? 'bg-[#2a4a3d] text-[#a9eedb]' : 'goryeo-btn-crimson'
+                }`}
+              >
+                {r.joined ? '참전 완료' : '집결 합류'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ================= EVENTS MODAL ================= */
+export const EventsModal: React.FC<{
+  state: GameState;
+  initialTab: 'tiger' | 'waegu' | 'login';
+  onClose: () => void;
+  onAttackTiger: (dmg: number) => void;
+  onStartWaeguDefense: () => void;
+  onClaimLogin: (day: number) => void;
+}> = ({ state, initialTab, onClose, onAttackTiger, onStartWaeguDefense, onClaimLogin }) => {
+  const [tab, setTab] = useState<'tiger' | 'waegu' | 'login'>(initialTab);
+  const power = computeTotalPower(state);
+
+  return (
+    <div className="absolute inset-0 z-50 bg-black/80 flex items-center justify-center p-3 animate-fade-up">
+      <div className="w-full max-w-[400px] goryeo-panel rounded-2xl overflow-hidden flex flex-col max-h-[82dvh]">
+        <div className="px-4 py-3 bg-black/45 border-b border-[#e6b85c]/40 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 font-serif-kr text-base font-black text-[#ffe6a3]">
+            <Sparkles className="w-4 h-4 text-[#f0c96e]" />
+            <span>고려 특별 이벤트</span>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 rounded-lg bg-black/50 flex items-center justify-center text-[#d9ccb2] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1 p-2 bg-black/30 border-b border-[#d6a954]/20">
+          {[
+            { id: 'tiger', label: '호랑이 사냥' },
+            { id: 'waegu', label: '왜구의 보복' },
+            { id: 'login', label: '7일 출석' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => {
+                sound.tap();
+                setTab(t.id as 'tiger' | 'waegu' | 'login');
+              }}
+              className={`py-1.5 rounded-lg text-[11px] font-black cursor-pointer ${
+                tab === t.id ? 'goryeo-btn-gold' : 'bg-black/45 text-[#bda98c]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-4 overflow-y-auto no-scrollbar space-y-3">
+          {tab === 'tiger' && (
+            <div className="text-center space-y-3">
+              <div className="w-24 h-24 mx-auto rounded-2xl bg-[#361611] border-2 border-[#ff8966] p-2 flex items-center justify-center">
+                <AssetImg assetKey="unit_enemy_boss" className="w-full h-full object-contain" />
+              </div>
+              <div>
+                <h3 className="font-serif-kr text-base font-black text-[#ffe6a3]">백두산 대호 토벌전</h3>
+                <p className="text-xs text-[#cbbba0] mt-1">
+                  킹샷의 &apos;곰 사냥(Bear Hunt)&apos; 고려 버전! 전군 화력으로 누적 피해 보상을 획득하세요.
+                </p>
+              </div>
+              <div className="rounded-xl bg-black/45 border border-[#d6a954]/30 p-3 flex justify-around text-xs">
+                <div>
+                  <div className="text-[#bda98c]">누적 피해</div>
+                  <div className="font-black text-[#ffcf6e]">{formatNum(state.events.tigerBossDamage)}</div>
+                </div>
+                <div>
+                  <div className="text-[#bda98c]">남은 도전</div>
+                  <div className="font-black text-[#8ae3c8]">{state.events.tigerAttemptsLeft} / 3</div>
+                </div>
+              </div>
+              <button
+                disabled={state.events.tigerAttemptsLeft < 1}
+                onClick={() => onAttackTiger(Math.round(power * (0.9 + Math.random() * 0.35)))}
+                className="w-full py-3 rounded-xl goryeo-btn-crimson text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Flame className="w-4 h-4" />
+                <span>전군 일제 사격! (은병 +80, 미곡 +800)</span>
+              </button>
+            </div>
+          )}
+
+          {tab === 'waegu' && (
+            <div className="text-center space-y-3">
+              <div className="w-20 h-20 mx-auto rounded-2xl bg-[#2a1714] border-2 border-[#e85d4c] flex items-center justify-center">
+                <ShieldAlert className="w-10 h-10 text-[#ff7b6b]" />
+              </div>
+              <h3 className="font-serif-kr text-base font-black text-[#ffe6a3]">왜구의 보복 (성채 방어)</h3>
+              <p className="text-xs text-[#cbbba0]">
+                킹샷의 &apos;바이킹의 복수&apos; 고려 버전! 남해에서 쳐들어온 왜구 약탈대를 성문에서 격퇴하세요.
+              </p>
+              <button
+                onClick={() => {
+                  sound.drum();
+                  onClose();
+                  onStartWaeguDefense();
+                }}
+                className="w-full py-3 rounded-xl goryeo-btn-gold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Swords className="w-4 h-4" />
+                <span>왜구 격퇴 방어전 즉시 출격!</span>
+              </button>
+            </div>
+          )}
+
+          {tab === 'login' && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-[#cbbba0] text-center mb-2">
+                매일 개경 성채에 출석하고 고려청자·은병·모집령을 받으세요!
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                  const claimed = state.events.loginDayClaimed >= day;
+                  const canClaim = state.events.loginDayClaimed + 1 === day;
+                  return (
+                    <button
+                      key={day}
+                      disabled={!canClaim}
+                      onClick={() => onClaimLogin(day)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        claimed
+                          ? 'bg-[#192b24] border-[#5ca490]/50 opacity-70'
+                          : canClaim
+                          ? 'goryeo-btn-gold'
+                          : 'bg-black/45 border-[#45392a] opacity-65'
+                      } ${day === 7 ? 'col-span-2 text-center' : ''}`}
+                    >
+                      <div className="text-xs font-black">
+                        {day}일차 {claimed ? '✓ 수령 완료' : canClaim ? '🎁 지금 수령!' : ''}
+                      </div>
+                      <div className="text-[10px] opacity-90">은병 +{day * 80} · 모집령 +1</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

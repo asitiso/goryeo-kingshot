@@ -1,0 +1,231 @@
+export type ResourceType = 'rice' | 'wood' | 'stone' | 'iron' | 'eunbyeong';
+
+export interface Resources {
+  rice: number;
+  wood: number;
+  stone: number;
+  iron: number;
+  eunbyeong: number;
+}
+
+export type BuildingId =
+  | 'gwana'
+  | 'watchtower'
+  | 'barracks'
+  | 'archery'
+  | 'stables'
+  | 'houses'
+  | 'farm'
+  | 'sawmill'
+  | 'quarry'
+  | 'mine'
+  | 'gukjagam'
+  | 'hyeminguk'
+  | 'gaekgwan';
+
+export interface BuildingDef {
+  id: BuildingId;
+  name: string;
+  hanja: string;
+  role: string;
+  description: string;
+  assetKey: string;
+  /** Position on the isometric town map (% of map width/height) */
+  mapX: number;
+  mapY: number;
+  scale?: number;
+  produces?: Exclude<ResourceType, 'eunbyeong'>;
+  baseProdPerSec?: number;
+  maxWorkers?: number;
+  baseCost: Partial<Resources>;
+  baseBuildSec: number;
+  maxLevel: number;
+}
+
+export interface BuildingState {
+  id: BuildingId;
+  level: number;
+  workers: number;
+  upgradeEndAt: number | null;
+  upgradeTotalSec: number;
+  pendingCollect: number;
+}
+
+export type HeroRarity = 'SSR' | 'SR' | 'R';
+export type TroopClass = 'infantry' | 'cavalry' | 'archer' | 'monk';
+
+export interface HeroSkill {
+  name: string;
+  desc: string;
+  multiplier: number;
+  effect: 'aoe_arrows' | 'slash_burst' | 'cannon_barrage' | 'rapid_shot' | 'cavalry_charge' | 'heal_buff' | 'shield_wall' | 'monk_smite' | 'fortress_guard';
+}
+
+export interface HeroDef {
+  id: string;
+  name: string;
+  hanja: string;
+  title: string;
+  eraNote: string;
+  rarity: HeroRarity;
+  troopClass: TroopClass;
+  assetKey: string;
+  baseAtk: number;
+  baseDef: number;
+  baseHp: number;
+  conquestSkill: HeroSkill;
+  expeditionSkill: { name: string; desc: string; bonusText: string };
+}
+
+export interface HeroState {
+  id: string;
+  unlocked: boolean;
+  level: number;
+  stars: number; // 1..5
+  shards: number;
+  gearLevel: number; // 1..10
+}
+
+export interface TroopGroup {
+  type: TroopClass;
+  name: string;
+  hanja: string;
+  tier: number; // 1..10
+  count: number;
+  injured: number;
+  trainingEndAt: number | null;
+  trainingCount: number;
+  trainingTotalSec: number;
+}
+
+export interface TechDef {
+  id: string;
+  branch: 'economy' | 'growth' | 'military';
+  name: string;
+  desc: string;
+  maxLevel: number;
+  baseCost: Partial<Resources>;
+  baseSec: number;
+  effectPerLevel: string;
+}
+
+export interface EdictDef {
+  id: string;
+  name: string;
+  hanja: string;
+  desc: string;
+  moraleDelta: number;
+  healthDelta?: number;
+  riceCost?: number;
+  cooldownSec: number;
+  durationSec: number;
+  buffType: 'prod_boost' | 'build_speed' | 'atk_boost' | 'instant_tax' | 'relief' | 'wall_fortify';
+}
+
+export interface QuestDef {
+  id: string;
+  chapter: number;
+  title: string;
+  desc: string;
+  check: (s: GameState) => boolean;
+  reward: Partial<Resources> & { xpBooks?: number; speedups?: number; recruitTokens?: number };
+  focusBuilding?: BuildingId;
+  focusTab?: MainTab;
+}
+
+export interface BagItem {
+  id: string;
+  name: string;
+  desc: string;
+  category: 'speedup' | 'resource' | 'hero' | 'special';
+  count: number;
+  icon: string;
+}
+
+export interface WorldTile {
+  id: string;
+  x: number; // 0..100
+  y: number; // 0..100
+  type: 'capital' | 'fortress' | 'rice' | 'wood' | 'stone' | 'iron' | 'bandit' | 'khitan' | 'boss';
+  name: string;
+  level: number;
+  power?: number;
+  amount?: number;
+  owner?: string;
+}
+
+export interface ActiveMarch {
+  id: string;
+  tileId: string;
+  tileName: string;
+  tileType: WorldTile['type'];
+  startAt: number;
+  arriveAt: number;
+  returnAt: number;
+  troopsSent: number;
+  heroes: string[];
+  status: 'marching' | 'returning';
+  rewardClaimed?: boolean;
+}
+
+export interface AllianceState {
+  name: string;
+  tag: string;
+  level: number;
+  members: number;
+  maxMembers: number;
+  helpsAvailable: number;
+  giftsAvailable: number;
+  territoryBuff: string;
+  points: number;
+  rallies: {
+    id: string;
+    target: string;
+    leader: string;
+    power: number;
+    joined: boolean;
+    endsInSec: number;
+  }[];
+}
+
+export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
+
+export interface GameState {
+  lordName: string;
+  vipLevel: number;
+  resources: Resources;
+  morale: number; // 0..100
+  health: number; // 0..100
+  totalVillagers: number;
+  buildings: Record<BuildingId, BuildingState>;
+  heroes: Record<string, HeroState>;
+  squad: string[]; // up to 5 hero IDs (2 front, 3 back)
+  troops: Record<TroopClass, TroopGroup>;
+  tech: Record<string, number>;
+  activeResearch: { techId: string; endAt: number; totalSec: number } | null;
+  edictCooldowns: Record<string, number>; // timestamp ms
+  activeBuffs: Record<string, number>; // buffType -> expire timestamp ms
+  completedQuests: string[];
+  defenseWave: number;
+  conquestStage: number; // highest cleared stage 0..15
+  arenaRank: number;
+  arenaPoints: number;
+  bag: Record<string, number>;
+  marches: ActiveMarch[];
+  alliance: AllianceState;
+  events: {
+    tigerBossDamage: number;
+    tigerAttemptsLeft: number;
+    waeguWaveCleared: number;
+    loginDayClaimed: number; // 1..7
+    dailyQuestsClaimed: string[];
+  };
+  stats: {
+    enemiesDefeated: number;
+    wavesCleared: number;
+    recruitsDone: number;
+    upgradesDone: number;
+  };
+  soundEnabled: boolean;
+  lastSavedAt: number;
+}

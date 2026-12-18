@@ -1,0 +1,960 @@
+import type {
+  BuildingDef,
+  BuildingId,
+  EdictDef,
+  GameState,
+  HeroDef,
+  QuestDef,
+  Resources,
+  TechDef,
+  WorldTile,
+} from '../types';
+
+export const BUILDINGS: Record<BuildingId, BuildingDef> = {
+  gwana: {
+    id: 'gwana',
+    name: '관아 (개경부)',
+    hanja: '官衙',
+    role: '성채 중심 · 교서 발령',
+    description: '고려 개경 성채의 심장부입니다. 관아를 증축하면 상위 건물과 병종, 조정 교서가 해금됩니다.',
+    assetKey: 'building_town_center',
+    mapX: 50,
+    mapY: 36,
+    scale: 1.32,
+    baseCost: { rice: 300, wood: 350, stone: 250, iron: 100 },
+    baseBuildSec: 25,
+    maxLevel: 30,
+  },
+  watchtower: {
+    id: 'watchtower',
+    name: '성문 망루',
+    hanja: '城門望樓',
+    role: '성문 방어전 · 성벽 방어력',
+    description: '거란과 반란군의 침입을 막는 개경 남문 망루입니다. 이곳에서 실시간 성문 웨이브 방어전을 시작합니다.',
+    assetKey: 'building_watchtower',
+    mapX: 50,
+    mapY: 82,
+    scale: 1.18,
+    baseCost: { wood: 260, stone: 320, iron: 120 },
+    baseBuildSec: 20,
+    maxLevel: 30,
+  },
+  barracks: {
+    id: 'barracks',
+    name: '신보군 병영',
+    hanja: '神步軍兵營',
+    role: '보병 훈련 · 기병 상성 우위',
+    description: '고려 별무반의 주력 중장 보병인 신보군을 훈련합니다. 기병(신기군)에 강합니다.',
+    assetKey: 'building_barracks',
+    mapX: 25,
+    mapY: 62,
+    scale: 1.08,
+    baseCost: { rice: 220, wood: 280, stone: 180, iron: 140 },
+    baseBuildSec: 18,
+    maxLevel: 30,
+  },
+  archery: {
+    id: 'archery',
+    name: '궁사장',
+    hanja: '弓射場',
+    role: '궁병 훈련 · 보병 상성 우위',
+    description: '각궁과 연노로 무장한 고려 궁병을 양성합니다. 보병(신보군)에 강합니다.',
+    assetKey: 'building_archery',
+    mapX: 76,
+    mapY: 61,
+    scale: 1.06,
+    baseCost: { rice: 200, wood: 320, stone: 150, iron: 130 },
+    baseBuildSec: 18,
+    maxLevel: 30,
+  },
+  stables: {
+    id: 'stables',
+    name: '신기군 마사',
+    hanja: '神騎軍馬廐',
+    role: '기병 훈련 · 궁병 상성 우위',
+    description: '여진과 거란 기병에 맞서는 고려 정예 철갑 기병 신기군을 훈련합니다. 궁병에 강합니다.',
+    assetKey: 'building_stables',
+    mapX: 22,
+    mapY: 42,
+    scale: 1.06,
+    baseCost: { rice: 280, wood: 260, stone: 160, iron: 180 },
+    baseBuildSec: 20,
+    maxLevel: 30,
+  },
+  gukjagam: {
+    id: 'gukjagam',
+    name: '국자감',
+    hanja: '國子監',
+    role: '경제 · 성장 · 군사 기술 연구',
+    description: '고려 최고 학부 국자감에서 농법, 축성술, 화약·병법을 연구해 영지 전체를 강화합니다.',
+    assetKey: 'building_academy',
+    mapX: 76,
+    mapY: 36,
+    scale: 1.08,
+    baseCost: { rice: 240, wood: 300, stone: 260, iron: 120 },
+    baseBuildSec: 22,
+    maxLevel: 30,
+  },
+  gaekgwan: {
+    id: 'gaekgwan',
+    name: '객관',
+    hanja: '客館',
+    role: '고려 명장 등용 · 모집',
+    description: '천하의 호걸과 고려 명장들이 모이는 객관입니다. 모집령으로 영웅을 등용할 수 있습니다.',
+    assetKey: 'building_tavern',
+    mapX: 68,
+    mapY: 22,
+    scale: 1.02,
+    baseCost: { rice: 250, wood: 260, stone: 200 },
+    baseBuildSec: 18,
+    maxLevel: 30,
+  },
+  hyeminguk: {
+    id: 'hyeminguk',
+    name: '혜민국',
+    hanja: '惠民局',
+    role: '부상병 치료 · 주민 건강',
+    description: '고려의 국립 의료기관 혜민국입니다. 전투에서 다친 병사를 치료하고 주민 건강을 지킵니다.',
+    assetKey: 'building_infirmary',
+    mapX: 33,
+    mapY: 23,
+    scale: 1.0,
+    baseCost: { rice: 240, wood: 220, stone: 180 },
+    baseBuildSec: 16,
+    maxLevel: 30,
+  },
+  houses: {
+    id: 'houses',
+    name: '개경 민가',
+    hanja: '民家',
+    role: '백성 수용 · 민심 안정',
+    description: '개경 백성들이 거주하는 기와집과 초가입니다. 증축 시 투입 가능한 주민 수가 늘어납니다.',
+    assetKey: 'building_house',
+    mapX: 50,
+    mapY: 18,
+    scale: 0.96,
+    baseCost: { rice: 150, wood: 200, stone: 120 },
+    baseBuildSec: 12,
+    maxLevel: 30,
+  },
+  farm: {
+    id: 'farm',
+    name: '정미소·농장',
+    hanja: '農場',
+    role: '미곡(쌀) 생산',
+    description: '군량과 백성의 식량이 되는 미곡을 생산합니다. 주민을 배치할수록 생산량이 증가합니다.',
+    assetKey: 'building_farm',
+    mapX: 18,
+    mapY: 76,
+    scale: 1.0,
+    produces: 'rice',
+    baseProdPerSec: 8,
+    maxWorkers: 8,
+    baseCost: { wood: 180, stone: 100 },
+    baseBuildSec: 12,
+    maxLevel: 30,
+  },
+  sawmill: {
+    id: 'sawmill',
+    name: '제재소',
+    hanja: '製材所',
+    role: '목재 생산',
+    description: '축성과 공성 무기, 건물 증축에 필수적인 송악산 목재를 벌목·가공합니다.',
+    assetKey: 'building_sawmill',
+    mapX: 82,
+    mapY: 76,
+    scale: 1.0,
+    produces: 'wood',
+    baseProdPerSec: 8,
+    maxWorkers: 8,
+    baseCost: { rice: 160, stone: 100 },
+    baseBuildSec: 12,
+    maxLevel: 30,
+  },
+  quarry: {
+    id: 'quarry',
+    name: '채석장',
+    hanja: '採石場',
+    role: '석재 생산',
+    description: '화강암 성벽과 관아 기단을 쌓는 석재를 채굴합니다.',
+    assetKey: 'building_quarry',
+    mapX: 16,
+    mapY: 26,
+    scale: 0.96,
+    produces: 'stone',
+    baseProdPerSec: 6,
+    maxWorkers: 8,
+    baseCost: { rice: 180, wood: 180 },
+    baseBuildSec: 14,
+    maxLevel: 30,
+  },
+  mine: {
+    id: 'mine',
+    name: '철광산',
+    hanja: '鐵鑛山',
+    role: '철광 생산',
+    description: '찰갑과 검, 화포를 제작하는 철광석을 제련합니다.',
+    assetKey: 'building_mine',
+    mapX: 84,
+    mapY: 24,
+    scale: 0.96,
+    produces: 'iron',
+    baseProdPerSec: 5,
+    maxWorkers: 8,
+    baseCost: { rice: 200, wood: 200, stone: 140 },
+    baseBuildSec: 15,
+    maxLevel: 30,
+  },
+};
+
+export const BUILDING_LIST: BuildingDef[] = Object.values(BUILDINGS);
+
+export const HEROES: Record<string, HeroDef> = {
+  gang_gamchan: {
+    id: 'gang_gamchan',
+    name: '강감찬',
+    hanja: '姜邯贊',
+    title: '귀주대첩 대장군',
+    eraNote: '고려 현종 · 1019년 귀주에서 거란 10만 대군을 섬멸한 구국의 명장',
+    rarity: 'SSR',
+    troopClass: 'archer',
+    assetKey: 'hero_gang_gamchan',
+    baseAtk: 145,
+    baseDef: 92,
+    baseHp: 1120,
+    conquestSkill: {
+      name: '귀주 폭우 화살',
+      desc: '전장 전역에 비바람과 함께 280% 피해의 화살 폭우를 쏟아붓고 적을 둔화시킵니다.',
+      multiplier: 2.8,
+      effect: 'aoe_arrows',
+    },
+    expeditionSkill: {
+      name: '흥화진 수공',
+      desc: '아군 전체 부대 공격력 및 방어력을 대폭 강화합니다.',
+      bonusText: '전체 부대 공격력 +18%',
+    },
+  },
+  cheok_jungyeong: {
+    id: 'cheok_jungyeong',
+    name: '척준경',
+    hanja: '拓俊京',
+    title: '일기당천의 무신',
+    eraNote: '고려 예종 · 동북 9성 정벌에서 홀로 여진군 진영을 돌파한 전설적 맹장',
+    rarity: 'SSR',
+    troopClass: 'infantry',
+    assetKey: 'hero_cheok_jungyeong',
+    baseAtk: 162,
+    baseDef: 118,
+    baseHp: 1450,
+    conquestSkill: {
+      name: '일기당천 참격',
+      desc: '전방 적진을 단숨에 가르는 320% 치명 참격을 날려 적을 넉백시킵니다.',
+      multiplier: 3.2,
+      effect: 'slash_burst',
+    },
+    expeditionSkill: {
+      name: '소드 마스터 돌파',
+      desc: '신보군 보병의 체력과 파괴력을 극대화합니다.',
+      bonusText: '보병 공격력 +22%',
+    },
+  },
+  choe_museon: {
+    id: 'choe_museon',
+    name: '최무선',
+    hanja: '崔茂宣',
+    title: '화통도감 화포 장군',
+    eraNote: '고려 우왕 · 독자적 화약 제조와 진포대첩 화포 전술의 선구자',
+    rarity: 'SSR',
+    troopClass: 'archer',
+    assetKey: 'hero_choe_museon',
+    baseAtk: 158,
+    baseDef: 84,
+    baseHp: 1050,
+    conquestSkill: {
+      name: '화통도감 일제사격',
+      desc: '대장군포와 화질려포를 일제 발사해 광역 310% 화염 폭발 피해를 입힙니다.',
+      multiplier: 3.1,
+      effect: 'cannon_barrage',
+    },
+    expeditionSkill: {
+      name: '화약 병기 혁신',
+      desc: '성문 방어 및 공성 공격력이 크게 증가합니다.',
+      bonusText: '궁병·공성 피해 +20%',
+    },
+  },
+  yun_gwan: {
+    id: 'yun_gwan',
+    name: '윤관',
+    hanja: '尹瓘',
+    title: '별무반 총사령관',
+    eraNote: '고려 숙종·예종 · 신기군·신보군·항마군 별무반을 창설하고 동북 9성을 개척',
+    rarity: 'SSR',
+    troopClass: 'cavalry',
+    assetKey: 'hero_yun_gwan',
+    baseAtk: 148,
+    baseDef: 105,
+    baseHp: 1320,
+    conquestSkill: {
+      name: '별무반 철기 돌격',
+      desc: '신기군 기병대를 이끌고 적진을 유린하며 270% 광역 충격 피해를 입힙니다.',
+      multiplier: 2.7,
+      effect: 'cavalry_charge',
+    },
+    expeditionSkill: {
+      name: '동북 9성 개척',
+      desc: '기병 행군 속도와 공격력을 크게 상승시킵니다.',
+      bonusText: '기병 공격력 +20% · 행군 +15%',
+    },
+  },
+  yang_gyu: {
+    id: 'yang_gyu',
+    name: '양규',
+    hanja: '楊規',
+    title: '흥화진 불패 명궁',
+    eraNote: '고려 현종 · 2차 여요전쟁에서 7전 7승으로 포로 3만 명을 구출한 영웅',
+    rarity: 'SSR',
+    troopClass: 'archer',
+    assetKey: 'hero_yang_gyu',
+    baseAtk: 152,
+    baseDef: 90,
+    baseHp: 1100,
+    conquestSkill: {
+      name: '흥화진 신궁 연사',
+      desc: '가장 위협적인 적과 보스에게 340% 관통 연사를 퍼붓습니다.',
+      multiplier: 3.4,
+      effect: 'rapid_shot',
+    },
+    expeditionSkill: {
+      name: '곽주 탈환 기습',
+      desc: '궁병 치명타 확률과 성문 방어력을 강화합니다.',
+      bonusText: '궁병 치명타 +18%',
+    },
+  },
+  seo_hee: {
+    id: 'seo_hee',
+    name: '서희',
+    hanja: '徐熙',
+    title: '강동 6주 외교 재상',
+    eraNote: '고려 성종 · 소손녕과의 담판으로 피 한 방울 흘리지 않고 강동 6주를 획득',
+    rarity: 'SR',
+    troopClass: 'monk',
+    assetKey: 'hero_seo_hee',
+    baseAtk: 108,
+    baseDef: 96,
+    baseHp: 1180,
+    conquestSkill: {
+      name: '강동 6주 책략',
+      desc: '아군 전체 체력과 성벽 내구도를 회복하고 6초간 공격력을 25% 높입니다.',
+      multiplier: 1.9,
+      effect: 'heal_buff',
+    },
+    expeditionSkill: {
+      name: '명재상의 치세',
+      desc: '영지 자원 생산량과 건설 속도를 높입니다.',
+      bonusText: '자원 생산 +15% · 건설 +10%',
+    },
+  },
+  bae_jungson: {
+    id: 'bae_jungson',
+    name: '배중손',
+    hanja: '裵仲孫',
+    title: '삼별초 항몽 대장군',
+    eraNote: '고려 원종 · 강화도와 진도 용장성에서 몽골에 끝까지 항전한 삼별초 지휘관',
+    rarity: 'SR',
+    troopClass: 'infantry',
+    assetKey: 'hero_bae_jungson',
+    baseAtk: 128,
+    baseDef: 114,
+    baseHp: 1380,
+    conquestSkill: {
+      name: '삼별초 철벽 진형',
+      desc: '아군 전열에 강력한 방패막을 펼치고 반격 230% 피해를 입힙니다.',
+      multiplier: 2.3,
+      effect: 'shield_wall',
+    },
+    expeditionSkill: {
+      name: '용장성 결사 항전',
+      desc: '수성 시 아군 방어력이 대폭 상승합니다.',
+      bonusText: '성벽 수비 방어력 +20%',
+    },
+  },
+  kim_yunhu: {
+    id: 'kim_yunhu',
+    name: '김윤후',
+    hanja: '金允侯',
+    title: '처인성 승병장',
+    eraNote: '고려 고종 · 처인성에서 몽골 총사령관 살리타를 사살하고 충주성을 지켜낸 명장',
+    rarity: 'SR',
+    troopClass: 'monk',
+    assetKey: 'hero_kim_yunhu',
+    baseAtk: 132,
+    baseDef: 94,
+    baseHp: 1160,
+    conquestSkill: {
+      name: '처인성 필살 시위',
+      desc: '적 장수에게 천벌 같은 일격을 가해 260% 피해를 주고 아군 사기를 회복합니다.',
+      multiplier: 2.6,
+      effect: 'monk_smite',
+    },
+    expeditionSkill: {
+      name: '항마군 의병 결집',
+      desc: '항마군과 훈련 속도가 증가합니다.',
+      bonusText: '훈련 속도 +14%',
+    },
+  },
+  bak_seo: {
+    id: 'bak_seo',
+    name: '박서',
+    hanja: '朴犀',
+    title: '귀주성 철벽 수성장',
+    eraNote: '고려 고종 · 몽골의 대대적 공성을 끝내 막아낸 귀주성 수성의 영웅',
+    rarity: 'R',
+    troopClass: 'infantry',
+    assetKey: 'hero_bak_seo',
+    baseAtk: 102,
+    baseDef: 110,
+    baseHp: 1260,
+    conquestSkill: {
+      name: '귀주성 철옹성',
+      desc: '성문과 아군 전열을 보호하며 전방 적에게 200% 충격파를 날립니다.',
+      multiplier: 2.0,
+      effect: 'fortress_guard',
+    },
+    expeditionSkill: {
+      name: '견벽청야 수성술',
+      desc: '채집 속도와 성벽 내구도가 상승합니다.',
+      bonusText: '채집 속도 +12%',
+    },
+  },
+};
+
+export const HERO_LIST: HeroDef[] = Object.values(HEROES);
+
+export const EDICTS: EdictDef[] = [
+  {
+    id: 'urgent_tax',
+    name: '긴급 징발',
+    hanja: '緊急徵發',
+    desc: '즉시 미곡·목재·석재·철광 각 800을 징수합니다. (민심 -10)',
+    moraleDelta: -10,
+    cooldownSec: 90,
+    durationSec: 0,
+    buffType: 'instant_tax',
+  },
+  {
+    id: 'harvest_rite',
+    name: '풍년 기원제',
+    hanja: '豐年祈願',
+    desc: '3분간 모든 영지 자원 생산량 +60%, 민심 +10 상승.',
+    moraleDelta: 10,
+    cooldownSec: 180,
+    durationSec: 180,
+    buffType: 'prod_boost',
+  },
+  {
+    id: 'wall_fortify',
+    name: '성벽 보수령',
+    hanja: '城壁補修',
+    desc: '3분간 성문 방어력 +40%, 건설 속도 +25% 적용.',
+    moraleDelta: 0,
+    cooldownSec: 150,
+    durationSec: 180,
+    buffType: 'wall_fortify',
+  },
+  {
+    id: 'night_labor',
+    name: '야간 노역',
+    hanja: '夜間勞役',
+    desc: '3분간 건설·훈련 속도 +40% 가속. (민심 -12)',
+    moraleDelta: -12,
+    cooldownSec: 150,
+    durationSec: 180,
+    buffType: 'build_speed',
+  },
+  {
+    id: 'morale_feast',
+    name: '사기 진작 연회',
+    hanja: '士氣振作',
+    desc: '민심 +25 회복 및 3분간 영웅·부대 공격력 +20%.',
+    moraleDelta: 25,
+    riceCost: 300,
+    cooldownSec: 120,
+    durationSec: 180,
+    buffType: 'atk_boost',
+  },
+  {
+    id: 'relief_grain',
+    name: '구휼미 방출',
+    hanja: '救恤米',
+    desc: '미곡 400을 백성에게 나누어 건강 +25, 민심 +15 회복.',
+    moraleDelta: 15,
+    healthDelta: 25,
+    riceCost: 400,
+    cooldownSec: 100,
+    durationSec: 0,
+    buffType: 'relief',
+  },
+];
+
+export const TECH_TREE: TechDef[] = [
+  // Economy
+  {
+    id: 'eco_farming',
+    branch: 'economy',
+    name: '고려 수리 농법',
+    desc: '저수지와 수차를 정비해 미곡 생산량을 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 250, wood: 250 },
+    baseSec: 20,
+    effectPerLevel: '미곡 생산 +12%/Lv',
+  },
+  {
+    id: 'eco_logging',
+    branch: 'economy',
+    name: '송악산 벌목술',
+    desc: '제재소 목재 생산량을 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 250, wood: 200, stone: 150 },
+    baseSec: 20,
+    effectPerLevel: '목재 생산 +12%/Lv',
+  },
+  {
+    id: 'eco_masonry',
+    branch: 'economy',
+    name: '화강암 채석술',
+    desc: '채석장 석재 생산량을 높입니다.',
+    maxLevel: 10,
+    baseCost: { wood: 260, stone: 200 },
+    baseSec: 24,
+    effectPerLevel: '석재 생산 +12%/Lv',
+  },
+  {
+    id: 'eco_smelting',
+    branch: 'economy',
+    name: '고려 철제련술',
+    desc: '철광산 철광 생산량을 높입니다.',
+    maxLevel: 10,
+    baseCost: { wood: 260, stone: 220, iron: 160 },
+    baseSec: 28,
+    effectPerLevel: '철광 생산 +12%/Lv',
+  },
+  // Growth
+  {
+    id: 'gro_architecture',
+    branch: 'growth',
+    name: '개경 축성학',
+    desc: '모든 건물 증축 시간을 단축합니다.',
+    maxLevel: 10,
+    baseCost: { rice: 300, wood: 350, stone: 300 },
+    baseSec: 25,
+    effectPerLevel: '건설 속도 +8%/Lv',
+  },
+  {
+    id: 'gro_scholar',
+    branch: 'growth',
+    name: '국자감 경학',
+    desc: '기술 연구 속도를 단축합니다.',
+    maxLevel: 10,
+    baseCost: { rice: 320, wood: 300, stone: 280 },
+    baseSec: 25,
+    effectPerLevel: '연구 속도 +8%/Lv',
+  },
+  {
+    id: 'gro_medicine',
+    branch: 'growth',
+    name: '향약구급방',
+    desc: '혜민국 치료 속도와 주민 건강을 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 350, wood: 260 },
+    baseSec: 22,
+    effectPerLevel: '치료 속도 +10%/Lv',
+  },
+  {
+    id: 'gro_march',
+    branch: 'growth',
+    name: '역참 파발망',
+    desc: '월드맵 부대 행군 및 채집 속도를 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 300, wood: 300, iron: 180 },
+    baseSec: 26,
+    effectPerLevel: '행군 속도 +10%/Lv',
+  },
+  // Military
+  {
+    id: 'mil_infantry',
+    branch: 'military',
+    name: '신보군 찰갑 강화',
+    desc: '신보군 보병 공격력과 방어력을 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 320, stone: 240, iron: 260 },
+    baseSec: 28,
+    effectPerLevel: '보병 능력 +10%/Lv',
+  },
+  {
+    id: 'mil_cavalry',
+    branch: 'military',
+    name: '신기군 등자·마갑',
+    desc: '신기군 기병 돌격력과 체력을 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 360, wood: 240, iron: 280 },
+    baseSec: 30,
+    effectPerLevel: '기병 능력 +10%/Lv',
+  },
+  {
+    id: 'mil_archery',
+    branch: 'military',
+    name: '고려 각궁·연노',
+    desc: '고려 궁병 사거리와 공격력을 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 300, wood: 340, iron: 220 },
+    baseSec: 28,
+    effectPerLevel: '궁병 능력 +10%/Lv',
+  },
+  {
+    id: 'mil_gunpowder',
+    branch: 'military',
+    name: '화통도감 화약술',
+    desc: '성문 방어전 및 정벌 영웅 스킬 피해를 높입니다.',
+    maxLevel: 10,
+    baseCost: { rice: 380, stone: 300, iron: 360 },
+    baseSec: 35,
+    effectPerLevel: '영웅·성문 피해 +12%/Lv',
+  },
+];
+
+export const CONQUEST_STAGES = [
+  { id: 1, chapter: '제1장 개경 수비', name: '1-1 송악산 도적 소탕', power: 1800, enemyName: '산적 두목', rewardRice: 500, rewardXp: 4, rewardEun: 60 },
+  { id: 2, chapter: '제1장 개경 수비', name: '1-2 예성강 밀수단', power: 2400, enemyName: '예성강 수적', rewardRice: 650, rewardXp: 5, rewardEun: 70 },
+  { id: 3, chapter: '제1장 개경 수비', name: '1-3 남대문 야습 저지', power: 3200, enemyName: '반란군 선봉장', rewardRice: 800, rewardXp: 6, rewardEun: 90 },
+  { id: 4, chapter: '제2장 흥화진 혈전', name: '2-1 의주 외곽 정찰대', power: 4300, enemyName: '거란 척후장', rewardRice: 1000, rewardXp: 8, rewardEun: 100 },
+  { id: 5, chapter: '제2장 흥화진 혈전', name: '2-2 흥화진 성문 사수', power: 5600, enemyName: '거란 공성대장', rewardRice: 1300, rewardXp: 10, rewardEun: 120 },
+  { id: 6, chapter: '제2장 흥화진 혈전', name: '2-3 곽주성 기습 탈환', power: 7200, enemyName: '거란 수비대장', rewardRice: 1600, rewardXp: 12, rewardEun: 150 },
+  { id: 7, chapter: '제3장 동북 9성 정벌', name: '3-1 정평 관문 돌파', power: 9200, enemyName: '여진 철기장', rewardRice: 2000, rewardXp: 14, rewardEun: 170 },
+  { id: 8, chapter: '제3장 동북 9성 정벌', name: '3-2 석성 포위 섬멸', power: 11500, enemyName: '여진 추장', rewardRice: 2400, rewardXp: 16, rewardEun: 200 },
+  { id: 9, chapter: '제3장 동북 9성 정벌', name: '3-3 길주성 결전', power: 14200, enemyName: '완안부 대장', rewardRice: 2900, rewardXp: 18, rewardEun: 240 },
+  { id: 10, chapter: '제4장 처인성·진포전', name: '4-1 진포 왜구 선단 격파', power: 17500, enemyName: '왜구 대선장', rewardRice: 3500, rewardXp: 22, rewardEun: 280 },
+  { id: 11, chapter: '제4장 처인성·진포전', name: '4-2 처인성 포위 돌파', power: 21000, enemyName: '살리타 선봉군', rewardRice: 4200, rewardXp: 26, rewardEun: 320 },
+  { id: 12, chapter: '제4장 처인성·진포전', name: '4-3 충주성 노비군 합공', power: 25500, enemyName: '몽골 공성대', rewardRice: 5000, rewardXp: 30, rewardEun: 380 },
+  { id: 13, chapter: '제5장 귀주대첩', name: '5-1 삼교천 수공 매복', power: 31000, enemyName: '소배압 선봉대', rewardRice: 6200, rewardXp: 35, rewardEun: 450 },
+  { id: 14, chapter: '제5장 귀주대첩', name: '5-2 귀주 평야 대회전', power: 38000, enemyName: '거란 정예 철기', rewardRice: 7500, rewardXp: 42, rewardEun: 550 },
+  { id: 15, chapter: '제5장 귀주대첩', name: '5-3 소배압 본진 섬멸', power: 46000, enemyName: '거란 총사령관 소배압', rewardRice: 10000, rewardXp: 60, rewardEun: 800 },
+];
+
+export const ARENA_RIVALS = [
+  { id: 'rival_1', name: '황주 호족 김철', title: '지방 절도사', rank: 42, power: 2600, rewardEun: 80, points: 25 },
+  { id: 'rival_2', name: '서경 유수 조위총', title: '서경 반란군', rank: 28, power: 4800, rewardEun: 120, points: 40 },
+  { id: 'rival_3', name: '여진 맹안 오아속', title: '동북 여진 철기', rank: 15, power: 9500, rewardEun: 180, points: 65 },
+  { id: 'rival_4', name: '거란 선봉 야율분노', title: '거란 정예군', rank: 7, power: 18000, rewardEun: 260, points: 95 },
+  { id: 'rival_5', name: '거란 대원수 소배압', title: '요나라 총사령관', rank: 1, power: 34000, rewardEun: 450, points: 150 },
+];
+
+export const WORLD_TILES: WorldTile[] = [
+  { id: 'w_capital', x: 50, y: 48, type: 'capital', name: '개경 왕성 (아군 본성)', level: 1, owner: '나' },
+  { id: 'w_fort_n', x: 48, y: 18, type: 'fortress', name: '양계 요충지 · 흥화진', level: 5, power: 8500, owner: '고려 연맹' },
+  { id: 'w_fort_e', x: 82, y: 30, type: 'fortress', name: '동북 9성 · 길주성', level: 6, power: 12000, owner: '중립' },
+  { id: 'w_rice_1', x: 34, y: 58, type: 'rice', name: '예성강 비옥 농토 Lv.3', level: 3, amount: 1800 },
+  { id: 'w_wood_1', x: 66, y: 54, type: 'wood', name: '송악산 적송림 Lv.3', level: 3, amount: 1800 },
+  { id: 'w_stone_1', x: 32, y: 36, type: 'stone', name: '화강암 채석지 Lv.4', level: 4, amount: 1500 },
+  { id: 'w_iron_1', x: 70, y: 36, type: 'iron', name: '황해도 철광맥 Lv.4', level: 4, amount: 1400 },
+  { id: 'w_bandit_1', x: 24, y: 70, type: 'bandit', name: '송악 도적 소굴 Lv.2', level: 2, power: 1900 },
+  { id: 'w_bandit_2', x: 76, y: 72, type: 'bandit', name: '남해 왜구 약탈대 Lv.4', level: 4, power: 4200 },
+  { id: 'w_khitan_1', x: 22, y: 24, type: 'khitan', name: '거란 정찰 기병대 Lv.5', level: 5, power: 6800 },
+  { id: 'w_khitan_2', x: 64, y: 16, type: 'khitan', name: '여진 철기 선봉대 Lv.6', level: 6, power: 10500 },
+  { id: 'w_boss', x: 52, y: 80, type: 'boss', name: '[연맹 집결] 거란 대군 본영', level: 8, power: 22000 },
+];
+
+export const CHAPTER_QUESTS: QuestDef[] = [
+  {
+    id: 'q1_upgrade_gwana',
+    chapter: 1,
+    title: '개경 관아 증축',
+    desc: '관아(개경부)를 Lv.2 이상으로 증축하세요.',
+    check: (s) => s.buildings.gwana.level >= 2,
+    reward: { rice: 600, wood: 600, eunbyeong: 100, speedups: 2 },
+    focusBuilding: 'gwana',
+  },
+  {
+    id: 'q2_defense_wave1',
+    chapter: 1,
+    title: '성문 방어전 첫 승리',
+    desc: '성문 망루에서 반란군 1웨이브를 격퇴하세요.',
+    check: (s) => s.defenseWave >= 2,
+    reward: { rice: 800, wood: 700, iron: 400, eunbyeong: 150, recruitTokens: 2 },
+    focusBuilding: 'watchtower',
+  },
+  {
+    id: 'q3_train_troops',
+    chapter: 1,
+    title: '신보군 병력 증강',
+    desc: '신보군 보병을 50명 이상 보유하세요.',
+    check: (s) => s.troops.infantry.count >= 50,
+    reward: { rice: 900, stone: 600, eunbyeong: 120 },
+    focusBuilding: 'barracks',
+  },
+  {
+    id: 'q4_recruit_hero',
+    chapter: 2,
+    title: '객관 명장 등용',
+    desc: '객관에서 고려 영웅 모집을 1회 이상 진행하세요.',
+    check: (s) => s.stats.recruitsDone >= 1,
+    reward: { rice: 1000, wood: 1000, eunbyeong: 200, xpBooks: 8 },
+    focusBuilding: 'gaekgwan',
+  },
+  {
+    id: 'q5_conquest_1',
+    chapter: 2,
+    title: '정벌 제1장 출정',
+    desc: '정벌 스테이지 1-1을 클리어하세요.',
+    check: (s) => s.conquestStage >= 1,
+    reward: { rice: 1200, wood: 1000, iron: 600, eunbyeong: 200 },
+    focusTab: 'conquest',
+  },
+  {
+    id: 'q6_research_tech',
+    chapter: 2,
+    title: '국자감 기술 연구',
+    desc: '국자감에서 기술 연구를 1레벨 이상 완료하세요.',
+    check: (s) => Object.values(s.tech).some((v) => v >= 1),
+    reward: { rice: 1400, stone: 1000, eunbyeong: 220, speedups: 3 },
+    focusBuilding: 'gukjagam',
+  },
+  {
+    id: 'q7_world_march',
+    chapter: 3,
+    title: '양계 월드맵 출병',
+    desc: '월드맵에서 채집 또는 토벌 행군을 파견하세요.',
+    check: (s) => s.marches.length > 0 || s.stats.enemiesDefeated >= 15,
+    reward: { rice: 1800, wood: 1600, iron: 1000, eunbyeong: 300, recruitTokens: 3 },
+    focusTab: 'world',
+  },
+  {
+    id: 'q8_gwana_5',
+    chapter: 3,
+    title: '개경 성채 대도약',
+    desc: '관아를 Lv.5까지 증축해 고려의 위용을 세우세요.',
+    check: (s) => s.buildings.gwana.level >= 5,
+    reward: { rice: 3000, wood: 3000, stone: 2500, iron: 2000, eunbyeong: 500 },
+    focusBuilding: 'gwana',
+  },
+];
+
+export const BAG_ITEM_DEFS: Record<
+  string,
+  { name: string; desc: string; category: 'speedup' | 'resource' | 'hero' | 'special'; icon: string }
+> = {
+  speedup_1m: {
+    name: '파발 가속령 (1분)',
+    desc: '진행 중인 건설·연구·훈련 시간을 60초 단축합니다.',
+    category: 'speedup',
+    icon: '⚡',
+  },
+  speedup_5m: {
+    name: '금패 가속령 (5분)',
+    desc: '진행 중인 건설·연구·훈련 시간을 5분 단축합니다.',
+    category: 'speedup',
+    icon: '🔥',
+  },
+  chest_rice: {
+    name: '개경 군량미 상자',
+    desc: '사용 시 미곡 1,000을 즉시 획득합니다.',
+    category: 'resource',
+    icon: '🌾',
+  },
+  chest_wood: {
+    name: '송악 목재 상자',
+    desc: '사용 시 목재 1,000을 즉시 획득합니다.',
+    category: 'resource',
+    icon: '🪵',
+  },
+  chest_stone: {
+    name: '화강암 석재 상자',
+    desc: '사용 시 석재 800을 즉시 획득합니다.',
+    category: 'resource',
+    icon: '🪨',
+  },
+  chest_iron: {
+    name: '고려 철광 상자',
+    desc: '사용 시 철광 800을 즉시 획득합니다.',
+    category: 'resource',
+    icon: '⚒️',
+  },
+  xp_book: {
+    name: '병법 서책 (경험치)',
+    desc: '영웅의 레벨을 올리는 데 사용합니다.',
+    category: 'hero',
+    icon: '📜',
+  },
+  recruit_token: {
+    name: '조정 모집령',
+    desc: '객관에서 고려 명장을 1회 모집합니다.',
+    category: 'hero',
+    icon: '🏮',
+  },
+  celadon_box: {
+    name: '고려청자 보물함',
+    desc: '사용 시 은병 150 + 미곡 800 + 철광 500을 획득합니다.',
+    category: 'special',
+    icon: '🏺',
+  },
+};
+
+export function createInitialGameState(): GameState {
+  const buildings = {} as GameState['buildings'];
+  for (const b of BUILDING_LIST) {
+    buildings[b.id] = {
+      id: b.id,
+      level: 1,
+      workers: b.produces ? 2 : 0,
+      upgradeEndAt: null,
+      upgradeTotalSec: 0,
+      pendingCollect: b.produces ? 120 : 0,
+    };
+  }
+
+  const heroes: GameState['heroes'] = {};
+  for (const h of HERO_LIST) {
+    const starterUnlocked = ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu', 'seo_hee', 'bak_seo'].includes(h.id);
+    heroes[h.id] = {
+      id: h.id,
+      unlocked: starterUnlocked,
+      level: h.id === 'gang_gamchan' ? 5 : starterUnlocked ? 3 : 1,
+      stars: h.rarity === 'SSR' ? 2 : 1,
+      shards: starterUnlocked ? 12 : 5,
+      gearLevel: 1,
+    };
+  }
+
+  return {
+    lordName: '개경 성주',
+    vipLevel: 2,
+    resources: {
+      rice: 2400,
+      wood: 2200,
+      stone: 1600,
+      iron: 1200,
+      eunbyeong: 880,
+    },
+    morale: 86,
+    health: 92,
+    totalVillagers: 16,
+    buildings,
+    heroes,
+    squad: ['cheok_jungyeong', 'bak_seo', 'gang_gamchan', 'yang_gyu', 'seo_hee'],
+    troops: {
+      infantry: { type: 'infantry', name: '신보군', hanja: '神步軍', tier: 1, count: 40, injured: 0, trainingEndAt: null, trainingCount: 0, trainingTotalSec: 0 },
+      cavalry: { type: 'cavalry', name: '신기군', hanja: '神騎軍', tier: 1, count: 25, injured: 0, trainingEndAt: null, trainingCount: 0, trainingTotalSec: 0 },
+      archer: { type: 'archer', name: '고려 궁병', hanja: '弓兵', tier: 1, count: 35, injured: 0, trainingEndAt: null, trainingCount: 0, trainingTotalSec: 0 },
+      monk: { type: 'monk', name: '항마군 승병', hanja: '降魔軍', tier: 1, count: 15, injured: 0, trainingEndAt: null, trainingCount: 0, trainingTotalSec: 0 },
+    },
+    tech: {},
+    activeResearch: null,
+    edictCooldowns: {},
+    activeBuffs: {},
+    completedQuests: [],
+    defenseWave: 1,
+    conquestStage: 0,
+    arenaRank: 50,
+    arenaPoints: 1000,
+    bag: {
+      speedup_1m: 6,
+      speedup_5m: 2,
+      chest_rice: 3,
+      chest_wood: 3,
+      chest_stone: 2,
+      chest_iron: 2,
+      xp_book: 15,
+      recruit_token: 5,
+      celadon_box: 1,
+    },
+    marches: [],
+    alliance: {
+      name: '고려 별무반 연맹',
+      tag: '高麗',
+      level: 4,
+      members: 38,
+      maxMembers: 50,
+      helpsAvailable: 3,
+      giftsAvailable: 2,
+      territoryBuff: '건설 속도 +8% · 자원 생산 +10%',
+      points: 1200,
+      rallies: [
+        { id: 'r1', target: '거란 대군 본영 Lv.8', leader: '강감찬 장군', power: 24500, joined: false, endsInSec: 180 },
+        { id: 'r2', target: '여진 철기 요새 Lv.6', leader: '윤관 장군', power: 16200, joined: false, endsInSec: 240 },
+      ],
+    },
+    events: {
+      tigerBossDamage: 0,
+      tigerAttemptsLeft: 3,
+      waeguWaveCleared: 0,
+      loginDayClaimed: 0,
+      dailyQuestsClaimed: [],
+    },
+    stats: {
+      enemiesDefeated: 0,
+      wavesCleared: 0,
+      recruitsDone: 0,
+      upgradesDone: 0,
+    },
+    soundEnabled: true,
+    lastSavedAt: Date.now(),
+  };
+}
+
+export function getHeroStats(heroId: string, state: GameState) {
+  const def = HEROES[heroId];
+  const hs = state.heroes[heroId];
+  if (!def || !hs) return { atk: 100, def: 80, hp: 1000, power: 500 };
+  const starMult = 1 + (hs.stars - 1) * 0.25;
+  const lvlMult = 1 + (hs.level - 1) * 0.14;
+  const gearMult = 1 + (hs.gearLevel - 1) * 0.08;
+  const atk = Math.round(def.baseAtk * starMult * lvlMult * gearMult);
+  const defense = Math.round(def.baseDef * starMult * lvlMult * gearMult);
+  const hp = Math.round(def.baseHp * starMult * lvlMult * gearMult);
+  const power = Math.round(atk * 3.2 + defense * 2.8 + hp * 0.45);
+  return { atk, def: defense, hp, power };
+}
+
+export function computeTotalPower(state: GameState): number {
+  let power = 0;
+  for (const b of Object.values(state.buildings)) {
+    power += b.level * 220;
+  }
+  for (const h of Object.values(state.heroes)) {
+    if (h.unlocked) {
+      power += getHeroStats(h.id, state).power;
+    }
+  }
+  for (const t of Object.values(state.troops)) {
+    power += t.count * (18 + t.tier * 12);
+  }
+  for (const lv of Object.values(state.tech)) {
+    power += lv * 180;
+  }
+  return Math.round(power);
+}
+
+export function getBuildingUpgradeCost(id: BuildingId, currentLevel: number): Resources {
+  const def = BUILDINGS[id];
+  const mult = Math.pow(1.42, currentLevel - 1);
+  return {
+    rice: Math.round((def.baseCost.rice || 0) * mult),
+    wood: Math.round((def.baseCost.wood || 0) * mult),
+    stone: Math.round((def.baseCost.stone || 0) * mult),
+    iron: Math.round((def.baseCost.iron || 0) * mult),
+    eunbyeong: 0,
+  };
+}
+
+export function formatNum(n: number): string {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 10_000) return (n / 1_000).toFixed(1) + 'K';
+  return Math.floor(n).toLocaleString('ko-KR');
+}
+
+export function formatSec(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m > 0) return `${m}분 ${r < 10 ? '0' : ''}${r}초`;
+  return `${r}초`;
+}

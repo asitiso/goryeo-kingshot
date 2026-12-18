@@ -1,0 +1,942 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  BUILDINGS,
+  BUILDING_LIST,
+  CHAPTER_QUESTS,
+  EDICTS,
+  HERO_LIST,
+  TECH_TREE,
+  createInitialGameState,
+  getBuildingUpgradeCost,
+} from '../data/gameData';
+import type { BuildingId, GameState, Resources, TroopClass, WorldTile } from '../types';
+import { sound } from './sound';
+
+const STORAGE_KEY = 'goryeo_kingshot_save_v1';
+
+function loadSavedState(): GameState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialGameState();
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    const initial = createInitialGameState();
+    return {
+      ...initial,
+      ...parsed,
+      resources: { ...initial.resources, ...(parsed.resources || {}) },
+      buildings: { ...initial.buildings, ...(parsed.buildings || {}) },
+      heroes: { ...initial.heroes, ...(parsed.heroes || {}) },
+      troops: { ...initial.troops, ...(parsed.troops || {}) },
+      bag: { ...initial.bag, ...(parsed.bag || {}) },
+      alliance: { ...initial.alliance, ...(parsed.alliance || {}) },
+      events: { ...initial.events, ...(parsed.events || {}) },
+      stats: { ...initial.stats, ...(parsed.stats || {}) },
+    };
+  } catch {
+    return createInitialGameState();
+  }
+}
+
+export function useGameState() {
+  const [state, setState] = useState<GameState>(loadSavedState);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Sync sound toggle
+  useEffect(() => {
+    sound.enabled = state.soundEnabled;
+  }, [state.soundEnabled]);
+
+  // Auto-save every 4 seconds & on unload
+  useEffect(() => {
+    const save = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, lastSavedAt: Date.now() }));
+      } catch {
+        // ignore quota
+      }
+    };
+    const id = setInterval(save, 4000);
+    window.addEventListener('beforeunload', save);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('beforeunload', save);
+    };
+  }, [state]);
+
+  // 1-second simulation tick: production, construction, research, training, marches
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setState((prev) => {
+        let changed = false;
+        const nextResources = { ...prev.resources };
+        const nextBuildings = { ...prev.buildings };
+        const nextTroops = { ...prev.troops };
+        let nextTech = prev.tech;
+        let nextResearch = prev.activeResearch;
+        let nextMarches = prev.marches;
+        const nextStats = { ...prev.stats };
+
+        // Buff multipliers
+        const prodBoost = (prev.activeBuffs.prod_boost || 0) > now ? 1.6 : 1.0;
+        const moraleMult = 0.65 + (prev.morale / 100) * 0.55;
+        const seoBonus = prev.heroes.seo_hee?.unlocked ? 1.15 : 1.0;
+
+        // 1. Resource production & building upgrade completion
+        for (const def of BUILDING_LIST) {
+          const bs = nextBuildings[def.id];
+          if (def.produces && def.baseProdPerSec) {
+            const techId =
+              def.produces === 'rice'
+                ? 'eco_farming'
+                : def.produces === 'wood'
+                ? 'eco_logging'
+                : def.produces === 'stone'
+                ? 'eco_masonry'
+                : 'eco_smelting';
+            const techMult = 1 + (prev.tech[techId] || 0) * 0.12;
+            const workerMult = 0.5 + bs.workers * 0.35;
+            const rate = def.baseProdPerSec * (1 + (bs.level - 1) * 0.45) * workerMult * prodBoost * moraleMult * techMult * seoBonus;
+            nextResources[def.produces] += rate;
+            nextBuildings[def.id] = {
+              ...bs,
+              pendingCollect: Math.min(bs.level * 600, bs.pendingCollect + rate * 0.45),
+            };
+            changed = true;
+          }
+
+          if (bs.upgradeEndAt && now >= bs.upgradeEndAt) {
+            nextBuildings[def.id] = {
+              ...nextBuildings[def.id],
+              level: bs.level + 1,
+              upgradeEndAt: null,
+              upgradeTotalSec: 0,
+            };
+            nextStats.upgradesDone += 1;
+            changed = true;
+          }
+        }
+
+        // 2. Troop training completion
+        (Object.keys(nextTroops) as TroopClass[]).forEach((tc) => {
+          const tg = nextTroops[tc];
+          if (tg.trainingEndAt && now >= tg.trainingEndAt) {
+            nextTroops[tc] = {
+              ...tg,
+              count: tg.count + tg.trainingCount,
+              trainingEndAt: null,
+              trainingCount: 0,
+              trainingTotalSec: 0,
+            };
+            changed = true;
+          }
+        });
+
+        // 3. Research completion
+        if (nextResearch && now >= nextResearch.endAt) {
+          nextTech = {
+            ...prev.tech,
+            [nextResearch.techId]: (prev.tech[nextResearch.techId] || 0) + 1,
+          };
+          nextResearch = null;
+          changed = true;
+        }
+
+        // 4. World map marches
+        if (prev.marches.length > 0) {
+          const updatedMarches: typeof prev.marches = [];
+          for (const m of prev.marches) {
+            if (m.status === 'marching' && now >= m.arriveAt) {
+              // Arrived at target! Grant resources or battle reward
+              if (m.tileType === 'rice') nextResources.rice += 1200;
+              else if (m.tileType === 'wood') nextResources.wood += 1200;
+              else if (m.tileType === 'stone') nextResources.stone += 900;
+              else if (m.tileType === 'iron') nextResources.iron += 850;
+              else {
+                nextResources.rice += 900;
+                nextResources.iron += 500;
+                nextResources.eunbyeong += m.tileType === 'boss' ? 180 : 65;
+                nextStats.enemiesDefeated += 10;
+              }
+              updatedMarches.push({ ...m, status: 'returning', rewardClaimed: true });
+              changed = true;
+            } else if (m.status === 'returning' && now >= m.returnAt) {
+              changed = true; // march finished
+            } else {
+              updatedMarches.push(m);
+            }
+          }
+          if (updatedMarches.length !== prev.marches.length || changed) {
+            nextMarches = updatedMarches;
+          }
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          resources: nextResources,
+          buildings: nextBuildings,
+          troops: nextTroops,
+          tech: nextTech,
+          activeResearch: nextResearch,
+          marches: nextMarches,
+          stats: nextStats,
+          totalVillagers: 12 + nextBuildings.houses.level * 4,
+        };
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const canAfford = useCallback(
+    (cost: Partial<Resources>) => {
+      return (
+        state.resources.rice >= (cost.rice || 0) &&
+        state.resources.wood >= (cost.wood || 0) &&
+        state.resources.stone >= (cost.stone || 0) &&
+        state.resources.iron >= (cost.iron || 0) &&
+        state.resources.eunbyeong >= (cost.eunbyeong || 0)
+      );
+    },
+    [state.resources]
+  );
+
+  const collectBuilding = useCallback((id: BuildingId) => {
+    setState((prev) => {
+      const def = BUILDINGS[id];
+      const bs = prev.buildings[id];
+      if (!def.produces || bs.pendingCollect < 1) return prev;
+      const amt = Math.floor(bs.pendingCollect);
+      sound.coin();
+      showToast(`${def.name}에서 ${amt.toLocaleString()} 수확!`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          [def.produces]: prev.resources[def.produces] + amt,
+        },
+        buildings: {
+          ...prev.buildings,
+          [id]: { ...bs, pendingCollect: 0 },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const startBuildingUpgrade = useCallback(
+    (id: BuildingId) => {
+      const bs = state.buildings[id];
+      const def = BUILDINGS[id];
+      if (bs.upgradeEndAt) {
+        showToast('이미 증축이 진행 중입니다.');
+        return;
+      }
+      if (bs.level >= def.maxLevel) {
+        showToast('최고 등급에 도달했습니다.');
+        return;
+      }
+      const cost = getBuildingUpgradeCost(id, bs.level);
+      if (!canAfford(cost)) {
+        showToast('자원이 부족합니다! 채집하거나 상자를 사용해 보세요.');
+        return;
+      }
+      const now = Date.now();
+      const speedBuff =
+        (state.activeBuffs.build_speed || 0) > now
+          ? 1.4
+          : (state.activeBuffs.wall_fortify || 0) > now
+          ? 1.25
+          : 1.0;
+      const techSpeed = 1 + (state.tech.gro_architecture || 0) * 0.08;
+      const sec = Math.max(8, Math.round((def.baseBuildSec * Math.pow(1.28, bs.level - 1)) / (speedBuff * techSpeed)));
+      sound.upgrade();
+      setState((prev) => ({
+        ...prev,
+        resources: {
+          rice: prev.resources.rice - cost.rice,
+          wood: prev.resources.wood - cost.wood,
+          stone: prev.resources.stone - cost.stone,
+          iron: prev.resources.iron - cost.iron,
+          eunbyeong: prev.resources.eunbyeong - cost.eunbyeong,
+        },
+        buildings: {
+          ...prev.buildings,
+          [id]: {
+            ...prev.buildings[id],
+            upgradeEndAt: now + sec * 1000,
+            upgradeTotalSec: sec,
+          },
+        },
+      }));
+      showToast(`${def.name} Lv.${bs.level + 1} 증축 시작! (${sec}초)`);
+    },
+    [state, canAfford, showToast]
+  );
+
+  const speedupBuilding = useCallback((id: BuildingId, freeOrItem: 'item1m' | 'eunbyeong' | 'alliance') => {
+    setState((prev) => {
+      const bs = prev.buildings[id];
+      if (!bs.upgradeEndAt) return prev;
+      const now = Date.now();
+      let reduceMs = 60_000;
+      const nextBag = { ...prev.bag };
+      const nextRes = { ...prev.resources };
+      let nextAlliance = prev.alliance;
+
+      if (freeOrItem === 'item1m') {
+        if ((nextBag.speedup_1m || 0) < 1) {
+          showToast('가속령이 부족합니다.');
+          return prev;
+        }
+        nextBag.speedup_1m -= 1;
+      } else if (freeOrItem === 'eunbyeong') {
+        if (nextRes.eunbyeong < 20) {
+          showToast('은병이 부족합니다.');
+          return prev;
+        }
+        nextRes.eunbyeong -= 20;
+        reduceMs = 600_000;
+      } else if (freeOrItem === 'alliance') {
+        reduceMs = 30_000;
+        nextAlliance = { ...prev.alliance, points: prev.alliance.points + 20 };
+      }
+      sound.upgrade();
+      const newEnd = bs.upgradeEndAt - reduceMs;
+      if (newEnd <= now) {
+        showToast(`${BUILDINGS[id].name} 증축 즉시 완료!`);
+        return {
+          ...prev,
+          bag: nextBag,
+          resources: nextRes,
+          alliance: nextAlliance,
+          buildings: {
+            ...prev.buildings,
+            [id]: { ...bs, level: bs.level + 1, upgradeEndAt: null, upgradeTotalSec: 0 },
+          },
+          stats: { ...prev.stats, upgradesDone: prev.stats.upgradesDone + 1 },
+        };
+      }
+      showToast('건설 시간이 단축되었습니다!');
+      return {
+        ...prev,
+        bag: nextBag,
+        resources: nextRes,
+        alliance: nextAlliance,
+        buildings: {
+          ...prev.buildings,
+          [id]: { ...bs, upgradeEndAt: newEnd },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const assignWorker = useCallback((id: BuildingId, delta: number) => {
+    setState((prev) => {
+      const def = BUILDINGS[id];
+      const bs = prev.buildings[id];
+      if (!def.maxWorkers) return prev;
+      const assignedTotal = Object.values(prev.buildings).reduce((acc, b) => acc + b.workers, 0);
+      const nextWorkers = bs.workers + delta;
+      if (nextWorkers < 0 || nextWorkers > def.maxWorkers) return prev;
+      if (delta > 0 && assignedTotal >= prev.totalVillagers) {
+        showToast('여유 백성이 없습니다. 개경 민가를 증축하세요!');
+        return prev;
+      }
+      sound.tap();
+      return {
+        ...prev,
+        buildings: {
+          ...prev.buildings,
+          [id]: { ...bs, workers: nextWorkers },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const trainTroops = useCallback((type: TroopClass, count: number) => {
+    setState((prev) => {
+      const tg = prev.troops[type];
+      if (tg.trainingEndAt) {
+        showToast('이미 병사를 훈련 중입니다.');
+        return prev;
+      }
+      const riceCost = count * (8 + tg.tier * 4);
+      const woodCost = count * (5 + tg.tier * 2);
+      const ironCost = count * (4 + tg.tier * 3);
+      if (prev.resources.rice < riceCost || prev.resources.wood < woodCost || prev.resources.iron < ironCost) {
+        showToast('훈련 자원이 부족합니다!');
+        return prev;
+      }
+      const sec = Math.max(8, Math.round(count * 0.6));
+      sound.drum();
+      showToast(`${tg.name} ${count}명 훈련 시작! (${sec}초)`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice - riceCost,
+          wood: prev.resources.wood - woodCost,
+          iron: prev.resources.iron - ironCost,
+        },
+        troops: {
+          ...prev.troops,
+          [type]: {
+            ...tg,
+            trainingCount: count,
+            trainingEndAt: Date.now() + sec * 1000,
+            trainingTotalSec: sec,
+          },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const promoteTroopTier = useCallback((type: TroopClass) => {
+    setState((prev) => {
+      const tg = prev.troops[type];
+      if (tg.tier >= 10) return prev;
+      const costIron = tg.tier * 350;
+      const costRice = tg.tier * 400;
+      if (prev.resources.iron < costIron || prev.resources.rice < costRice) {
+        showToast(`승급 자원 부족 (미곡 ${costRice}, 철광 ${costIron})`);
+        return prev;
+      }
+      sound.upgrade();
+      showToast(`${tg.name} T${tg.tier + 1} 정예 병종 승급 완료!`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice - costRice,
+          iron: prev.resources.iron - costIron,
+        },
+        troops: {
+          ...prev.troops,
+          [type]: { ...tg, tier: tg.tier + 1 },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const healAllTroops = useCallback(() => {
+    setState((prev) => {
+      let totalInjured = 0;
+      const nextTroops = { ...prev.troops };
+      (Object.keys(nextTroops) as TroopClass[]).forEach((tc) => {
+        totalInjured += nextTroops[tc].injured;
+        nextTroops[tc] = {
+          ...nextTroops[tc],
+          count: nextTroops[tc].count + nextTroops[tc].injured,
+          injured: 0,
+        };
+      });
+      if (totalInjured === 0) {
+        showToast('치료할 부상병이 없습니다.');
+        return prev;
+      }
+      const cost = totalInjured * 5;
+      if (prev.resources.rice < cost) {
+        showToast(`치료 미곡이 부족합니다 (${cost} 필요)`);
+        return prev;
+      }
+      sound.upgrade();
+      showToast(`혜민국에서 부상병 ${totalInjured}명을 모두 치료했습니다!`);
+      return {
+        ...prev,
+        resources: { ...prev.resources, rice: prev.resources.rice - cost },
+        troops: nextTroops,
+      };
+    });
+  }, [showToast]);
+
+  const startResearch = useCallback((techId: string) => {
+    setState((prev) => {
+      if (prev.activeResearch) {
+        showToast('이미 국자감 연구가 진행 중입니다.');
+        return prev;
+      }
+      const def = TECH_TREE.find((t) => t.id === techId);
+      if (!def) return prev;
+      const lv = prev.tech[techId] || 0;
+      if (lv >= def.maxLevel) return prev;
+      const mult = Math.pow(1.4, lv);
+      const cost = {
+        rice: Math.round((def.baseCost.rice || 0) * mult),
+        wood: Math.round((def.baseCost.wood || 0) * mult),
+        stone: Math.round((def.baseCost.stone || 0) * mult),
+        iron: Math.round((def.baseCost.iron || 0) * mult),
+      };
+      if (
+        prev.resources.rice < cost.rice ||
+        prev.resources.wood < cost.wood ||
+        prev.resources.stone < cost.stone ||
+        prev.resources.iron < cost.iron
+      ) {
+        showToast('연구 자원이 부족합니다!');
+        return prev;
+      }
+      const sec = Math.max(10, Math.round(def.baseSec * (1 + lv * 0.35)));
+      sound.upgrade();
+      showToast(`국자감 연구 시작: ${def.name} Lv.${lv + 1}`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice - cost.rice,
+          wood: prev.resources.wood - cost.wood,
+          stone: prev.resources.stone - cost.stone,
+          iron: prev.resources.iron - cost.iron,
+        },
+        activeResearch: { techId, endAt: Date.now() + sec * 1000, totalSec: sec },
+      };
+    });
+  }, [showToast]);
+
+  const issueEdict = useCallback((edictId: string) => {
+    setState((prev) => {
+      const ed = EDICTS.find((e) => e.id === edictId);
+      if (!ed) return prev;
+      const now = Date.now();
+      if ((prev.edictCooldowns[edictId] || 0) > now) {
+        showToast('아직 교서 재발령 대기 중입니다.');
+        return prev;
+      }
+      if (ed.riceCost && prev.resources.rice < ed.riceCost) {
+        showToast(`미곡 ${ed.riceCost}이 필요합니다.`);
+        return prev;
+      }
+      const nextRes = { ...prev.resources };
+      if (ed.riceCost) nextRes.rice -= ed.riceCost;
+      if (ed.buffType === 'instant_tax') {
+        nextRes.rice += 800;
+        nextRes.wood += 800;
+        nextRes.stone += 800;
+        nextRes.iron += 800;
+      }
+      const nextBuffs = { ...prev.activeBuffs };
+      if (ed.durationSec > 0) {
+        nextBuffs[ed.buffType] = now + ed.durationSec * 1000;
+      }
+      sound.skill();
+      showToast(`조정 교서 발령: ${ed.name}!`);
+      return {
+        ...prev,
+        resources: nextRes,
+        morale: Math.max(10, Math.min(100, prev.morale + ed.moraleDelta)),
+        health: Math.max(10, Math.min(100, prev.health + (ed.healthDelta || 0))),
+        edictCooldowns: { ...prev.edictCooldowns, [edictId]: now + ed.cooldownSec * 1000 },
+        activeBuffs: nextBuffs,
+      };
+    });
+  }, [showToast]);
+
+  const recruitHeroes = useCallback((times: 1 | 10): { heroId: string; isNew: boolean; shards: number }[] => {
+    const results: { heroId: string; isNew: boolean; shards: number }[] = [];
+    setState((prev) => {
+      const tokens = prev.bag.recruit_token || 0;
+      const eunCost = times === 10 ? 900 : 100;
+      const useTokens = tokens >= times;
+      if (!useTokens && prev.resources.eunbyeong < eunCost) {
+        showToast(`모집령 또는 은병(${eunCost})이 부족합니다!`);
+        return prev;
+      }
+      const nextHeroes = { ...prev.heroes };
+      for (let i = 0; i < times; i++) {
+        const roll = Math.random();
+        const pool =
+          roll < 0.25
+            ? HERO_LIST.filter((h) => h.rarity === 'SSR')
+            : roll < 0.65
+            ? HERO_LIST.filter((h) => h.rarity === 'SR')
+            : HERO_LIST.filter((h) => h.rarity === 'R');
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        const cur = nextHeroes[picked.id];
+        const isNew = !cur.unlocked;
+        const shards = isNew ? 10 : picked.rarity === 'SSR' ? 12 : 10;
+        nextHeroes[picked.id] = {
+          ...cur,
+          unlocked: true,
+          shards: cur.shards + shards,
+        };
+        results.push({ heroId: picked.id, isNew, shards });
+      }
+      sound.victory();
+      return {
+        ...prev,
+        bag: useTokens ? { ...prev.bag, recruit_token: tokens - times } : prev.bag,
+        resources: useTokens
+          ? prev.resources
+          : { ...prev.resources, eunbyeong: prev.resources.eunbyeong - eunCost },
+        heroes: nextHeroes,
+        stats: { ...prev.stats, recruitsDone: prev.stats.recruitsDone + times },
+      };
+    });
+    return results;
+  }, [showToast]);
+
+  const upgradeHero = useCallback((heroId: string, action: 'level' | 'star' | 'gear') => {
+    setState((prev) => {
+      const hs = prev.heroes[heroId];
+      if (!hs || !hs.unlocked) return prev;
+      if (action === 'level') {
+        const books = prev.bag.xp_book || 0;
+        if (books < 2) {
+          showToast('병법 서책이 2권 필요합니다.');
+          return prev;
+        }
+        sound.upgrade();
+        return {
+          ...prev,
+          bag: { ...prev.bag, xp_book: books - 2 },
+          heroes: { ...prev.heroes, [heroId]: { ...hs, level: hs.level + 1 } },
+        };
+      }
+      if (action === 'star') {
+        const need = hs.stars * 10;
+        if (hs.stars >= 5 || hs.shards < need) {
+          showToast(`승성에 영웅 조각 ${need}개가 필요합니다.`);
+          return prev;
+        }
+        sound.victory();
+        showToast('영웅 성급 승급 성공!');
+        return {
+          ...prev,
+          heroes: {
+            ...prev.heroes,
+            [heroId]: { ...hs, stars: hs.stars + 1, shards: hs.shards - need },
+          },
+        };
+      }
+      if (action === 'gear') {
+        const ironCost = hs.gearLevel * 220;
+        if (prev.resources.iron < ironCost) {
+          showToast(`장비 강화에 철광 ${ironCost}이 필요합니다.`);
+          return prev;
+        }
+        sound.sword();
+        return {
+          ...prev,
+          resources: { ...prev.resources, iron: prev.resources.iron - ironCost },
+          heroes: { ...prev.heroes, [heroId]: { ...hs, gearLevel: hs.gearLevel + 1 } },
+        };
+      }
+      return prev;
+    });
+  }, [showToast]);
+
+  const toggleSquadHero = useCallback((heroId: string) => {
+    setState((prev) => {
+      if (!prev.heroes[heroId]?.unlocked) return prev;
+      const inSquad = prev.squad.includes(heroId);
+      if (inSquad) {
+        if (prev.squad.length <= 1) {
+          showToast('최소 1명의 영웅은 출전해야 합니다.');
+          return prev;
+        }
+        sound.tap();
+        return { ...prev, squad: prev.squad.filter((id) => id !== heroId) };
+      }
+      if (prev.squad.length >= 5) {
+        showToast('출전 부대는 최대 5명입니다. 기존 영웅을 먼저 해제하세요.');
+        return prev;
+      }
+      sound.tap();
+      return { ...prev, squad: [...prev.squad, heroId] };
+    });
+  }, [showToast]);
+
+  const claimQuest = useCallback((questId: string) => {
+    const q = CHAPTER_QUESTS.find((x) => x.id === questId);
+    if (!q) return;
+    setState((prev) => {
+      if (prev.completedQuests.includes(questId) || !q.check(prev)) return prev;
+      sound.victory();
+      showToast(`임무 완료 보상 수령: ${q.title}`);
+      return {
+        ...prev,
+        completedQuests: [...prev.completedQuests, questId],
+        resources: {
+          rice: prev.resources.rice + (q.reward.rice || 0),
+          wood: prev.resources.wood + (q.reward.wood || 0),
+          stone: prev.resources.stone + (q.reward.stone || 0),
+          iron: prev.resources.iron + (q.reward.iron || 0),
+          eunbyeong: prev.resources.eunbyeong + (q.reward.eunbyeong || 0),
+        },
+        bag: {
+          ...prev.bag,
+          xp_book: (prev.bag.xp_book || 0) + (q.reward.xpBooks || 0),
+          speedup_1m: (prev.bag.speedup_1m || 0) + (q.reward.speedups || 0),
+          recruit_token: (prev.bag.recruit_token || 0) + (q.reward.recruitTokens || 0),
+        },
+      };
+    });
+  }, [showToast]);
+
+  const recordWaveVictory = useCallback((waveNum: number, kills: number) => {
+    setState((prev) => {
+      const rice = 450 + waveNum * 180;
+      const wood = 350 + waveNum * 140;
+      const iron = 200 + waveNum * 90;
+      const eun = 50 + waveNum * 15;
+      return {
+        ...prev,
+        defenseWave: Math.max(prev.defenseWave, waveNum + 1),
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice + rice,
+          wood: prev.resources.wood + wood,
+          iron: prev.resources.iron + iron,
+          eunbyeong: prev.resources.eunbyeong + eun,
+        },
+        bag: {
+          ...prev.bag,
+          xp_book: (prev.bag.xp_book || 0) + 3,
+        },
+        stats: {
+          ...prev.stats,
+          enemiesDefeated: prev.stats.enemiesDefeated + kills,
+          wavesCleared: prev.stats.wavesCleared + 1,
+        },
+      };
+    });
+  }, []);
+
+  const recordConquestVictory = useCallback((stageId: number, rewardRice: number, rewardXp: number, rewardEun: number) => {
+    setState((prev) => ({
+      ...prev,
+      conquestStage: Math.max(prev.conquestStage, stageId),
+      resources: {
+        ...prev.resources,
+        rice: prev.resources.rice + rewardRice,
+        eunbyeong: prev.resources.eunbyeong + rewardEun,
+      },
+      bag: {
+        ...prev.bag,
+        xp_book: (prev.bag.xp_book || 0) + rewardXp,
+      },
+      stats: { ...prev.stats, enemiesDefeated: prev.stats.enemiesDefeated + 8 },
+    }));
+  }, []);
+
+  const recordArenaVictory = useCallback((newRank: number, rewardEun: number, points: number) => {
+    setState((prev) => ({
+      ...prev,
+      arenaRank: Math.min(prev.arenaRank, newRank),
+      arenaPoints: prev.arenaPoints + points,
+      resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + rewardEun },
+    }));
+  }, []);
+
+  const useBagItem = useCallback((itemId: string) => {
+    setState((prev) => {
+      const count = prev.bag[itemId] || 0;
+      if (count < 1) return prev;
+      const nextBag = { ...prev.bag, [itemId]: count - 1 };
+      const nextRes = { ...prev.resources };
+      if (itemId === 'chest_rice') nextRes.rice += 1000;
+      else if (itemId === 'chest_wood') nextRes.wood += 1000;
+      else if (itemId === 'chest_stone') nextRes.stone += 800;
+      else if (itemId === 'chest_iron') nextRes.iron += 800;
+      else if (itemId === 'celadon_box') {
+        nextRes.eunbyeong += 150;
+        nextRes.rice += 800;
+        nextRes.iron += 500;
+      } else {
+        showToast('해당 아이템은 건물/영웅/객관 메뉴에서 사용됩니다.');
+        return prev;
+      }
+      sound.coin();
+      showToast('상자 보상을 수령했습니다!');
+      return { ...prev, bag: nextBag, resources: nextRes };
+    });
+  }, [showToast]);
+
+  const buyShopItem = useCallback((itemId: string, eunCost: number, qty: number) => {
+    setState((prev) => {
+      if (prev.resources.eunbyeong < eunCost) {
+        showToast('은병이 부족합니다!');
+        return prev;
+      }
+      sound.coin();
+      showToast('상점 구매 완료!');
+      return {
+        ...prev,
+        resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong - eunCost },
+        bag: { ...prev.bag, [itemId]: (prev.bag[itemId] || 0) + qty },
+      };
+    });
+  }, [showToast]);
+
+  const dispatchMarch = useCallback((tile: WorldTile) => {
+    setState((prev) => {
+      if (prev.marches.length >= 2) {
+        showToast('동시 행군 부대는 최대 2부대입니다.');
+        return prev;
+      }
+      const totalTroops = Object.values(prev.troops).reduce((a, b) => a + b.count, 0);
+      if (totalTroops < 10) {
+        showToast('출병할 병력이 부족합니다.');
+        return prev;
+      }
+      const now = Date.now();
+      const marchSec = 14;
+      sound.drum();
+      showToast(`${tile.name}(으)로 부대 출병!`);
+      return {
+        ...prev,
+        marches: [
+          ...prev.marches,
+          {
+            id: 'm_' + now,
+            tileId: tile.id,
+            tileName: tile.name,
+            tileType: tile.type,
+            startAt: now,
+            arriveAt: now + marchSec * 1000,
+            returnAt: now + marchSec * 2 * 1000,
+            troopsSent: Math.min(totalTroops, 60),
+            heroes: prev.squad.slice(0, 3),
+            status: 'marching',
+          },
+        ],
+      };
+    });
+  }, [showToast]);
+
+  const allianceAction = useCallback((action: 'help' | 'gift' | 'rally', rallyId?: string) => {
+    setState((prev) => {
+      if (action === 'help') {
+        if (prev.alliance.helpsAvailable < 1) {
+          showToast('오늘 연맹 지원 횟수를 모두 사용했습니다.');
+          return prev;
+        }
+        sound.upgrade();
+        showToast('연맹원 건설 지원! 연맹 점수 +100, 은병 +30');
+        return {
+          ...prev,
+          resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + 30 },
+          alliance: {
+            ...prev.alliance,
+            helpsAvailable: prev.alliance.helpsAvailable - 1,
+            points: prev.alliance.points + 100,
+          },
+        };
+      }
+      if (action === 'gift') {
+        if (prev.alliance.giftsAvailable < 1) {
+          showToast('수령할 연맹 선물이 없습니다.');
+          return prev;
+        }
+        sound.coin();
+        showToast('연맹 선물 수령! 미곡 600, 목재 600, 가속령 1개');
+        return {
+          ...prev,
+          resources: { ...prev.resources, rice: prev.resources.rice + 600, wood: prev.resources.wood + 600 },
+          bag: { ...prev.bag, speedup_1m: (prev.bag.speedup_1m || 0) + 1 },
+          alliance: { ...prev.alliance, giftsAvailable: prev.alliance.giftsAvailable - 1 },
+        };
+      }
+      if (action === 'rally' && rallyId) {
+        sound.drum();
+        showToast('연맹 집결에 합류했습니다! 집결 보상 지급!');
+        return {
+          ...prev,
+          resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + 50, iron: prev.resources.iron + 300 },
+          alliance: {
+            ...prev.alliance,
+            rallies: prev.alliance.rallies.map((r) => (r.id === rallyId ? { ...r, joined: true, power: r.power + 3500 } : r)),
+          },
+        };
+      }
+      return prev;
+    });
+  }, [showToast]);
+
+  const attackTigerBoss = useCallback((damage: number) => {
+    setState((prev) => {
+      if (prev.events.tigerAttemptsLeft < 1) {
+        showToast('오늘 호랑이 사냥 도전 횟수를 모두 소진했습니다.');
+        return prev;
+      }
+      sound.cannon();
+      showToast(`백두산 대호에 ${damage.toLocaleString()} 피해! 은병 +80, 미곡 +800`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice + 800,
+          eunbyeong: prev.resources.eunbyeong + 80,
+        },
+        events: {
+          ...prev.events,
+          tigerBossDamage: prev.events.tigerBossDamage + damage,
+          tigerAttemptsLeft: prev.events.tigerAttemptsLeft - 1,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimLoginDay = useCallback((day: number) => {
+    setState((prev) => {
+      if (day !== prev.events.loginDayClaimed + 1) return prev;
+      sound.victory();
+      showToast(`${day}일차 출석 보상 수령! 은병 +${day * 80}, 모집령 +1`);
+      return {
+        ...prev,
+        resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + day * 80 },
+        bag: { ...prev.bag, recruit_token: (prev.bag.recruit_token || 0) + 1 },
+        events: { ...prev.events, loginDayClaimed: day },
+      };
+    });
+  }, [showToast]);
+
+  const toggleSound = useCallback(() => {
+    setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
+  }, []);
+
+  const resetGame = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    setState(createInitialGameState());
+    showToast('게임 데이터가 초기화되었습니다.');
+  }, [showToast]);
+
+  return {
+    state,
+    toast,
+    showToast,
+    collectBuilding,
+    startBuildingUpgrade,
+    speedupBuilding,
+    assignWorker,
+    trainTroops,
+    promoteTroopTier,
+    healAllTroops,
+    startResearch,
+    issueEdict,
+    recruitHeroes,
+    upgradeHero,
+    toggleSquadHero,
+    claimQuest,
+    recordWaveVictory,
+    recordConquestVictory,
+    recordArenaVictory,
+    useBagItem,
+    buyShopItem,
+    dispatchMarch,
+    allianceAction,
+    attackTigerBoss,
+    claimLoginDay,
+    toggleSound,
+    resetGame,
+  };
+}
