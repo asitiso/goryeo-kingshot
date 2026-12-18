@@ -3,7 +3,7 @@ import type {
   HeroGearSlot,
   HeroGearSlotState,
   IntelMission,
-  MealTier, GovernorGearSlot,
+  MealTier, GovernorGearSlot, BagItemCategory, ItemRarity,
   BuildingDef,
   BuildingId,
   EdictDef,
@@ -1202,111 +1202,272 @@ export const CHAPTER_QUESTS: QuestDef[] = [
   },
 ];
 
-export const BAG_ITEM_DEFS: Record<
-  string,
-  { name: string; desc: string; category: 'speedup' | 'resource' | 'hero' | 'special'; icon: string }
-> = {
-  speedup_1m: {
-    name: '파발 가속령 (1분)',
-    desc: '진행 중인 건설·연구·훈련 시간을 60초 단축합니다.',
-    category: 'speedup',
-    icon: '⚡',
-  },
-  speedup_5m: {
-    name: '금패 가속령 (5분)',
-    desc: '진행 중인 건설·연구·훈련 시간을 5분 단축합니다.',
-    category: 'speedup',
-    icon: '🔥',
-  },
+export interface BagItemDef {
+  name: string;
+  desc: string;
+  category: BagItemCategory;
+  rarity: ItemRarity;
+  icon: string;
+  usable?: boolean;
+  usageHint?: string;
+}
+
+export const BAG_ITEM_DEFS: Record<string, BagItemDef> = {
+  // ── 1. 자원 (Resources) ──
   chest_rice: {
     name: '개경 군량미 상자',
     desc: '사용 시 미곡 1,000을 즉시 획득합니다.',
     category: 'resource',
+    rarity: 'uncommon',
     icon: '🌾',
+    usable: true,
   },
   chest_wood: {
     name: '송악 목재 상자',
     desc: '사용 시 목재 1,000을 즉시 획득합니다.',
     category: 'resource',
+    rarity: 'uncommon',
     icon: '🪵',
+    usable: true,
   },
   chest_stone: {
     name: '화강암 석재 상자',
     desc: '사용 시 석재 800을 즉시 획득합니다.',
     category: 'resource',
+    rarity: 'rare',
     icon: '🪨',
+    usable: true,
   },
   chest_iron: {
     name: '고려 철광 상자',
     desc: '사용 시 철광 800을 즉시 획득합니다.',
     category: 'resource',
+    rarity: 'rare',
     icon: '⚒️',
+    usable: true,
   },
-  xp_book: {
-    name: '병법 서책 (경험치)',
-    desc: '영웅의 레벨을 올리는 데 사용합니다.',
-    category: 'hero',
-    icon: '📜',
-  },
-  silver_key: {
-    name: '은열쇠',
-    desc: '객관 일반 모집에서 영웅 및 성장 자원을 획득합니다.',
-    category: 'hero',
-    icon: '🗝️',
-  },
-  recruit_token: {
-    name: '황금 모집령',
-    desc: '객관 고급 모집에서 SSR 고려 명장을 모집합니다.',
-    category: 'hero',
-    icon: '🏮',
+  chest_eunbyeong: {
+    name: '은병 보물 상자',
+    desc: '사용 시 고려 은병 100을 즉시 획득합니다.',
+    category: 'resource',
+    rarity: 'epic',
+    icon: '💰',
+    usable: true,
   },
   celadon_box: {
     name: '고려청자 보물함',
     desc: '사용 시 은병 150 + 미곡 800 + 철광 500을 획득합니다.',
-    category: 'special',
+    category: 'resource',
+    rarity: 'legendary',
     icon: '🏺',
+    usable: true,
   },
-  conquest_manual: {
-    name: '정벌 교본',
-    desc: '5v5 정벌 및 경기장에서 사용하는 영웅의 정벌 스킬을 강화합니다.',
-    category: 'hero',
-    icon: '📖',
+
+  // ── 2. 가속 (Speedups) ──
+  speedup_1m: {
+    name: '범용 가속령 (1분)',
+    desc: '진행 중인 건설·연구·훈련 시간을 1분 단축합니다. 대기열이 없으면 영지 자원을 즉시 생산합니다.',
+    category: 'speedup',
+    rarity: 'uncommon',
+    icon: '⚡',
+    usable: true,
   },
-  expedition_manual: {
-    name: '원정 교본',
-    desc: '월드맵 행군·집결·주둔 시 발동하는 원정 스킬을 강화합니다.',
-    category: 'hero',
-    icon: '📜',
+  speedup_5m: {
+    name: '범용 가속령 (5분)',
+    desc: '진행 중인 건설·연구·훈련 시간을 5분 단축합니다. 대기열이 없으면 영지 자원을 즉시 생산합니다.',
+    category: 'speedup',
+    rarity: 'rare',
+    icon: '🔥',
+    usable: true,
   },
-  gear_parts: {
-    name: '장비 강화 부품',
-    desc: '영웅 4부위 장비의 일반 강화(XP) 레벨을 올리는 데 사용합니다.',
-    category: 'hero',
-    icon: '⚙️',
+  speedup_15m: {
+    name: '건설·연구 가속령 (15분)',
+    desc: '진행 중인 건설·연구·훈련 시간을 15분 대폭 단축합니다.',
+    category: 'speedup',
+    rarity: 'epic',
+    icon: '⏱️',
+    usable: true,
   },
-  forgehammer: {
-    name: '단조 망치',
-    desc: '영웅 장비의 망치 마스터리(Lv.0~20)를 올려 배율(%) 능력치를 대폭 강화합니다.',
-    category: 'hero',
-    icon: '🔨',
+  speedup_60m: {
+    name: '어명 가속령 (1시간)',
+    desc: '진행 중인 건설·연구·훈련 시간을 1시간 즉시 단축합니다.',
+    category: 'speedup',
+    rarity: 'legendary',
+    icon: '⏳',
+    usable: true,
   },
-  exclusive_stone: {
-    name: '명장 전용 강화석',
-    desc: 'SSR 명장의 전용 무기(위젯)를 강화해 집결·수성 특수 효과를 높입니다.',
-    category: 'hero',
-    icon: '💎',
+
+  // ── 3. 전투 (Combat) ──
+  stamina_tonic: {
+    name: '성주 체력 회복약 (+50)',
+    desc: '개경 특제 인삼탕. 사용 시 성주 체력을 즉시 +50 회복합니다.',
+    category: 'combat',
+    rarity: 'rare',
+    icon: '🍵',
+    usable: true,
+  },
+  peace_shield_8h: {
+    name: '8시간 평화 보호막',
+    desc: '8시간 동안 외부 정찰 및 약탈 공격으로부터 개경 영지를 안전하게 보호합니다.',
+    category: 'combat',
+    rarity: 'epic',
+    icon: '🛡️',
+    usable: true,
+  },
+  atk_scroll_10: {
+    name: '공격력 +10% 군령',
+    desc: '2시간 동안 모든 출정·수성 부대의 공격력을 +10% 강화합니다.',
+    category: 'combat',
+    rarity: 'epic',
+    icon: '⚔️',
+    usable: true,
+  },
+  def_scroll_10: {
+    name: '방어력 +10% 군령',
+    desc: '2시간 동안 모든 출정·수성 부대의 방어력을 +10% 강화합니다.',
+    category: 'combat',
+    rarity: 'epic',
+    icon: '🔰',
+    usable: true,
+  },
+  relocate_scroll: {
+    name: '영지 이전령',
+    desc: '월드맵 연맹 영토 내 원하는 좌표로 영지를 즉시 이전합니다.',
+    category: 'combat',
+    rarity: 'legendary',
+    icon: '🗺️',
+    usable: true,
+  },
+
+  // ── 4. 기타 (Misc / Hero & Gear Materials) ──
+  silver_key: {
+    name: '은열쇠',
+    desc: '사용 시 일반 모집을 진행해 영웅 조각 및 자원을 획득합니다.',
+    category: 'misc',
+    rarity: 'rare',
+    icon: '🗝️',
+    usable: true,
+  },
+  recruit_token: {
+    name: '황금 모집령',
+    desc: '사용 시 고려 명장을 등용하고 명장 조각을 획득합니다.',
+    category: 'misc',
+    rarity: 'legendary',
+    icon: '🏮',
+    usable: true,
   },
   universal_shard: {
     name: '만능 명장 조각',
-    desc: '모든 영웅의 6칸 성급 승급(1/6~6/6)에 부족한 조각 대신 사용할 수 있습니다.',
-    category: 'hero',
+    desc: '사용 시 출전 중인 핵심 명장에게 만능 조각을 즉시 배정합니다.',
+    category: 'misc',
+    rarity: 'legendary',
     icon: '🌟',
+    usable: true,
   },
-  stamina_tonic: {
-    name: '개경 인삼탕',
-    desc: '사용 시 성주 체력을 즉시 +50 회복합니다.',
-    category: 'special',
-    icon: '🍵',
+  xp_book: {
+    name: '병법 서책 (경험치)',
+    desc: '2권당 출전 명장의 레벨을 +1 즉시 올립니다.',
+    category: 'misc',
+    rarity: 'rare',
+    icon: '📜',
+    usable: true,
+  },
+  vip_points_200: {
+    name: 'VIP 점수 (+200)',
+    desc: '사용 시 VIP 점수를 +200 획득하여 VIP 등급을 올립니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '👑',
+    usable: true,
+  },
+  mythic_gear_chest: {
+    name: '신화 영웅 장비 상자',
+    desc: '개봉 시 단조 망치 ×15 + 장비 강화 부품 ×20 + 만능 명장 조각 ×4를 획득합니다.',
+    category: 'misc',
+    rarity: 'mythic',
+    icon: '🎁',
+    usable: true,
+  },
+  conquest_manual: {
+    name: '정벌 교본',
+    desc: '영웅 상세 화면에서 5v5 정벌 스킬을 강화하는 데 사용합니다.',
+    category: 'misc',
+    rarity: 'rare',
+    icon: '📖',
+    usable: false,
+    usageHint: '영웅 → 스킬 → 정벌 스킬 강화',
+  },
+  expedition_manual: {
+    name: '원정 교본',
+    desc: '영웅 상세 화면에서 월드맵·집결 원정 스킬을 강화하는 데 사용합니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '📘',
+    usable: false,
+    usageHint: '영웅 → 스킬 → 원정 스킬 강화',
+  },
+  forgehammer: {
+    name: '단조 망치',
+    desc: '영웅 장비의 망치 마스터리(Lv.0~20)를 강화하는 핵심 재료입니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '🔨',
+    usable: false,
+    usageHint: '영웅 → 장비 → 망치 마스터리',
+  },
+  silk: {
+    name: '비단',
+    desc: '성주 장비(관모·호부·반지·시계·도포·바지) 승급에 필요한 고급 직물입니다.',
+    category: 'misc',
+    rarity: 'rare',
+    icon: '🧵',
+    usable: false,
+    usageHint: '성주 프로필 → 성주 장비 승급',
+  },
+  alloy: {
+    name: '공예 합금',
+    desc: '성주 장비의 등급을 높이고 병종 공격·방어를 강화하는 단조 합금입니다.',
+    category: 'misc',
+    rarity: 'rare',
+    icon: '🔩',
+    usable: false,
+    usageHint: '성주 프로필 → 성주 장비 승급',
+  },
+  charm_design: {
+    name: '보석 도면',
+    desc: '성주 장비에 장착된 3칸 성주 보석을 강화하는 정밀 도면입니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '📐',
+    usable: false,
+    usageHint: '성주 프로필 → 성주 보석 강화',
+  },
+  charm_guide: {
+    name: '보석 안내서',
+    desc: '성주 보석의 파괴력·체력 % 옵션을 해방하는 장인의 안내서입니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '📙',
+    usable: false,
+    usageHint: '성주 프로필 → 성주 보석 강화',
+  },
+  gear_parts: {
+    name: '장비 강화 부품',
+    desc: '영웅 4부위 장비의 일반 강화 레벨을 올리는 데 사용합니다.',
+    category: 'misc',
+    rarity: 'uncommon',
+    icon: '⚙️',
+    usable: false,
+    usageHint: '영웅 → 장비 → 일반 강화',
+  },
+  exclusive_stone: {
+    name: '명장 전용 강화석',
+    desc: 'SSR 명장의 전용 무기를 강화해 집결·수성 효과를 높입니다.',
+    category: 'misc',
+    rarity: 'legendary',
+    icon: '💎',
+    usable: false,
+    usageHint: '영웅 → 전용 무기 강화',
   },
 };
 
@@ -1329,20 +1490,64 @@ export interface GovernorGearDef {
   slot: GovernorGearSlot;
   name: string;
   subtitle: string;
+  troopType: 'infantry' | 'cavalry' | 'archer';
+  troopLabel: string;
   statLabel: string;
   icon: string;
-  baseIron: number;
-  baseWood: number;
+  baseSilk: number;
+  baseAlloy: number;
 }
 
 export const GOVERNOR_GEAR_DEFS: GovernorGearDef[] = [
-  { slot: 'helm', name: '철제 투구', subtitle: '투구', statLabel: '보병 방어력', icon: '🪖', baseIron: 220, baseWood: 140 },
-  { slot: 'armor', name: '고려 찰갑', subtitle: '갑옷', statLabel: '전체 생명력', icon: '🛡️', baseIron: 260, baseWood: 160 },
-  { slot: 'sword', name: '환도 장검', subtitle: '장검', statLabel: '전체 공격력', icon: '⚔️', baseIron: 280, baseWood: 120 },
-  { slot: 'belt', name: '청자 옥대', subtitle: '옥대', statLabel: '궁병 공격력', icon: '📿', baseIron: 200, baseWood: 180 },
-  { slot: 'necklace', name: '호패 목걸이', subtitle: '목걸이', statLabel: '기병 공격력', icon: '🏅', baseIron: 210, baseWood: 170 },
-  { slot: 'ring', name: '금동 반지', subtitle: '반지', statLabel: '건설·연구 속도', icon: '💍', baseIron: 240, baseWood: 160 },
+  { slot: 'helm', name: '성주 관모', subtitle: '관모', troopType: 'cavalry', troopLabel: '기병', statLabel: '기병 공격·방어', icon: '관모', baseSilk: 8, baseAlloy: 60 },
+  { slot: 'necklace', name: '어명 호부', subtitle: '호부', troopType: 'cavalry', troopLabel: '기병', statLabel: '기병 공격·방어', icon: '호부', baseSilk: 8, baseAlloy: 60 },
+  { slot: 'ring', name: '금동 반지', subtitle: '반지', troopType: 'archer', troopLabel: '궁병', statLabel: '궁병 공격·방어', icon: '반지', baseSilk: 8, baseAlloy: 60 },
+  { slot: 'sword', name: '혼천 시계', subtitle: '시계', troopType: 'archer', troopLabel: '궁병', statLabel: '궁병 공격·방어', icon: '시계', baseSilk: 8, baseAlloy: 60 },
+  { slot: 'armor', name: '비단 도포', subtitle: '도포', troopType: 'infantry', troopLabel: '보병', statLabel: '보병 공격·방어', icon: '도포', baseSilk: 8, baseAlloy: 60 },
+  { slot: 'belt', name: '호위 바지', subtitle: '바지', troopType: 'infantry', troopLabel: '보병', statLabel: '보병 공격·방어', icon: '바지', baseSilk: 8, baseAlloy: 60 },
 ];
+
+export interface GovernorGearTierInfo {
+  level: number;
+  rarity: ItemRarity;
+  rarityLabel: string;
+  tierLabel: string;
+  stars: number;
+  atkDefPct: number;
+  silkCost: number;
+  alloyCost: number;
+}
+
+export function getGovernorGearTierInfo(level: number): GovernorGearTierInfo {
+  const lv = Math.max(1, Math.min(10, Math.floor(level || 1)));
+  let rarity: ItemRarity = 'uncommon';
+  let rarityLabel = '고급';
+  if (lv >= 9) { rarity = 'mythic'; rarityLabel = '신화'; }
+  else if (lv >= 7) { rarity = 'legendary'; rarityLabel = '전설'; }
+  else if (lv >= 5) { rarity = 'epic'; rarityLabel = '영웅'; }
+  else if (lv >= 3) { rarity = 'rare'; rarityLabel = '희귀'; }
+  const stars = lv % 2 === 1 ? 1 : 2;
+  return {
+    level: lv,
+    rarity,
+    rarityLabel,
+    tierLabel: `${rarityLabel} ★${stars}`,
+    stars,
+    atkDefPct: 6 + (lv - 1) * 4,
+    silkCost: Math.round(8 * Math.pow(1.32, lv - 1)),
+    alloyCost: Math.round(60 * Math.pow(1.28, lv - 1)),
+  };
+}
+
+export function getGovernorCharmCost(level: number): { design: number; guide: number; lethalityPct: number; hpPct: number } {
+  const lv = Math.max(1, Math.min(5, Math.floor(level || 1)));
+  return {
+    design: 4 + (lv - 1) * 4,
+    guide: 4 + (lv - 1) * 4,
+    lethalityPct: lv * 3,
+    hpPct: lv * 3,
+  };
+}
 
 export interface VipTierDef {
   level: number;
@@ -1415,12 +1620,20 @@ export function createInitialGameState(): GameState {
     vipDailyChestClaimed: false,
     vipDailyPointsClaimed: false,
     governorGear: {
-      helm: 1,
-      armor: 1,
-      sword: 2,
-      belt: 1,
+      helm: 2,
       necklace: 1,
       ring: 1,
+      sword: 2,
+      armor: 3,
+      belt: 1,
+    },
+    governorCharms: {
+      helm: [1, 1, 1],
+      necklace: [1, 1, 1],
+      ring: [1, 1, 1],
+      sword: [1, 1, 1],
+      armor: [2, 1, 1],
+      belt: [1, 1, 1],
     },
     resources: {
       rice: 2400,
@@ -1465,23 +1678,35 @@ export function createInitialGameState(): GameState {
     mealTier: 'standard',
     sickVillagers: 2,
     bag: {
-      speedup_1m: 6,
-      speedup_5m: 2,
-      chest_rice: 3,
-      chest_wood: 3,
-      chest_stone: 2,
-      chest_iron: 2,
-      xp_book: 24,
+      chest_rice: 5,
+      chest_wood: 5,
+      chest_stone: 3,
+      chest_iron: 3,
+      chest_eunbyeong: 3,
+      celadon_box: 2,
+      speedup_1m: 12,
+      speedup_5m: 6,
+      speedup_15m: 3,
+      speedup_60m: 1,
+      stamina_tonic: 4,
+      peace_shield_8h: 2,
+      atk_scroll_10: 3,
+      def_scroll_10: 3,
+      relocate_scroll: 1,
       silver_key: 6,
       recruit_token: 6,
-      celadon_box: 1,
+      universal_shard: 14,
+      xp_book: 24,
+      vip_points_200: 2,
       conquest_manual: 18,
       expedition_manual: 18,
-      gear_parts: 28,
       forgehammer: 50,
+      silk: 45,
+      alloy: 360,
+      charm_design: 28,
+      charm_guide: 28,
+      gear_parts: 28,
       exclusive_stone: 8,
-      universal_shard: 14,
-      stamina_tonic: 4,
     },
     marches: [],
     marchReports: [],
@@ -1795,7 +2020,16 @@ export function computePowerBreakdown(state: GameState) {
   let gear = 0;
   if (state.governorGear) {
     for (const lv of Object.values(state.governorGear)) {
-      gear += lv * 165;
+      gear += lv * 240;
+    }
+  }
+  if (state.governorCharms) {
+    for (const trio of Object.values(state.governorCharms)) {
+      if (Array.isArray(trio)) {
+        for (const cLv of trio) {
+          gear += (cLv || 1) * 120;
+        }
+      }
     }
   }
   const total = Math.round(buildings + heroes + troops + tech + gear);

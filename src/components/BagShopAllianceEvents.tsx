@@ -54,7 +54,7 @@ export const BagView: React.FC<{ state: GameState; onUseItem: (id: string) => vo
                   <p className="text-[10px] text-[#63452a] mt-0.5">{def.desc}</p>
                 </div>
               </div>
-              {def.category === 'resource' || def.category === 'special' ? (
+              {def.category === 'resource' || def.category === 'combat' ? (
                 <button
                   onClick={() => onUseItem(id)}
                   className="px-3 py-1.5 rounded-lg ks-btn-gold text-xs shrink-0 cursor-pointer"
@@ -176,7 +176,7 @@ export const AllianceView: React.FC<{
         <div className="space-y-2">
           <h3 className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
             <Users className="w-4 h-4 text-[#944d06]" />
-            진행 중인 연맹 집결 (Rally)
+            진행 중인 연맹 집결
           </h3>
           {al.rallies.map((r) => (
             <div key={r.id} className="ks-panel rounded-xl p-3 flex items-center justify-between gap-2">

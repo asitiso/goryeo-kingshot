@@ -103,7 +103,7 @@ export default function App() {
         return { id: bannerId, delta: nextDelta, displayDelta: startFrom, total: totalPower };
       });
       if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
-      bannerTimerRef.current = window.setTimeout(() => setPowerBanner(null), 2500);
+      bannerTimerRef.current = window.setTimeout(() => setPowerBanner(null), 1800);
     }
     prevPowerRef.current = totalPower;
   }, [totalPower, started]);
@@ -225,6 +225,7 @@ export default function App() {
                 <ShopView
                   state={game.state}
                   onBuy={game.buyShopItem}
+                  onSpendMysteryRefresh={game.spendMysteryRefresh}
                   onShowToast={game.showToast}
                 />
               )}
@@ -383,6 +384,7 @@ export default function App() {
                 state={game.state}
                 onClose={() => setShowProfile(false)}
                 onUpgradeGear={game.upgradeGovernorGear}
+                onUpgradeCharm={game.upgradeGovernorCharm}
                 onOpenVip={() => {
                   setShowProfile(false);
                   setShowVip(true);
@@ -402,39 +404,40 @@ export default function App() {
           </>
         )}
 
-        {/* Kingshot Signature Animated +전투력 (Power-Up) Banner */}
+        {/* Kingshot Signature Animated +전투력 (Power-Up) Banner — Compact Safe Top Offset */}
         {powerBanner && (
           <div
             key={powerBanner.id}
-            className="pointer-events-none absolute top-[88px] left-1/2 z-[65] animate-power-banner"
+            className="pointer-events-none absolute top-[6px] left-1/2 z-[65] animate-power-banner"
           >
-            <div className="relative overflow-hidden flex items-center gap-2 px-4 py-1.5 rounded-2xl bg-gradient-to-b from-[#6e3a0f] via-[#4a2308] to-[#2e1404] border-2 border-[#ffd95e] shadow-[0_6px_22px_rgba(0,0,0,0.65),0_0_18px_rgba(255,217,94,0.45)]">
-              <div className="pointer-events-none absolute inset-0 animate-shimmer opacity-60" />
+            <div className="relative overflow-hidden flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-b from-[#6e3a0f] via-[#4a2308] to-[#2e1404] border-2 border-[#ffd95e] shadow-[0_4px_14px_rgba(0,0,0,0.55)]">
+              <div className="pointer-events-none absolute inset-0 animate-shimmer opacity-50" />
               <AssetImg
                 assetKey="icon_power"
                 alt="전투력 상승"
-                className="relative z-10 w-8 h-8 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] shrink-0"
+                className="relative z-10 w-5 h-5 object-contain shrink-0"
               />
-              <div className="relative z-10 flex flex-col leading-tight">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-black text-[#ffe7a3] tracking-wider game-outline-sm">
-                    전투력 상승!
-                  </span>
-                  <span className="text-[15px] font-black text-[#7bf28a] game-outline-sm tabular-nums">
-                    +{formatNum(powerBanner.displayDelta)}
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold text-[#ffd95e] game-outline-sm tabular-nums">
-                  총 전투력 {formatNum(powerBanner.total)}
-                </span>
-              </div>
+              <span className="relative z-10 text-[10.5px] font-black text-[#ffe7a3] game-outline-sm whitespace-nowrap">
+                전투력 상승
+              </span>
+              <span className="relative z-10 text-[12.5px] font-black text-[#7bf28a] game-outline-sm tabular-nums whitespace-nowrap">
+                +{formatNum(powerBanner.displayDelta)}
+              </span>
+              <span className="relative z-10 text-[9.5px] font-bold text-[#ffd95e]/90 game-outline-sm tabular-nums whitespace-nowrap">
+                ({formatNum(powerBanner.total)})
+              </span>
             </div>
           </div>
         )}
 
-        {/* Kingshot Warm Wood Toast Notification */}
+        {/* Kingshot Warm Wood Toast Notification — Safe Offset, Never Overlaps Power Banner or Modal Headers */}
         {game.toast && (
-          <div className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full ks-wood-bar border-2 border-[#ffd95e] text-xs font-black text-[#fff4d4] game-outline-sm shadow-2xl whitespace-nowrap animate-fade-up">
+          <div
+            className={[
+              'pointer-events-none absolute left-1/2 -translate-x-1/2 z-[60] px-3.5 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] text-[11px] font-black text-[#fff4d4] game-outline-sm shadow-xl whitespace-nowrap max-w-[92%] truncate animate-fade-up transition-all',
+              'bottom-[74px]',
+            ].join(' ')}
+          >
             {game.toast}
           </div>
         )}

@@ -21,6 +21,8 @@ import {
   generateArenaOpponents,
   getBuildingUpgradeCost,
   getDrillCampInfo,
+  getGovernorCharmCost,
+  getGovernorGearTierInfo,
   getHeroStats,
 } from '../data/gameData';
 import type { BuildingId, ChatChannel, EventCenterId, GameState, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
@@ -86,8 +88,19 @@ function loadSavedState(): GameState {
         techs: { ...(initial.alliance.techs || {}), ...(parsed.alliance?.techs || {}) },
       },
       governorGear: {
-        ...(initial.governorGear || { helm: 1, armor: 1, sword: 2, belt: 1, necklace: 1, ring: 1 }),
+        ...(initial.governorGear || { helm: 2, necklace: 1, ring: 1, sword: 2, armor: 3, belt: 1 }),
         ...(parsed.governorGear || {}),
+      },
+      governorCharms: {
+        ...(initial.governorCharms || {
+          helm: [1, 1, 1],
+          necklace: [1, 1, 1],
+          ring: [1, 1, 1],
+          sword: [1, 1, 1],
+          armor: [2, 1, 1],
+          belt: [1, 1, 1],
+        }),
+        ...(parsed.governorCharms || {}),
       },
       vipPoints: typeof parsed.vipPoints === 'number' ? parsed.vipPoints : initial.vipPoints,
       vipDailyChestClaimed: parsed.vipDailyChestClaimed ?? false,
@@ -136,7 +149,7 @@ export function useGameState() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
+    const t = setTimeout(() => setToast(null), 2000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -1233,11 +1246,15 @@ export function useGameState() {
     }));
   }, []);
 
-  const useBagItem = useCallback((itemId: string, requestedQty = 1) => {
+  const useBagItem = useCallback((itemId: string, rawQty = 1) => {
     setState((prev) => {
       const owned = prev.bag[itemId] || 0;
-      if (owned < 1) return prev;
-      const qty = Math.max(1, Math.min(owned, requestedQty));
+      const qty = Math.max(1, Math.min(owned, Math.floor(rawQty)));
+      if (owned < 1) {
+        showToast('보유한 아이템이 없습니다.');
+        return prev;
+      }
+
       const nextBag = { ...prev.bag, [itemId]: owned - qty };
       const nextRes = { ...prev.resources };
 
@@ -1270,17 +1287,15 @@ export function useGameState() {
         showToast(`고려 철광 상자 ×${qty} 사용! 철광 +${gain.toLocaleString()}`);
         return { ...prev, bag: nextBag, resources: nextRes };
       }
-
-      // 1b. Stamina tonic
-      if (itemId === 'stamina_tonic') {
-        const curStam = typeof prev.stamina === 'number' ? prev.stamina : 120;
-        const nextStam = Math.min(120, curStam + 50 * qty);
+      if (itemId === 'chest_eunbyeong') {
+        const gain = 100 * qty;
+        nextRes.eunbyeong += gain;
         sound.coin();
-        showToast(`개경 인삼탕 ×${qty} 복용! 성주 체력 ${nextStam}/120`);
-        return { ...prev, bag: nextBag, stamina: nextStam, staminaUpdatedAt: Date.now() };
+        showToast(`은병 보물 상자 ×${qty} 사용! 은병 +${gain.toLocaleString()}`);
+        return { ...prev, bag: nextBag, resources: nextRes };
       }
 
-      // 2. Special celadon treasure box
+      // 1b. Special celadon treasure box
       if (itemId === 'celadon_box') {
         const eun = 150 * qty;
         const rice = 800 * qty;
@@ -1293,10 +1308,11 @@ export function useGameState() {
         return { ...prev, bag: nextBag, resources: nextRes };
       }
 
-      // 3. Speedups: reduce active building/research/training timer, or grant instant production burst
-      if (itemId === 'speedup_1m' || itemId === 'speedup_5m') {
-        const reduceMs = (itemId === 'speedup_5m' ? 300 : 60) * 1000 * qty;
-        const reduceMin = (itemId === 'speedup_5m' ? 5 : 1) * qty;
+      // 2. Speedups (1m / 5m / 15m / 60m)
+      if (itemId === 'speedup_1m' || itemId === 'speedup_5m' || itemId === 'speedup_15m' || itemId === 'speedup_60m') {
+        const unitMin = itemId === 'speedup_60m' ? 60 : itemId === 'speedup_15m' ? 15 : itemId === 'speedup_5m' ? 5 : 1;
+        const reduceMin = unitMin * qty;
+        const reduceMs = reduceMin * 60 * 1000;
         const activeBld = Object.values(prev.buildings).find((b) => b.upgradeEndAt !== null);
         if (activeBld && activeBld.upgradeEndAt) {
           sound.upgrade();
@@ -1325,16 +1341,62 @@ export function useGameState() {
             },
           };
         }
-        // No active queue -> instant town production burst
-        const burst = (itemId === 'speedup_5m' ? 450 : 120) * qty;
+        const burst = unitMin * 120 * qty;
         nextRes.rice += burst;
         nextRes.wood += burst;
         sound.upgrade();
-        showToast(`영지 생산 가속 ×${qty}! 미곡·목재 각 +${burst.toLocaleString()} 즉시 생산`);
+        showToast(`영지 생산 가속 ×${qty} (${reduceMin}분)! 미곡·목재 각 +${burst.toLocaleString()}`);
         return { ...prev, bag: nextBag, resources: nextRes };
       }
 
-      // 4. Hero XP Book -> level up active squad hero
+      // 3. Combat consumables
+      if (itemId === 'stamina_tonic') {
+        const curStam = typeof prev.stamina === 'number' ? prev.stamina : 120;
+        const nextStam = Math.min(300, curStam + 50 * qty);
+        sound.coin();
+        showToast(`성주 체력 회복약 ×${qty} 복용! 성주 체력 ${nextStam}/120`);
+        return { ...prev, bag: nextBag, stamina: nextStam, staminaUpdatedAt: Date.now() };
+      }
+      if (itemId === 'peace_shield_8h') {
+        const hours = 8 * qty;
+        const base = Math.max(Date.now(), prev.activeBuffs.peace_shield || 0);
+        sound.upgrade();
+        showToast(`평화 보호막 활성화! ${hours}시간 동안 개경 영지 보호`);
+        return {
+          ...prev,
+          bag: nextBag,
+          activeBuffs: { ...prev.activeBuffs, peace_shield: base + hours * 3600 * 1000 },
+        };
+      }
+      if (itemId === 'atk_scroll_10') {
+        const hours = 2 * qty;
+        const base = Math.max(Date.now(), prev.activeBuffs.atk_boost || 0);
+        sound.upgrade();
+        showToast(`공격력 +10% 군령 발동! (${hours}시간 지속)`);
+        return {
+          ...prev,
+          bag: nextBag,
+          activeBuffs: { ...prev.activeBuffs, atk_boost: base + hours * 3600 * 1000 },
+        };
+      }
+      if (itemId === 'def_scroll_10') {
+        const hours = 2 * qty;
+        const base = Math.max(Date.now(), prev.activeBuffs.def_boost || 0);
+        sound.upgrade();
+        showToast(`방어력 +10% 군령 발동! (${hours}시간 지속)`);
+        return {
+          ...prev,
+          bag: nextBag,
+          activeBuffs: { ...prev.activeBuffs, def_boost: base + hours * 3600 * 1000 },
+        };
+      }
+      if (itemId === 'relocate_scroll') {
+        sound.upgrade();
+        showToast('영지 이전령 사용! 연맹 영토 중심부로 영지 좌표를 정렬했습니다.');
+        return { ...prev, bag: nextBag, morale: Math.min(100, prev.morale + 3) };
+      }
+
+      // 4. Hero & VIP & Misc chests
       if (itemId === 'xp_book') {
         const booksToUse = qty >= 2 ? qty - (qty % 2) : Math.min(owned, 2);
         const levelsGained = Math.max(1, Math.floor(booksToUse / 2));
@@ -1363,28 +1425,77 @@ export function useGameState() {
         };
       }
 
-      // 5. Recruit Token -> instant hero recruit shards
-      if (itemId === 'recruit_token') {
+      if (itemId === 'universal_shard') {
+        const targetId =
+          prev.squad.find((id) => prev.heroes[id]?.unlocked && HEROES[id]?.rarity === 'SSR') ||
+          prev.squad.find((id) => prev.heroes[id]?.unlocked) ||
+          'gang_gamchan';
+        const curHero = prev.heroes[targetId];
+        if (!curHero) return prev;
+        const heroDef = HEROES[targetId];
+        sound.victory();
+        showToast(`만능 명장 조각 ×${qty} → [${heroDef?.name || '명장'}] 조각으로 변환 완료!`);
+        return {
+          ...prev,
+          bag: nextBag,
+          heroes: {
+            ...prev.heroes,
+            [targetId]: { ...curHero, shards: curHero.shards + qty },
+          },
+        };
+      }
+
+      if (itemId === 'vip_points_200') {
+        const gain = 200 * qty;
+        const nextPts = (prev.vipPoints || 0) + gain;
+        let nextVip = prev.vipLevel;
+        for (const t of VIP_TIERS) {
+          if (nextPts >= t.reqPoints) nextVip = t.level;
+        }
+        sound.victory();
+        showToast(`VIP 점수 +${gain.toLocaleString()} 획득! (현재 VIP ${nextVip})`);
+        return { ...prev, bag: nextBag, vipPoints: nextPts, vipLevel: nextVip };
+      }
+
+      if (itemId === 'mythic_gear_chest') {
+        const hammers = 15 * qty;
+        const parts = 20 * qty;
+        const shards = 4 * qty;
+        nextBag.forgehammer = (nextBag.forgehammer || 0) + hammers;
+        nextBag.gear_parts = (nextBag.gear_parts || 0) + parts;
+        nextBag.universal_shard = (nextBag.universal_shard || 0) + shards;
+        sound.victory();
+        showToast(`신화 영웅 장비 상자 ×${qty} 개봉! 단조 망치 +${hammers} · 부품 +${parts} · 만능 조각 +${shards}`);
+        return { ...prev, bag: nextBag };
+      }
+
+      if (itemId === 'silver_key' || itemId === 'recruit_token') {
+        const isGold = itemId === 'recruit_token';
         const nextHeroes = { ...prev.heroes };
         let lastPickedName = '';
         let totalShards = 0;
         for (let i = 0; i < qty; i++) {
           const roll = Math.random();
-          const pool =
-            roll < 0.25
+          const pool = isGold
+            ? roll < 0.35
               ? HERO_LIST.filter((h) => h.rarity === 'SSR')
-              : roll < 0.65
+              : roll < 0.75
               ? HERO_LIST.filter((h) => h.rarity === 'SR')
-              : HERO_LIST.filter((h) => h.rarity === 'R');
+              : HERO_LIST.filter((h) => h.rarity === 'R')
+            : roll < 0.1
+            ? HERO_LIST.filter((h) => h.rarity === 'SSR')
+            : roll < 0.45
+            ? HERO_LIST.filter((h) => h.rarity === 'SR')
+            : HERO_LIST.filter((h) => h.rarity === 'R');
           const picked = pool[Math.floor(Math.random() * pool.length)];
           const cur = nextHeroes[picked.id];
-          const shards = !cur.unlocked ? 10 : picked.rarity === 'SSR' ? 12 : 10;
+          const shards = !cur.unlocked ? 10 : picked.rarity === 'SSR' ? 10 : 8;
           nextHeroes[picked.id] = { ...cur, unlocked: true, shards: cur.shards + shards };
           lastPickedName = picked.name;
           totalShards += shards;
         }
         sound.victory();
-        showToast(`조정 모집령 ×${qty} 사용! ${lastPickedName} 등 영웅 조각 +${totalShards}`);
+        showToast(`${isGold ? '황금 모집령' : '은열쇠'} ×${qty} 사용! ${lastPickedName} 등 조각 +${totalShards}`);
         return {
           ...prev,
           bag: nextBag,
@@ -1393,33 +1504,65 @@ export function useGameState() {
         };
       }
 
+      showToast('강화·승급 전용 재료입니다. 영웅 또는 성주 장비 창에서 사용하세요.');
       return prev;
     });
   }, [showToast]);
 
   const buyShopItem = useCallback(
-    (itemId: string, cost: number, qty: number, currency: 'eunbyeong' | 'alliance' | 'arena' = 'eunbyeong') => {
+    (itemId: string, cost: number, qty: number, currency: 'eunbyeong' | 'rice' | 'wood' | 'alliance' | 'arena' = 'eunbyeong'): boolean => {
+      let ok = false;
       setState((prev) => {
         if (currency === 'eunbyeong') {
           if (prev.resources.eunbyeong < cost) {
             showToast('은병이 부족합니다!');
             return prev;
           }
+          ok = true;
           sound.coin();
-          showToast(`시전 상점 구매 완료! (은병 -${cost})`);
+          showToast(`상점 구매 완료! (은병 -${cost.toLocaleString()})`);
           return {
             ...prev,
             resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong - cost },
             bag: { ...prev.bag, [itemId]: (prev.bag[itemId] || 0) + qty },
           };
         }
-        if (currency === 'alliance') {
-          if (prev.alliance.points < cost) {
-            showToast('연맹 주화가 부족합니다! 연맹 도움·기술 기부로 획득하세요.');
+        if (currency === 'rice') {
+          if (prev.resources.rice < cost) {
+            showToast('미곡이 부족합니다!');
             return prev;
           }
+          ok = true;
           sound.coin();
-          showToast(`맹약 상점 교환 완료! (연맹 주화 -${cost})`);
+          showToast(`신비 상인 특가 구매 완료! (미곡 -${cost.toLocaleString()})`);
+          return {
+            ...prev,
+            resources: { ...prev.resources, rice: prev.resources.rice - cost },
+            bag: { ...prev.bag, [itemId]: (prev.bag[itemId] || 0) + qty },
+          };
+        }
+        if (currency === 'wood') {
+          if (prev.resources.wood < cost) {
+            showToast('목재가 부족합니다!');
+            return prev;
+          }
+          ok = true;
+          sound.coin();
+          showToast(`신비 상인 특가 구매 완료! (목재 -${cost.toLocaleString()})`);
+          return {
+            ...prev,
+            resources: { ...prev.resources, wood: prev.resources.wood - cost },
+            bag: { ...prev.bag, [itemId]: (prev.bag[itemId] || 0) + qty },
+          };
+        }
+        if (currency === 'alliance') {
+          if (prev.alliance.points < cost) {
+            showToast('연맹 공헌 주화가 부족합니다! 연맹 도움·기부로 획득하세요.');
+            return prev;
+          }
+          ok = true;
+          sound.coin();
+          showToast(`연맹 상점 교환 완료! (연맹 주화 -${cost.toLocaleString()})`);
           return {
             ...prev,
             alliance: { ...prev.alliance, points: prev.alliance.points - cost },
@@ -1427,20 +1570,40 @@ export function useGameState() {
           };
         }
         if (currency === 'arena') {
-          if (prev.arenaPoints < cost) {
-            showToast('경기장 훈장이 부족합니다!');
+          const coins = prev.arenaCoins ?? 360;
+          if (coins < cost) {
+            showToast('경기장 주화가 부족합니다! 정벌 경기장에서 획득하세요.');
             return prev;
           }
+          ok = true;
           sound.coin();
-          showToast(`경기장 상점 교환 완료! (훈장 -${cost})`);
+          showToast(`경기장 상점 교환 완료! (경기장 주화 -${cost.toLocaleString()})`);
           return {
             ...prev,
-            arenaPoints: prev.arenaPoints - cost,
+            arenaCoins: coins - cost,
             bag: { ...prev.bag, [itemId]: (prev.bag[itemId] || 0) + qty },
           };
         }
         return prev;
       });
+      return ok;
+    },
+    [showToast]
+  );
+
+  const spendMysteryRefresh = useCallback(
+    (cost: number): boolean => {
+      if (stateRef.current.resources.eunbyeong < cost) {
+        showToast(`은병이 부족합니다! (갱신 비용: 은병 ${cost})`);
+        return false;
+      }
+      setState((prev) => ({
+        ...prev,
+        resources: { ...prev.resources, eunbyeong: Math.max(0, prev.resources.eunbyeong - cost) },
+      }));
+      sound.upgrade();
+      showToast(`신비 상인 진열 품목 갱신! (은병 -${cost})`);
+      return true;
     },
     [showToast]
   );
@@ -1631,30 +1794,79 @@ export function useGameState() {
       setState((prev) => {
         const def = GOVERNOR_GEAR_DEFS.find((g) => g.slot === slot);
         if (!def) return prev;
-        const gearMap = prev.governorGear || { helm: 1, armor: 1, sword: 2, belt: 1, necklace: 1, ring: 1 };
+        const gearMap = prev.governorGear || { helm: 2, necklace: 1, ring: 1, sword: 2, armor: 3, belt: 1 };
         const curLv = gearMap[slot] || 1;
         if (curLv >= 10) {
-          showToast(`${def.name}이(가) 최고 등급(Lv.10)에 도달했습니다!`);
+          showToast(`${def.name}이(가) 최고 등급(신화 ★2)에 도달했습니다!`);
           return prev;
         }
-        const ironCost = Math.round(def.baseIron * Math.pow(1.25, curLv - 1));
-        const woodCost = Math.round(def.baseWood * Math.pow(1.25, curLv - 1));
-        if (prev.resources.iron < ironCost || prev.resources.wood < woodCost) {
-          showToast(`강화 재료 부족! 철광 ${ironCost} · 목재 ${woodCost} 필요`);
+        const info = getGovernorGearTierInfo(curLv);
+        const nextInfo = getGovernorGearTierInfo(curLv + 1);
+        const silkOwned = prev.bag.silk || 0;
+        const alloyOwned = prev.bag.alloy || 0;
+        if (silkOwned < info.silkCost || alloyOwned < info.alloyCost) {
+          showToast(`승급 재료 부족! 비단 ${info.silkCost} · 공예 합금 ${info.alloyCost} 필요`);
           return prev;
         }
         sound.upgrade();
-        showToast(`성주 장비 [${def.name}] Lv.${curLv + 1} 강화 성공! 전투력 +165`);
+        showToast(`[${def.name}] ${nextInfo.tierLabel} 승급 성공! ${def.troopLabel} 공·방 +${nextInfo.atkDefPct}%`);
         return {
           ...prev,
-          resources: {
-            ...prev.resources,
-            iron: prev.resources.iron - ironCost,
-            wood: prev.resources.wood - woodCost,
+          bag: {
+            ...prev.bag,
+            silk: silkOwned - info.silkCost,
+            alloy: alloyOwned - info.alloyCost,
           },
           governorGear: {
             ...gearMap,
             [slot]: curLv + 1,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const upgradeGovernorCharm = useCallback(
+    (slot: GovernorGearSlot, charmIndex: 0 | 1 | 2) => {
+      setState((prev) => {
+        const def = GOVERNOR_GEAR_DEFS.find((g) => g.slot === slot);
+        if (!def) return prev;
+        const charmsMap = prev.governorCharms || {
+          helm: [1, 1, 1],
+          necklace: [1, 1, 1],
+          ring: [1, 1, 1],
+          sword: [1, 1, 1],
+          armor: [2, 1, 1],
+          belt: [1, 1, 1],
+        };
+        const trio: [number, number, number] = [...(charmsMap[slot] || [1, 1, 1])] as [number, number, number];
+        const curLv = trio[charmIndex] || 1;
+        if (curLv >= 5) {
+          showToast(`${def.subtitle} 보석 ${charmIndex + 1}이(가) 최고 레벨(Lv.5)입니다!`);
+          return prev;
+        }
+        const cost = getGovernorCharmCost(curLv);
+        const designOwned = prev.bag.charm_design || 0;
+        const guideOwned = prev.bag.charm_guide || 0;
+        if (designOwned < cost.design || guideOwned < cost.guide) {
+          showToast(`보석 재료 부족! 보석 도면 ${cost.design} · 보석 안내서 ${cost.guide} 필요`);
+          return prev;
+        }
+        trio[charmIndex] = curLv + 1;
+        const nextBonus = getGovernorCharmCost(curLv + 1);
+        sound.upgrade();
+        showToast(`[${def.subtitle}] 보석 ${charmIndex + 1} Lv.${curLv + 1} 강화! ${def.troopLabel} 파괴력·체력 +${nextBonus.lethalityPct}%`);
+        return {
+          ...prev,
+          bag: {
+            ...prev.bag,
+            charm_design: designOwned - cost.design,
+            charm_guide: guideOwned - cost.guide,
+          },
+          governorCharms: {
+            ...charmsMap,
+            [slot]: trio,
           },
         };
       });
@@ -2842,6 +3054,8 @@ export function useGameState() {
     allianceAction,
     donateAllianceTech,
     upgradeGovernorGear,
+    upgradeGovernorCharm,
+    spendMysteryRefresh,
     claimVipDailyChest,
     claimVipPoints,
     attackTigerBoss,

@@ -294,7 +294,7 @@ export const WorldMarchModal: React.FC<WorldMarchModalProps> = ({
             className="w-full py-3 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Swords className="w-4 h-4" />
-            <span>{isGather ? '채집 부대 출정 (March)' : '토벌 부대 출정 (March)'}</span>
+            <span>{isGather ? '채집 부대 출정' : '토벌 부대 출정'}</span>
           </button>
         </div>
       </div>

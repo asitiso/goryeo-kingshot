@@ -15,32 +15,70 @@ import {
   computePowerBreakdown,
   formatNum,
   getBuiltCount,
+  getGovernorCharmCost,
+  getGovernorGearTierInfo,
 } from '../data/gameData';
 import type { GameState, GovernorGearSlot } from '../types';
 import { AssetImg } from './AssetImg';
+import { BagItemIcon, CharmGemSvg, GovernorGearSvg, RARITY_FRAME_STYLE } from './KingshotIcons';
 import { sound } from '../engine/sound';
+
+const TROOP_BADGE_STYLE: Record<'infantry' | 'cavalry' | 'archer', string> = {
+  infantry: 'bg-[#2c6cb0] text-[#eef7ff]',
+  cavalry: 'bg-[#b8521c] text-[#fff4ea]',
+  archer: 'bg-[#248732] text-[#effff2]',
+};
 
 /* ================= GOVERNOR PROFILE MODAL ================= */
 export const GovernorProfileModal: React.FC<{
   state: GameState;
   onClose: () => void;
   onUpgradeGear: (slot: GovernorGearSlot) => void;
+  onUpgradeCharm: (slot: GovernorGearSlot, charmIndex: 0 | 1 | 2) => void;
   onOpenVip: () => void;
-}> = ({ state, onClose, onUpgradeGear, onOpenVip }) => {
+}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip }) => {
+  const [selectedSlot, setSelectedSlot] = useState<GovernorGearSlot>('armor');
   const pb = computePowerBreakdown(state);
   const maxBar = Math.max(1, pb.buildings, pb.heroes, pb.troops, pb.tech, pb.gear);
-  const gearMap = state.governorGear || { helm: 1, armor: 1, sword: 2, belt: 1, necklace: 1, ring: 1 };
+  const gearMap = state.governorGear || { helm: 2, necklace: 1, ring: 1, sword: 2, armor: 3, belt: 1 };
+  const charmsMap = state.governorCharms || {
+    helm: [1, 1, 1],
+    necklace: [1, 1, 1],
+    ring: [1, 1, 1],
+    sword: [1, 1, 1],
+    armor: [2, 1, 1],
+    belt: [1, 1, 1],
+  };
   const builtCount = getBuiltCount(state);
 
+  const selectedDef = GOVERNOR_GEAR_DEFS.find((g) => g.slot === selectedSlot) || GOVERNOR_GEAR_DEFS[0];
+  const selectedLv = gearMap[selectedDef.slot] || 1;
+  const selectedTier = getGovernorGearTierInfo(selectedLv);
+  const nextTier = selectedLv < 10 ? getGovernorGearTierInfo(selectedLv + 1) : null;
+  const selectedRarity = RARITY_FRAME_STYLE[selectedTier.rarity];
+  const selectedCharms: [number, number, number] = charmsMap[selectedDef.slot] || [1, 1, 1];
+
+  const silkOwned = state.bag.silk || 0;
+  const alloyOwned = state.bag.alloy || 0;
+  const designOwned = state.bag.charm_design || 0;
+  const guideOwned = state.bag.charm_guide || 0;
+  const canUpgradeSelectedGear =
+    selectedLv < 10 && silkOwned >= selectedTier.silkCost && alloyOwned >= selectedTier.alloyCost;
+
   return (
-    <div className="absolute inset-0 z-50 bg-[#261408]/75 flex items-center justify-center p-2.5 animate-fade-up">
-      <div className="w-full max-w-[380px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[86dvh]">
+    <div
+      className="absolute inset-0 z-50 bg-[#261408]/75 flex items-center justify-center p-2.5 animate-fade-up"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-[388px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[89dvh]">
         {/* Carved Oak Modal Header */}
         <div className="ks-wood-header px-3.5 py-2.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <Shield className="w-5 h-5 text-[#ffd95e]" />
             <span className="font-serif-kr text-[14.5px] font-black text-[#fff6df] game-outline-sm">
-              성주 프로필
+              성주 프로필 · 성주 장비
             </span>
           </div>
           <button
@@ -54,18 +92,18 @@ export const GovernorProfileModal: React.FC<{
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2.5">
           {/* Governor Portrait + Identity Card */}
-          <div className="ks-card rounded-2xl p-3 flex items-center gap-3">
-            <div className="relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#d4890d] bg-[#4a2b13] shadow-md shrink-0">
+          <div className="ks-card rounded-2xl p-2.5 flex items-center gap-3">
+            <div className="relative w-15 h-15 rounded-2xl overflow-hidden border-2 border-[#d4890d] bg-[#4a2b13] shadow-md shrink-0">
               <AssetImg assetKey="hero_gang_gamchan" alt="개경 성주" className="w-full h-full object-cover" />
-              <span className="absolute bottom-0 right-0 px-1.5 py-0.5 bg-[#3a1d08] text-[9px] font-black text-[#ffe078] rounded-tl-md border-t border-l border-[#ffd95e]">
+              <span className="absolute bottom-0 right-0 px-1.5 py-0.5 bg-[#3a1d08] text-[8.5px] font-black text-[#ffe078] rounded-tl-md border-t border-l border-[#ffd95e]">
                 관아 Lv.{state.buildings.gwana.level}
               </span>
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="font-serif-kr text-[15px] font-black text-[#2d1b0e] truncate">
+                <span className="font-serif-kr text-[14.5px] font-black text-[#2d1b0e] truncate">
                   {state.lordName}
                 </span>
                 <button
@@ -78,37 +116,230 @@ export const GovernorProfileModal: React.FC<{
                   VIP {state.vipLevel}
                 </button>
               </div>
-              <div className="text-[10.5px] font-bold text-[#7d5125] mt-0.5 truncate">
-                {state.alliance.name} · 맹주 대리
+              <div className="text-[10px] font-bold text-[#7d5125] mt-0.5 truncate">
+                {state.alliance.name} · 영지 시설 {builtCount}개 가동
               </div>
-              <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ks-res-pill">
+              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ks-res-pill">
                 <AssetImg assetKey="icon_power" alt="총 전투력" className="w-3.5 h-3.5 object-contain" />
-                <span className="text-[12px] font-black text-[#ffe68a] game-outline-sm tabular-nums">
+                <span className="text-[11.5px] font-black text-[#ffe68a] game-outline-sm tabular-nums" data-testid="governor-total-power">
                   총 전투력 {formatNum(pb.total)}
                 </span>
               </div>
             </div>
           </div>
 
+          {/* 6-Slot Kingshot Governor Gear Grid (관모 · 호부 · 반지 · 시계 · 도포 · 바지) */}
+          <div className="ks-card rounded-2xl p-2.5">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-[11.5px] font-black text-[#7d3f04] flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-[#b56a0e]" />
+                <span>성주 장비 6부위 (부위 탭하여 승급·보석)</span>
+              </div>
+              <span className="text-[9.5px] font-black text-[#248732] tabular-nums">
+                장비 전투력 {formatNum(pb.gear)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {GOVERNOR_GEAR_DEFS.map((g) => {
+                const lv = gearMap[g.slot] || 1;
+                const tier = getGovernorGearTierInfo(lv);
+                const rf = RARITY_FRAME_STYLE[tier.rarity];
+                const charms = charmsMap[g.slot] || [1, 1, 1];
+                const isSelected = selectedSlot === g.slot;
+                return (
+                  <button
+                    key={g.slot}
+                    data-testid={`gov-gear-slot-${g.slot}`}
+                    onClick={() => {
+                      sound.tap();
+                      setSelectedSlot(g.slot);
+                    }}
+                    className={[
+                      'relative rounded-xl p-1.5 flex flex-col items-center border-2 bg-gradient-to-b transition-all cursor-pointer',
+                      rf.border,
+                      rf.bg,
+                      rf.glow,
+                      isSelected ? 'ring-2 ring-[#ffe078] scale-[1.03] z-10' : 'opacity-95 hover:opacity-100',
+                    ].join(' ')}
+                  >
+                    <div className="w-full flex items-center justify-between gap-0.5 mb-0.5">
+                      <span className={`px-1 py-0.5 rounded text-[8px] font-black leading-none ${TROOP_BADGE_STYLE[g.troopType]}`}>
+                        {g.troopLabel}
+                      </span>
+                      <span className={`px-1 py-0.5 rounded text-[8px] font-black leading-none ${rf.badgeBg} ${rf.badgeText}`}>
+                        {tier.tierLabel}
+                      </span>
+                    </div>
+
+                    <GovernorGearSvg slot={g.slot} className="w-9 h-9 drop-shadow-sm my-0.5" />
+
+                    <div className="text-[10.5px] font-black text-[#2d1b0e] leading-tight">
+                      {g.subtitle}
+                    </div>
+
+                    {/* 3 Mini Charm Gem Indicators */}
+                    <div className="mt-1 flex items-center gap-1">
+                      {charms.map((cLv, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-[#3a1f0b]/85 text-[7.5px] font-black text-[#ffe68a] leading-none tabular-nums"
+                        >
+                          <CharmGemSvg level={cLv} className="w-2.5 h-2.5" />
+                          {cLv}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Interactive Selected Gear Detail Card: Track 1 (승급) + Track 2 (보석 3칸) */}
+          <div className="ks-card rounded-2xl p-3 border-2 border-[#b58246] space-y-2.5" data-testid="gov-gear-detail">
+            {/* Selected Piece Header */}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#d9be8d]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-12 h-12 rounded-xl border-2 bg-gradient-to-b flex items-center justify-center shrink-0 ${selectedRarity.border} ${selectedRarity.bg} ${selectedRarity.glow}`}
+                >
+                  <GovernorGearSvg slot={selectedDef.slot} className="w-9 h-9 drop-shadow" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-serif-kr text-[13.5px] font-black text-[#2d1b0e]">
+                      {selectedDef.name}
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${selectedRarity.badgeBg} ${selectedRarity.badgeText}`}>
+                      {selectedTier.tierLabel}
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${TROOP_BADGE_STYLE[selectedDef.troopType]}`}>
+                      {selectedDef.troopLabel} 전용
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] font-extrabold text-[#248732] mt-0.5">
+                    {selectedDef.troopLabel} 공격력 +{selectedTier.atkDefPct}% · 방어력 +{selectedTier.atkDefPct}%
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Track 1: 성주 장비 승급 (비단 · 공예 합금) */}
+            <div className="ks-card-inset rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black text-[#7d3f04]">
+                  1. 성주 장비 승급
+                </span>
+                {nextTier ? (
+                  <span className="text-[10px] font-black text-[#248732]">
+                    {selectedTier.tierLabel} → {nextTier.tierLabel} (공·방 +{nextTier.atkDefPct}%)
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-black text-[#b52a20]">최고 등급 달성</span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#fff5dc] border border-[#c8a873]">
+                    <BagItemIcon itemId="silk" alt="비단" className="w-4 h-4" />
+                    <span className={`text-[10px] font-black tabular-nums ${silkOwned >= selectedTier.silkCost ? 'text-[#2d1b0e]' : 'text-[#b52a20]'}`}>
+                      비단 {silkOwned}/{selectedTier.silkCost}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#fff5dc] border border-[#c8a873]">
+                    <BagItemIcon itemId="alloy" alt="공예 합금" className="w-4 h-4" />
+                    <span className={`text-[10px] font-black tabular-nums ${alloyOwned >= selectedTier.alloyCost ? 'text-[#2d1b0e]' : 'text-[#b52a20]'}`}>
+                      합금 {alloyOwned}/{selectedTier.alloyCost}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  data-testid="gov-gear-upgrade-btn"
+                  disabled={!canUpgradeSelectedGear}
+                  onClick={() => onUpgradeGear(selectedDef.slot)}
+                  className={[
+                    'px-3 py-1.5 rounded-xl text-[11px] font-black shrink-0 cursor-pointer',
+                    canUpgradeSelectedGear ? 'ks-btn-green' : 'bg-[#d4c09b] text-[#7a6345] border border-[#b09468]',
+                  ].join(' ')}
+                >
+                  {selectedLv >= 10 ? '최고 등급' : '장비 승급'}
+                </button>
+              </div>
+            </div>
+
+            {/* Track 2: 성주 보석 3칸 (Lv.1~5, 보석 도면 · 보석 안내서) */}
+            <div className="ks-card-inset rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-black text-[#7d3f04]">
+                  2. 성주 보석 3칸 ({selectedDef.troopLabel} 파괴력·체력)
+                </span>
+                <div className="flex items-center gap-1.5 text-[9.5px] font-black text-[#5c3a1e] tabular-nums">
+                  <span>도면 {designOwned}</span>
+                  <span>·</span>
+                  <span>안내서 {guideOwned}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {selectedCharms.map((cLv, idx) => {
+                  const charmIdx = idx as 0 | 1 | 2;
+                  const info = getGovernorCharmCost(cLv);
+                  const canUp = cLv < 5 && designOwned >= info.design && guideOwned >= info.guide;
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-[#fff8e8] border border-[#c8a873] p-1.5 flex flex-col items-center text-center gap-1"
+                    >
+                      <div className="flex items-center gap-1">
+                        <CharmGemSvg level={cLv} className="w-5 h-5" />
+                        <span className="text-[10px] font-black text-[#2d1b0e]">Lv.{cLv}</span>
+                      </div>
+                      <div className="text-[8.5px] font-extrabold text-[#248732] leading-tight">
+                        파괴·체력 +{info.lethalityPct}%
+                      </div>
+                      <div className="text-[8px] font-bold text-[#63452a] tabular-nums">
+                        {cLv >= 5 ? '최대' : `도면${info.design}·안내${info.guide}`}
+                      </div>
+                      <button
+                        data-testid={`gov-charm-upgrade-${idx}`}
+                        disabled={!canUp}
+                        onClick={() => onUpgradeCharm(selectedDef.slot, charmIdx)}
+                        className={[
+                          'w-full py-1 rounded-lg text-[9.5px] font-black cursor-pointer',
+                          canUp ? 'ks-btn-gold text-[#361c04]' : 'bg-[#dfd0b2] text-[#856d4f]',
+                        ].join(' ')}
+                      >
+                        {cLv >= 5 ? '최고' : '보석 강화'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           {/* Total Power Breakdown Bars */}
-          <div className="ks-card rounded-2xl p-3 space-y-2">
-            <div className="text-[11.5px] font-black text-[#7d3f04] flex items-center gap-1">
+          <div className="ks-card rounded-2xl p-2.5 space-y-1.5">
+            <div className="text-[11px] font-black text-[#7d3f04] flex items-center gap-1">
               <Swords className="w-3.5 h-3.5 text-[#b56a0e]" />
-              <span>전투력 상세 구성</span>
+              <span>성주 전투력 세부 내역</span>
             </div>
             {[
               { label: '건설 전투력', value: pb.buildings, color: 'from-[#e69a28] to-[#f5c84c]' },
               { label: '영웅 전투력', value: pb.heroes, color: 'from-[#d94538] to-[#f5785e]' },
               { label: '병력 전투력', value: pb.troops, color: 'from-[#34ad45] to-[#6be078]' },
               { label: '연구 전투력', value: pb.tech, color: 'from-[#36998b] to-[#63d4c4]' },
-              { label: '성주 장비', value: pb.gear, color: 'from-[#944d06] to-[#d4890d]' },
+              { label: '성주 장비·보석', value: pb.gear, color: 'from-[#944d06] to-[#d4890d]' },
             ].map((row) => (
               <div key={row.label} className="space-y-0.5">
-                <div className="flex justify-between text-[10px] font-extrabold text-[#4a2b13]">
+                <div className="flex justify-between text-[9.5px] font-extrabold text-[#4a2b13]">
                   <span>{row.label}</span>
                   <span className="tabular-nums">{formatNum(row.value)}</span>
                 </div>
-                <div className="h-2 rounded-full ks-card-inset overflow-hidden">
+                <div className="h-1.5 rounded-full ks-card-inset overflow-hidden">
                   <div
                     className={'h-full rounded-full bg-gradient-to-r ' + row.color}
                     style={{ width: Math.max(6, Math.round((row.value / maxBar) * 100)) + '%' }}
@@ -117,78 +348,11 @@ export const GovernorProfileModal: React.FC<{
               </div>
             ))}
           </div>
-
-          {/* 6 Governor Gear Slots (성주 장비) */}
-          <div className="ks-card rounded-2xl p-3">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-[11.5px] font-black text-[#7d3f04] flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-[#b56a0e]" />
-                <span>성주 장비 (6부위)</span>
-              </div>
-              <span className="text-[9.5px] font-bold text-[#63452a]">강화 시 전투력 +165</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {GOVERNOR_GEAR_DEFS.map((g) => {
-                const lv = gearMap[g.slot] || 1;
-                const ironCost = Math.round(g.baseIron * Math.pow(1.25, lv - 1));
-                return (
-                  <div key={g.slot} className="ks-card-inset rounded-xl p-2 flex flex-col justify-between gap-1.5">
-                    <div className="flex items-center gap-2">
-                      <div className="w-9 h-9 rounded-lg bg-[#fbf1db] border border-[#b58246] flex items-center justify-center text-lg shrink-0">
-                        {g.icon}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1">
-                          <span className="text-[11px] font-black text-[#2d1b0e] truncate">{g.subtitle}</span>
-                          <span className="px-1 py-0.5 rounded bg-[#7d4f29] text-[#ffe68a] text-[8.5px] font-black leading-none">
-                            Lv.{lv}
-                          </span>
-                        </div>
-                        <div className="text-[9.5px] font-bold text-[#248732]">
-                          {g.statLabel} +{lv * 4}%
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => onUpgradeGear(g.slot)}
-                      disabled={lv >= 10}
-                      className={[
-                        'w-full py-1 rounded-lg text-[10.5px] flex items-center justify-center gap-1 cursor-pointer',
-                        lv >= 10 ? 'bg-[#d9c5a0] text-[#7d6245] font-bold' : 'ks-btn-green',
-                      ].join(' ')}
-                    >
-                      <span>{lv >= 10 ? '최고 등급' : '강화'}</span>
-                      {lv < 10 && <span className="text-[9px] opacity-90">(철 {ironCost})</span>}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Battle Stats */}
-          <div className="ks-card rounded-2xl p-3">
-            <div className="text-[11.5px] font-black text-[#7d3f04] mb-2">개경 통치 및 전투 전적</div>
-            <div className="grid grid-cols-4 gap-1.5 text-center">
-              {[
-                { label: '돌파 웨이브', value: state.stats.wavesCleared },
-                { label: '처치 적군', value: state.stats.enemiesDefeated },
-                { label: '건설 건물', value: builtCount },
-                { label: '정벌 단계', value: state.conquestStage },
-              ].map((st) => (
-                <div key={st.label} className="ks-card-inset rounded-xl py-2 px-1">
-                  <div className="text-[13px] font-black text-[#7d3f04] tabular-nums">{formatNum(st.value)}</div>
-                  <div className="text-[9px] font-bold text-[#63452a] mt-0.5">{st.label}</div>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>
   );
 };
-
 /* ================= VIP 1~12 MODAL ================= */
 export const VipModal: React.FC<{
   state: GameState;

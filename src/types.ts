@@ -305,6 +305,8 @@ export interface AllianceState {
 }
 
 export type GovernorGearSlot = 'helm' | 'armor' | 'sword' | 'belt' | 'necklace' | 'ring';
+export type BagItemCategory = 'resource' | 'speedup' | 'combat' | 'misc';
+export type ItemRarity = 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
 export interface CastleTurret {
   id: 'east' | 'west' | 'south' | 'north';
@@ -399,6 +401,7 @@ export interface GameState {
   vipDailyChestClaimed?: boolean;
   vipDailyPointsClaimed?: boolean;
   governorGear?: Record<GovernorGearSlot, number>;
+  governorCharms?: Record<GovernorGearSlot, [number, number, number]>;
   resources: Resources;
   morale: number; // 0..100
   health: number; // 0..100

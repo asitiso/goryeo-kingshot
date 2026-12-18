@@ -144,7 +144,7 @@ export const AllianceView: React.FC<{
       {/* Sub-tab Body */}
       <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5 pb-4">
         {/* ============================================================
-            TAB 1: 보물 · 집결 · 자동 집결 참여 (Auto-Join)
+            TAB 1: 보물 · 집결 · 자동 집결 참여
            ============================================================ */}
         {subTab === 'main' && (
           <>
@@ -180,7 +180,7 @@ export const AllianceView: React.FC<{
                 <div className="min-w-0">
                   <div className="text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5">
                     <Flame className="w-4 h-4 text-[#d9382b]" />
-                    <span>자동 집결 참여 (Auto-Join)</span>
+                    <span>자동 집결 참여</span>
                   </div>
                   <p className="text-[9.5px] font-bold text-[#63452a]">
                     오프라인 상태에서도 연맹 집결에 1번 주장 영웅으로 자동 합류합니다.

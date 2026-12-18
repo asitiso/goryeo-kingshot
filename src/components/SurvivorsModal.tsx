@@ -3,6 +3,7 @@ import { Heart, Minus, Plus, ScrollText, Smile, Sparkles, Stethoscope, Users, X 
 import { BUILDINGS, MEAL_TIERS } from '../data/gameData';
 import type { BuildingId, GameState, MealTier } from '../types';
 import { AssetImg } from './AssetImg';
+import { CookhousePotSvg, MealTierSvg } from './KingshotIcons';
 import { sound } from '../engine/sound';
 
 interface SurvivorsModalProps {
@@ -16,11 +17,11 @@ interface SurvivorsModalProps {
   onOpenHospital: () => void;
 }
 
-const WORKPLACE_IDS: { id: BuildingId; label: string; sub: string; icon: string }[] = [
-  { id: 'farm', label: '취사장 · 방앗간', sub: '미곡 생산 & 식단 배급', icon: '🌾' },
-  { id: 'sawmill', label: '제재소', sub: '송악 목재 벌목', icon: '🪵' },
-  { id: 'quarry', label: '채석장', sub: '화강암 석재 채굴', icon: '🪨' },
-  { id: 'mine', label: '철광산', sub: '고려 철광 제련', icon: '⚒️' },
+const WORKPLACE_IDS: { id: BuildingId; label: string; sub: string; assetKey: string }[] = [
+  { id: 'farm', label: '취사장 · 방앗간', sub: '미곡 생산 & 식단 배급', assetKey: 'icon_rice' },
+  { id: 'sawmill', label: '제재소', sub: '송악 목재 벌목', assetKey: 'icon_wood' },
+  { id: 'quarry', label: '채석장', sub: '화강암 석재 채굴', assetKey: 'icon_stone' },
+  { id: 'mine', label: '철광산', sub: '고려 철광 제련', assetKey: 'icon_iron' },
 ];
 
 export const SurvivorsModal: React.FC<SurvivorsModalProps> = ({
@@ -123,7 +124,7 @@ export const SurvivorsModal: React.FC<SurvivorsModalProps> = ({
           <div className="ks-card rounded-xl p-2.5 border border-[#c8a873] space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="font-serif-kr text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5">
-                <span>🍲</span>
+                <CookhousePotSvg className="w-4 h-4 shrink-0" />
                 <span>취사장 식단 설정 (실시간 민심·생산 반영)</span>
               </h4>
             </div>
@@ -144,7 +145,7 @@ export const SurvivorsModal: React.FC<SurvivorsModalProps> = ({
                         : 'ks-card-inset border-[#b98d4b]',
                     ].join(' ')}
                   >
-                    <span className="text-xl leading-none">{m.icon}</span>
+                    <MealTierSvg tier={tier} className="w-9 h-9 drop-shadow-sm" />
                     <span className="text-[10.5px] font-black text-[#2d1b0e] mt-1 leading-tight">{m.name}</span>
                     <span className="text-[8.5px] font-bold text-[#63452a] mt-0.5">{m.riceNote}</span>
                     <span
@@ -196,7 +197,7 @@ export const SurvivorsModal: React.FC<SurvivorsModalProps> = ({
                     className="rounded-xl ks-card-inset px-2.5 py-1.5 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-lg">{wp.icon}</span>
+                      <div className="w-8 h-8 rounded-lg bg-[#fff5dc] border border-[#b58246] p-1 flex items-center justify-center shrink-0"><AssetImg assetKey={wp.assetKey} alt={wp.label} className="w-full h-full object-contain" /></div>
                       <div className="min-w-0">
                         <div className="text-[11px] font-black text-[#2d1b0e] truncate">
                           {wp.label} <span className="text-[9.5px] text-[#7d4908]">Lv.{bs.level}</span>
