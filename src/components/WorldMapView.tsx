@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, CloudFog, Trash2, Compass, Crown, Eye, Flag, Flame, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
+  Bookmark, CloudFog, RotateCcw, Trash2, Compass, Crown, Eye, Flag, Flame, Shield, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, Users, X, Zap,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec, getActivePetSkill } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
@@ -23,6 +23,8 @@ interface WorldMapViewProps {
     }
   ) => void;
   onSpeedupMarch: (marchId: string) => void;
+  onHalveMarch?: (marchId: string) => void;
+  onRecallMarch?: (marchId: string) => void;
   onMarkReportsRead: () => void;
   onOpenCastleBattle: () => void;
   onOpenSwordland?: () => void;
@@ -104,6 +106,8 @@ function getRegionName(cx: number, cy: number): string {
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
   state, onDispatchMarch,
   onSpeedupMarch,
+  onHalveMarch,
+  onRecallMarch,
   onMarkReportsRead, onOpenCastleBattle, onOpenSwordland, onSaveMarchPreset, onOpenPets, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
   onDeliverScoutReport, onTogglePeaceShield, onOpenMail,
 }) => {
@@ -121,6 +125,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [searchTarget, setSearchTarget] = useState<SearchTargetId>('khitan');
   const [searchLevel, setSearchLevel] = useState<number>(3);
   const [searchPingTileId, setSearchPingTileId] = useState<string | null>(null);
+  const [marchBoostIds, setMarchBoostIds] = useState<Record<string, number>>({});
   const [revealFlash, setRevealFlash] = useState(false);
   const [clashEffects, setClashEffects] = useState<{ id: string; x: number; y: number; label: string }[]>([]);
   const [activeScouts, setActiveScouts] = useState<
@@ -722,8 +727,20 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                     : isEnemy ? 'w-20 h-20 bg-[#3e2412]/88 border-4 border-[#e04338]'
                     : tile.type === 'fortress' ? 'w-22 h-22 bg-[#3e2412]/88 border-4 border-[#54c4b4]'
                     : 'w-16 h-16 bg-[#3e2412]/88 border-3 border-[#ffd95e]'
-                ) + (isPinged ? ' ring-8 ring-[#56e86b] animate-pulse' : '')}
+                ) + (isPinged ? ' ring-4 ring-[#ffd95e] shadow-[0_0_28px_rgba(255,217,94,0.95)]' : '')}
               >
+                {isPinged && (
+                  <div
+                    data-testid="world-search-reticle"
+                    className="pointer-events-none absolute -inset-6 z-40 flex items-center justify-center"
+                  >
+                    <svg viewBox="0 0 120 120" className="w-full h-full animate-spin" style={{ animationDuration: '5s' }}>
+                      <circle cx="60" cy="60" r="46" fill="none" stroke="#ffd95e" strokeWidth="3.5" strokeDasharray="16 10" />
+                      <path d="M16 36 V16 H36 M84 16 H104 V36 M104 84 V104 H84 M36 104 H16 V84" fill="none" stroke="#fff2a6" strokeWidth="5" strokeLinecap="round" />
+                    </svg>
+                    <span className="absolute inset-2 rounded-full border-2 border-[#56e86b]/85 animate-ping" />
+                  </div>
+                )}
                 <AssetImg assetKey={getTileAsset(tile)} alt={tile.name} className={(isCapital ? 'w-24 h-24' : 'w-14 h-14') + ' object-contain drop-shadow-md'} />
                 {!isUnlocked && (
                   <span className="absolute inset-0 rounded-full bg-[#24160b]/55 flex items-center justify-center">
@@ -813,6 +830,17 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                       맹약 합류 {Math.max(2, (m.rallyJoiners || []).length)}부대 집결 중
                     </div>
                   </>
+                )}
+                {marchBoostIds[m.id] && nowMs - marchBoostIds[m.id] < 1300 && (
+                  <div
+                    data-testid="world-march-speed-spark"
+                    className="pointer-events-none absolute -inset-6 z-40 flex items-center justify-center"
+                  >
+                    <span className="absolute inset-0 rounded-full border-4 border-[#ffe478] shadow-[0_0_24px_rgba(255,224,92,0.95)] animate-ping" />
+                    <span className="px-2 py-0.5 rounded-full bg-[#4a2806]/95 border border-[#ffe478] text-[10px] font-black text-[#ffe478] shadow-lg -mt-16 whitespace-nowrap">
+                      가속 -50%!
+                    </span>
+                  </div>
                 )}
                 <div className="relative flex items-center justify-center animate-ks-march-bob">
                   <div className="w-16 h-16 rounded-full border-4 border-[#ffd95e] bg-[#3e2412] overflow-hidden shadow-[0_6px_16px_rgba(0,0,0,0.6)]">
@@ -1026,30 +1054,30 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         );
       })()}
 
-      {/* Top-Right: Reports & Castle Battle Shortcut */}
+      {/* Top-Right: Reports & Castle Battle Shortcut (uniform width lane, zero overlap) */}
       <div className="absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5">
         <button
           onClick={() => { sound.tap(); setShowReportsDrawer(true); onMarkReportsRead(); }}
-          className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md"
+          className="min-w-[82px] min-h-[34px] px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shadow-md active:scale-95 transition-transform"
         >
-          <ScrollText className="w-3.5 h-3.5" />
+          <ScrollText className="w-3.5 h-3.5 shrink-0" />
           <span>보고서</span>
           {unreadCount > 0 && <span className="px-1.5 rounded-full bg-[#e04338] text-white text-[9px]">{unreadCount}</span>}
         </button>
         <button
           onClick={() => { sound.tap(); onOpenCastleBattle(); }}
-          className="px-2.5 py-1.5 rounded-xl ks-btn-red text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md"
+          className="min-w-[82px] min-h-[34px] px-2.5 py-1.5 rounded-xl ks-btn-red text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shadow-md active:scale-95 transition-transform"
         >
-          <Crown className="w-3.5 h-3.5 text-[#ffe478]" />
+          <Crown className="w-3.5 h-3.5 text-[#ffe478] shrink-0" />
           <span>왕성전</span>
         </button>
         {onOpenSwordland && (
           <button
             data-testid="world-swordland-btn"
             onClick={() => { sound.tap(); onOpenSwordland(); }}
-            className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md"
+            className="min-w-[82px] min-h-[34px] px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shadow-md active:scale-95 transition-transform"
           >
-            <Swords className="w-3.5 h-3.5 text-[#5a2208]" />
+            <Swords className="w-3.5 h-3.5 text-[#5a2208] shrink-0" />
             <span>검역전</span>
           </button>
         )}
@@ -1057,9 +1085,9 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           <button
             data-testid="world-pets-btn"
             onClick={() => { sound.tap(); onOpenPets(); }}
-            className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-md"
+            className="min-w-[82px] min-h-[34px] px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer shadow-md active:scale-95 transition-transform"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#ffe478]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#ffe478] shrink-0" />
             <span>영수</span>
           </button>
         )}
@@ -1104,29 +1132,45 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           ? joinedAllies.map((j) => `[${j.allianceTag || '고려'}] ${j.name}`).join(' · ') + ' 합류!'
           : '연맹원 집결 합류 대기 중...';
 
+        const focusPrimaryTarget = () => {
+          const targetTile = WORLD_TILES.find((t) => t.id === primary.tileId);
+          if (targetTile) {
+            sound.tap();
+            setCam((p) => clampCam(targetTile.x, targetTile.y, Math.max(p.zoom, 0.72)));
+            setBookmarkPulse({ id: Date.now(), x: targetTile.x, y: targetTile.y, name: primary.tileName });
+            window.setTimeout(() => setBookmarkPulse(null), 1650);
+          }
+        };
+
         return (
           <div
             data-testid="world-live-rally-banner"
-            className="absolute top-[138px] left-2 right-2 z-35 ks-wood-bar rounded-2xl p-2 border-2 border-[#ffd95e] shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+            className="absolute top-[134px] left-2 right-[96px] z-35 ks-wood-bar rounded-2xl p-2 border-2 border-[#ffd95e] shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                data-testid="world-rally-focus-btn"
+                onClick={focusPrimaryTarget}
+                className="min-w-0 flex-1 text-left cursor-pointer active:scale-[0.98] transition-transform"
+                title="탭하여 행군 목표로 지도 포커스"
+              >
+                <div className="flex items-center gap-1">
                   <span className="px-1.5 py-0.5 rounded bg-[#b52a20] border border-[#ff9d94] text-[8.5px] font-black text-[#fff5dc] shrink-0">
                     {primary.isRally ? '연맹 집결' : '토벌 출정'}
                   </span>
-                  <span className="text-[11px] font-black text-[#ffe478] game-outline-sm truncate">
+                  <span className="text-[10.5px] font-black text-[#ffe478] game-outline-sm truncate">
                     {primary.tileName} {primary.isRally ? '집결' : ''}
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-1 text-[9.5px] font-bold text-[#fff3d6]">
+                <div className="mt-1 flex items-center gap-1 text-[9px] font-bold text-[#fff3d6]">
                   <Users className="w-3 h-3 text-[#7bf28a] shrink-0" />
                   <span className="text-[#7bf28a] font-black tabular-nums shrink-0">
                     {currentMembers}/{maxMembers} 합류
                   </span>
                   <span className="truncate text-[#f5e2bf]">{joinerLine}</span>
                 </div>
-              </div>
+              </button>
 
               <button
                 data-testid="world-march-speedup-btn"
@@ -1134,14 +1178,14 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   playWoodClick();
                   onSpeedupMarch(primary.id);
                 }}
-                className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+                className="min-h-[38px] px-2 py-1.5 rounded-xl ks-btn-gold text-[9.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
               >
                 <Zap className="w-3.5 h-3.5 text-[#361c04] fill-[#361c04]" />
                 <span>즉시 도착</span>
               </button>
             </div>
 
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1.5 flex items-center gap-1.5">
               <div className="flex-1 h-2 rounded-full bg-[#241306] border border-[#8f6439] overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-[#2ea84e] via-[#6be078] to-[#ffe078] transition-all duration-300"
@@ -1156,20 +1200,41 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         );
       })()}
 
-      {/* Active March Tracker (Above Bottom-Left Search Button) */}
+      {/* Active March Tracker (v30 44px+ Tappable Focus Pills Above Bottom-Left Search Button) */}
       {state.marches.length > 0 && (
-        <div className="absolute left-2 bottom-[92px] z-25 space-y-1 max-w-[175px]">
+        <div className="absolute left-2 bottom-[92px] z-25 space-y-1.5 max-w-[168px]">
           {state.marches.map((m) => {
             const targetTs = m.status === 'marching' ? m.arriveAt : m.returnAt;
+            const total = Math.max(1000, m.arriveAt - m.startAt);
+            const pct = m.status === 'returning'
+              ? 100
+              : Math.min(98, Math.max(8, Math.round(((nowMs - m.startAt) / total) * 100)));
             const rem = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
             return (
-              <div key={m.id} className="px-2.5 py-1.5 rounded-xl ks-wood-bar text-[10px] text-[#fff5dc]">
+              <button
+                key={m.id}
+                type="button"
+                data-testid={'world-march-pill-' + m.id}
+                onClick={() => {
+                  const targetTile = WORLD_TILES.find((t) => t.id === m.tileId);
+                  if (targetTile) {
+                    sound.tap();
+                    setCam((p) => clampCam(targetTile.x, targetTile.y, Math.max(p.zoom, 0.72)));
+                    setBookmarkPulse({ id: Date.now(), x: targetTile.x, y: targetTile.y, name: m.tileName });
+                    window.setTimeout(() => setBookmarkPulse(null), 1500);
+                  }
+                }}
+                className="w-full min-h-[44px] px-2.5 py-1.5 rounded-xl ks-wood-bar border border-[#d4a254] text-left text-[10px] text-[#fff5dc] cursor-pointer active:scale-95 transition-transform shadow-md"
+              >
                 <div className="font-black text-[#ffe478] truncate">{m.tileName}</div>
-                <div className="flex justify-between text-[9px] text-[#f5e2bf]">
+                <div className="flex items-center justify-between gap-2 text-[9px] text-[#f5e2bf] mt-0.5">
                   <span>{m.status === 'marching' ? '출정 중' : '귀환 중'}</span>
                   <span className="font-black text-[#7bf28a] tabular-nums">{formatSec(rem)}</span>
                 </div>
-              </div>
+                <div className="mt-1 h-1 rounded-full bg-[#241306] overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-[#2ea84e] to-[#ffe078]" style={{ width: pct + '%' }} />
+                </div>
+              </button>
             );
           })}
         </div>
@@ -1274,50 +1339,97 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           onClick={() => setShowSearchDrawer(false)}
         >
           <div
-            className="w-full ks-panel rounded-2xl p-3 animate-fade-up"
+            data-testid="world-search-modal"
+            className="w-full ks-panel rounded-2xl p-3 animate-ks-modal-pop"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header + Tabs */}
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <div className="flex gap-1.5 flex-1">
-                <button
-                  onClick={() => {
-                    sound.tap();
-                    setSearchTab('enemies');
-                    setSearchTarget('khitan');
-                  }}
-                  className={'flex-1 py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer ' + (searchTab === 'enemies' ? 'ks-btn-red' : 'bg-[#e7d4ad] text-[#63452a] border border-[#c8a873]')}
-                >
-                  <Swords className="w-3.5 h-3.5" />
-                  야수 / 적군
-                </button>
-                <button
-                  onClick={() => {
-                    sound.tap();
-                    setSearchTab('resources');
-                    setSearchTarget('wood');
-                  }}
-                  className={'flex-1 py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer ' + (searchTab === 'resources' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#63452a] border border-[#c8a873]')}
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  자원지
-                </button>
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-1.5">
+                <Search className="w-4 h-4 text-[#8a4706]" />
+                <h3 className="font-serif-kr text-[13.5px] font-black text-[#2d1b0e]">월드맵 목표 탐색</h3>
               </div>
               <button
+                type="button"
+                aria-label="닫기"
                 onClick={() => setShowSearchDrawer(false)}
-                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4 text-[#ffe478]" />
               </button>
             </div>
 
-            {/* Target Type Cards */}
-            <div className="grid grid-cols-4 gap-1.5 mb-3">
+            {/* v30 5-Category Quick Filter Strip (도적 소굴 · 미곡지 · 벌목지 · 채석장 · 철광산) */}
+            <div className="grid grid-cols-5 gap-1 mb-2.5">
+              {(
+                [
+                  { id: 'bandit' as const, tab: 'enemies' as const, label: '도적 소굴', assetKey: 'enemy_wokou_raider' },
+                  { id: 'rice' as const, tab: 'resources' as const, label: '미곡지', assetKey: 'icon_rice' },
+                  { id: 'wood' as const, tab: 'resources' as const, label: '벌목지', assetKey: 'icon_wood' },
+                  { id: 'stone' as const, tab: 'resources' as const, label: '채석장', assetKey: 'icon_stone' },
+                  { id: 'iron' as const, tab: 'resources' as const, label: '철광산', assetKey: 'icon_iron' },
+                ] as const
+              ).map((cat) => {
+                const active = searchTarget === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    data-testid={`search-cat-${cat.id}`}
+                    onClick={() => {
+                      sound.tap();
+                      setSearchTab(cat.tab);
+                      setSearchTarget(cat.id);
+                    }}
+                    className={
+                      'min-h-[44px] px-1 py-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95 ' +
+                      (active
+                        ? 'bg-[#fff7e2] border-[#e59a0c] ring-2 ring-[#ffd95e] shadow-md'
+                        : 'bg-[#ecdbb7] border-[#c8a873] text-[#5e4126]')
+                    }
+                  >
+                    <AssetImg assetKey={cat.assetKey} alt={cat.label} className="w-5 h-5 object-contain" />
+                    <span className="text-[9px] font-black text-[#2d1b0e] leading-none whitespace-nowrap">{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sub-Group Tabs + Detailed Target Cards */}
+            <div className="flex gap-1.5 mb-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  setSearchTab('enemies');
+                  setSearchTarget('khitan');
+                }}
+                className={'flex-1 min-h-[36px] py-1 rounded-xl text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer ' + (searchTab === 'enemies' ? 'ks-btn-red' : 'bg-[#e7d4ad] text-[#63452a] border border-[#c8a873]')}
+              >
+                <Swords className="w-3.5 h-3.5" />
+                야수 · 적군
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  setSearchTab('resources');
+                  setSearchTarget('wood');
+                }}
+                className={'flex-1 min-h-[36px] py-1 rounded-xl text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer ' + (searchTab === 'resources' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#63452a] border border-[#c8a873]')}
+              >
+                <Flag className="w-3.5 h-3.5" />
+                자원지
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 mb-2.5">
               {(searchTab === 'enemies' ? ENEMY_SEARCH_CARDS : RESOURCE_SEARCH_CARDS).map((card) => {
                 const active = searchTarget === card.id;
                 return (
                   <button
                     key={card.id}
+                    type="button"
                     onClick={() => {
                       sound.tap();
                       setSearchTarget(card.id);
@@ -1329,30 +1441,34 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                         : 'bg-[#ecdbb7] border-[#c8a873] opacity-85')
                     }
                   >
-                    <div className="w-11 h-11 rounded-lg bg-[#3e2412]/15 flex items-center justify-center p-0.5">
-                      <AssetImg assetKey={card.assetKey} alt={card.label} className="w-10 h-10 object-contain drop-shadow" />
+                    <div className="w-9 h-9 rounded-lg bg-[#3e2412]/15 flex items-center justify-center p-0.5">
+                      <AssetImg assetKey={card.assetKey} alt={card.label} className="w-8 h-8 object-contain drop-shadow" />
                     </div>
-                    <span className="mt-1 text-[9.5px] font-black text-[#2d1b0e] leading-tight line-clamp-1">{card.label}</span>
-                    <span className="text-[8px] font-semibold text-[#63452a] leading-tight line-clamp-1">{card.sub}</span>
+                    <span className="mt-1 text-[9px] font-black text-[#2d1b0e] leading-tight line-clamp-1">{card.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Level Selector (Lv.1 ~ Lv.15) */}
-            <div className="ks-card-inset rounded-xl px-3 py-2 mb-3">
+            {/* Level Selector (Lv.1 ~ Lv.15) with 44x44px - / + Steppers */}
+            <div className="ks-card-inset rounded-xl px-2.5 py-2 mb-2.5">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[10.5px] font-black text-[#4a2e16]">탐색 목표 레벨</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#4a2b12] text-[#ffe478] text-[10.5px] font-black tabular-nums">
+                <span
+                  data-testid="search-level-value"
+                  className="px-2.5 py-0.5 rounded-full bg-[#4a2b12] text-[#ffe478] text-[11px] font-black tabular-nums"
+                >
                   Lv.{searchLevel}
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
+                  data-testid="search-level-minus"
                   onClick={() => { sound.tap(); setSearchLevel((l) => Math.max(1, l - 1)); }}
-                  className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-11 h-11 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
                 >
-                  <Minus className="w-3.5 h-3.5" />
+                  <Minus className="w-4 h-4 text-[#ffe478]" />
                 </button>
                 <input
                   type="range"
@@ -1360,21 +1476,25 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   max={15}
                   value={searchLevel}
                   onChange={(e) => setSearchLevel(Number(e.target.value))}
-                  className="flex-1 accent-[#38b849] cursor-pointer"
+                  className="flex-1 accent-[#38b849] cursor-pointer h-2"
                 />
                 <button
+                  type="button"
+                  data-testid="search-level-plus"
                   onClick={() => { sound.tap(); setSearchLevel((l) => Math.min(15, l + 1)); }}
-                  className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-11 h-11 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4 text-[#ffe478]" />
                 </button>
               </div>
             </div>
 
             {/* Chunky Emerald 탐색 이동 Button */}
             <button
+              type="button"
+              data-testid="search-execute-btn"
               onClick={handleExecuteSearch}
-              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+              className="w-full min-h-[46px] py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-lg active:scale-98"
             >
               <Search className="w-4 h-4" />
               <span>탐색 이동</span>

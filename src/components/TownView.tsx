@@ -1459,6 +1459,43 @@ export const TownView: React.FC<TownViewProps> = ({
           ctx.fill();
           ctx.stroke();
           ctx.setLineDash([]);
+          if (rapidOn) {
+            // v30 Pulsing Rotating Golden Aura Ring around Governor during 속사 연발 (5s)
+            const rot = nowTs * 0.0045;
+            const auraPulse = 1 + Math.sin(nowTs * 0.016) * 0.1;
+            ctx.save();
+            ctx.translate(drawX, footY - 12);
+            ctx.scale(1, 0.56);
+            ctx.rotate(rot);
+            ctx.strokeStyle = '#ffe875';
+            ctx.lineWidth = 4;
+            ctx.shadowColor = '#ffd23f';
+            ctx.shadowBlur = 18;
+            ctx.setLineDash([16, 10]);
+            ctx.beginPath();
+            ctx.arc(0, 0, half * 1.18 * auraPulse, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.rotate(-rot * 1.8);
+            ctx.strokeStyle = 'rgba(255, 248, 196, 0.92)';
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([8, 12]);
+            ctx.beginPath();
+            ctx.arc(0, 0, half * 0.88 * auraPulse, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+            // Rising golden embers around Governor
+            for (let si = 0; si < 4; si++) {
+              const phase = ((nowTs * 0.002 + si * 0.25) % 1);
+              const ang = si * (Math.PI / 2) + nowTs * 0.003;
+              const sx = drawX + Math.cos(ang) * (half * 0.72);
+              const sy = footY - 6 - phase * 48;
+              ctx.fillStyle = `rgba(255, 236, 128, ${(1 - phase).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 2.8 * (1 - phase * 0.4), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
           ctx.restore();
           const pulse = Math.sin(nowTs * 0.01) * 2.5;
           ctx.save();
@@ -2265,6 +2302,17 @@ export const TownView: React.FC<TownViewProps> = ({
             const pct = isUpgrading && bs.upgradeTotalSec > 0 ? Math.min(100, Math.max(6, Math.round(((bs.upgradeTotalSec - remSec) / bs.upgradeTotalSec) * 100))) : 0;
             const canCollect = !isUnbuilt && b.produces && bs.pendingCollect >= 5;
             const isHighlighted = highlightBuildingId === b.id;
+            const canUpgrade = (() => {
+              if (isUnbuilt || isUpgrading || bs.level >= b.maxLevel) return false;
+              if (b.id !== 'gwana' && bs.level >= state.buildings.gwana.level) return false;
+              const cost = getBuildingUpgradeCost(b.id, bs.level);
+              return (
+                state.resources.rice >= (cost.rice || 0) &&
+                state.resources.wood >= (cost.wood || 0) &&
+                state.resources.stone >= (cost.stone || 0) &&
+                state.resources.iron >= (cost.iron || 0)
+              );
+            })();
 
             return (
               <div
@@ -2355,6 +2403,16 @@ export const TownView: React.FC<TownViewProps> = ({
                           );
                         })()}
                         <AssetImg assetKey={b.assetKey} alt={b.name} className={'relative z-10 w-full h-full object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.5)] ' + (isUpgrading ? 'opacity-85' : '')} />
+                        {/* v30 Subtle Pulsing Emerald Upgradeable Cue */}
+                        {canUpgrade && (
+                          <span
+                            data-testid={`building-upgrade-cue-${b.id}`}
+                            className="pointer-events-none absolute -top-1 -right-1 z-30 w-6 h-6 rounded-full bg-gradient-to-b from-[#45e86c] to-[#178a35] border-2 border-[#f2ffe8] shadow-[0_0_12px_rgba(69,232,108,0.85)] flex items-center justify-center animate-bounce"
+                            title="승급 가능"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5 text-white stroke-[3]" />
+                          </span>
+                        )}
                       </>
                     )}
 
@@ -3735,7 +3793,17 @@ export const TownView: React.FC<TownViewProps> = ({
         </div>
       )}
 
-      {bannerText && (
+      {rapidFireUi.active > 0 ? (
+        <div
+          data-testid="town-rapidfire-banner"
+          className="pointer-events-none absolute top-[60px] left-1/2 -translate-x-1/2 z-35 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#5a3208] via-[#b86d0b] to-[#5a3208] border-2 border-[#ffe878] shadow-[0_4px_16px_rgba(255,212,68,0.55)] flex items-center gap-1.5 whitespace-nowrap animate-hero-pop"
+        >
+          <Zap className="w-3.5 h-3.5 text-[#ffe878] animate-pulse shrink-0" />
+          <span className="text-[10.5px] font-black text-[#fff7d1] game-outline-sm tabular-nums">
+            성주 속사 연발 · 3연사 &amp; 공속 2배 ({rapidFireUi.active}초)
+          </span>
+        </div>
+      ) : bannerText && (
         <div className="pointer-events-none absolute top-[62px] left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full ks-ribbon text-[10px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
           <span className="game-outline-sm">{bannerText}</span>
         </div>
@@ -3905,33 +3973,49 @@ export const TownView: React.FC<TownViewProps> = ({
           (floatingJoy.active ? 'opacity-35 pointer-events-none' : 'opacity-100')
         }
       >
-        {/* Optional Expandable Vertical 4x 34px Circular Hero Ultimate Tokens */}
+        {/* v30 Expandable Vertical 4x 44px Circular Hero Ultimate Tokens with SVG Radial Rage Ring */}
         {skillsOpen && (
-          <div className="flex flex-col items-center gap-1.5 pb-0.5 animate-fade-up">
+          <div className="flex flex-col items-center gap-1.5 pb-0.5 animate-fade-up" data-testid="town-hero-ult-tray">
             {hudSnap.heroRages.map((h) => {
               const ready = h.rage >= 100;
+              const ringCirc = 2 * Math.PI * 19;
+              const ringOffset = ringCirc * (1 - Math.max(0, Math.min(1, h.rage / 100)));
               return (
                 <button
                   key={h.id}
+                  type="button"
+                  data-testid={'town-hero-ult-token-' + h.id}
                   onClick={() => castHeroSkill(h.id)}
                   className={
-                    'relative w-[34px] h-[34px] rounded-full overflow-hidden border-2 cursor-pointer transition-transform active:scale-90 bg-[#2b180b] ' +
-                    (ready ? 'border-[#fff5b8] ks-ult-ready' : 'border-[#c4924c]')
+                    'relative w-[44px] h-[44px] rounded-full overflow-hidden border-2 cursor-pointer transition-transform active:scale-90 bg-[#2b180b] shadow-lg ' +
+                    (ready ? 'border-[#fff5b8] ks-ult-ready animate-ks-ult-glow' : 'border-[#c4924c]')
                   }
                   title={h.name + ' 필살기 (' + Math.round(h.rage) + '%)'}
                 >
-                  <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
+                  <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />
+                  <svg className="pointer-events-none absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 44 44">
+                    <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(26,13,4,0.6)" strokeWidth="3" />
+                    <circle
+                      cx="22"
+                      cy="22"
+                      r="19"
+                      fill="none"
+                      stroke={ready ? '#56e86b' : '#ffd95e'}
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCirc}
+                      strokeDashoffset={ringOffset}
+                      style={{ transition: 'stroke-dashoffset 0.2s linear' }}
+                    />
+                  </svg>
                   {ready && (
-                    <span className="absolute inset-0 bg-[#ffd95e]/30 flex items-center justify-center">
-                      <Flame className="w-3.5 h-3.5 text-[#fff7d6] drop-shadow" />
+                    <span className="absolute inset-0 bg-[#ffd95e]/28 flex items-center justify-center">
+                      <Flame className="w-4 h-4 text-[#fff7d6] drop-shadow" />
                     </span>
                   )}
-                  <div className="absolute bottom-0 inset-x-0 h-[4px] bg-[#1a0d04]/90">
-                    <div
-                      className={'h-full transition-all ' + (ready ? 'bg-[#56e86b]' : 'bg-[#ffd95e]')}
-                      style={{ width: h.rage + '%' }}
-                    />
-                  </div>
+                  <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded bg-[#211005]/88 text-[7.5px] font-black text-[#ffe89e] leading-tight whitespace-nowrap">
+                    {ready ? '발동!' : Math.round(h.rage) + '%'}
+                  </span>
                 </button>
               );
             })}

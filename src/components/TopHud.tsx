@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mail, Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
-import { formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice, getTruegoldBonuses } from '../data/gameData';
-import type { GameState } from '../types';
+import { Backpack, Building2, Mail, Music, RotateCcw, Shield, Smile, TrendingUp, Volume2, VolumeX, X } from 'lucide-react';
+import { BUILDING_LIST, formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice, getTruegoldBonuses } from '../data/gameData';
+import type { BuildingId, GameState, ResourceType } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
@@ -16,8 +16,56 @@ interface TopHudProps {
   onOpenMail: () => void;
   onOpenPets?: () => void;
   onOpenTruegold?: () => void;
+  onOpenBag?: () => void;
+  onFocusBuilding?: (id: BuildingId) => void;
   onReset: () => void;
 }
+
+const RESOURCE_META: Record<
+  ResourceType,
+  { label: string; assetKey: string; buildingId: BuildingId; buildingName: string; desc: string; baseProtected: number }
+> = {
+  rice: {
+    label: '미곡',
+    assetKey: 'icon_rice',
+    buildingId: 'farm',
+    buildingName: '농장',
+    desc: '병사 훈련과 백성 식량에 쓰이는 핵심 군량',
+    baseProtected: 18000,
+  },
+  wood: {
+    label: '목재',
+    assetKey: 'icon_wood',
+    buildingId: 'sawmill',
+    buildingName: '벌목장',
+    desc: '관아·성벽 증축과 공성 병기 제작에 사용',
+    baseProtected: 18000,
+  },
+  stone: {
+    label: '석재',
+    assetKey: 'icon_stone',
+    buildingId: 'quarry',
+    buildingName: '채석장',
+    desc: '고려 성곽과 방어 시설 강화에 필수 자원',
+    baseProtected: 14000,
+  },
+  iron: {
+    label: '철광',
+    assetKey: 'icon_iron',
+    buildingId: 'mine',
+    buildingName: '철광산',
+    desc: '정예 병종 무장과 영웅 장비 단조에 사용',
+    baseProtected: 12000,
+  },
+  eunbyeong: {
+    label: '은병',
+    assetKey: 'icon_eunbyeong',
+    buildingId: 'gwana',
+    buildingName: '관아',
+    desc: '고려 왕실 화폐 · 상점·가속·영입에 사용',
+    baseProtected: 999999,
+  },
+};
 
 export const TopHud: React.FC<TopHudProps> = ({
   state,
@@ -30,10 +78,13 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenMail,
   onOpenPets,
   onOpenTruegold,
+  onOpenBag,
+  onFocusBuilding,
   onReset,
 }) => {
   const [now, setNow] = useState(Date.now());
   const [poppedRes, setPoppedRes] = useState<Record<string, number>>({});
+  const [activeResKey, setActiveResKey] = useState<ResourceType | null>(null);
   const prevResRef = useRef({
     rice: state.resources.rice,
     wood: state.resources.wood,
@@ -94,6 +145,36 @@ export const TopHud: React.FC<TopHudProps> = ({
   const unreadMailCount = (state.mails || []).filter((m) => !m.read || (!m.claimed && m.rewards)).length;
   const moraleColor =
     state.morale >= 75 ? 'text-[#7bf28a]' : state.morale >= 45 ? 'text-[#ffd95e]' : 'text-[#ff786e]';
+
+  // Compute real hourly production & warehouse protection for resource popover
+  const getResourceStats = (key: ResourceType) => {
+    const meta = RESOURCE_META[key];
+    const current = state.resources[key] || 0;
+    const protectedCap =
+      key === 'eunbyeong'
+        ? current
+        : Math.round(meta.baseProtected * (1 + (gwanaLv - 1) * 0.45));
+    if (key === 'eunbyeong') {
+      return { current, hourlyProd: 0, protectedCap, buildingLv: gwanaLv, isEun: true };
+    }
+    const bDef = BUILDING_LIST.find((b) => b.id === meta.buildingId);
+    const bs = state.buildings[meta.buildingId];
+    const bLv = bs?.level || 0;
+    const basePerSec = bDef?.baseProdPerSec || 3.2;
+    const workerMul = 1 + (bs?.workers || 0) * 0.25;
+    const moraleMul = 0.75 + (state.morale / 100) * 0.4;
+    const perSec = bLv > 0 ? basePerSec * (1 + (bLv - 1) * 0.38) * workerMul * moraleMul : 0;
+    return {
+      current,
+      hourlyProd: Math.round(perSec * 3600),
+      protectedCap,
+      buildingLv: bLv,
+      isEun: false,
+    };
+  };
+
+  const activeMeta = activeResKey ? RESOURCE_META[activeResKey] : null;
+  const activeStats = activeResKey ? getResourceStats(activeResKey) : null;
 
   return (
     <header
@@ -193,14 +274,12 @@ export const TopHud: React.FC<TopHudProps> = ({
               sound.tap();
               onOpenEdicts();
             }}
-            data-testid="morale-survivors-btn"
+            data-testid="tophud-morale-btn"
             className="flex items-center gap-1 px-1.5 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer"
-            title="백성 현황 & 취사장 관리"
+            title="백성 생존 & 민심 현황"
           >
             <Smile className={`w-3.5 h-3.5 ${moraleColor}`} />
-            <span className={`text-[10.5px] font-black game-outline-sm ${moraleColor}`}>
-              {Math.round(state.morale)}%
-            </span>
+            <span className={`text-[10px] font-black leading-none ${moraleColor}`}>{state.morale}%</span>
           </button>
 
           <button
@@ -208,13 +287,13 @@ export const TopHud: React.FC<TopHudProps> = ({
               sound.tap();
               onOpenMail();
             }}
-            data-testid="mail-btn"
-            className="relative w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer active:scale-95"
-            title="서신함 · 전투 보고서"
+            data-testid="tophud-mail-btn"
+            className="relative w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+            title="서신함 (전투 보고서 & 시스템 보상)"
           >
-            <Mail className="w-3.5 h-3.5 text-[#ffd95e]" />
+            <Mail className="w-3.5 h-3.5 text-[#ffe478]" />
             {unreadMailCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#ff3b30] border border-[#fff5dc] text-[8.5px] font-black text-white flex items-center justify-center leading-none shadow">
+              <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-[#e6392e] border border-[#fff2d6] text-[8px] font-black text-white flex items-center justify-center">
                 {unreadMailCount > 9 ? '9+' : unreadMailCount}
               </span>
             )}
@@ -222,15 +301,10 @@ export const TopHud: React.FC<TopHudProps> = ({
 
           <button
             onClick={onToggleBgm}
-            className={`relative w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer ${
-              bgmEnabled && state.soundEnabled ? 'border-[#ffd95e]' : 'opacity-70'
-            }`}
-            title={bgmEnabled ? '고려 배경음악 끄기' : '고려 배경음악 켜기'}
+            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+            title="고려 풍류 배경음악 켜기/끄기"
           >
-            <Music className={`w-3.5 h-3.5 ${bgmEnabled && state.soundEnabled ? 'text-[#7bf28a]' : 'text-[#c7b399]'}`} />
-            {(!bgmEnabled || !state.soundEnabled) && (
-              <span className="absolute w-4 h-0.5 bg-[#ff786e] rotate-45 rounded-full" />
-            )}
+            <Music className={`w-3.5 h-3.5 ${bgmEnabled ? 'text-[#ffd95e]' : 'text-[#9e8970]'}`} />
           </button>
 
           <button
@@ -259,31 +333,155 @@ export const TopHud: React.FC<TopHudProps> = ({
         </div>
       </div>
 
-      {/* Row 2: 5 Kingshot Resource Pills */}
+      {/* Row 2: 5 Tappable Kingshot Resource Pills (min-h 36px thumb-friendly) */}
       <div className="grid grid-cols-5 gap-1">
-        <ResourcePill assetKey="icon_rice" value={state.resources.rice} label="미곡" popKey={poppedRes.rice} />
-        <ResourcePill assetKey="icon_wood" value={state.resources.wood} label="목재" popKey={poppedRes.wood} />
-        <ResourcePill assetKey="icon_stone" value={state.resources.stone} label="석재" popKey={poppedRes.stone} />
-        <ResourcePill assetKey="icon_iron" value={state.resources.iron} label="철광" popKey={poppedRes.iron} />
-        <ResourcePill assetKey="icon_eunbyeong" value={state.resources.eunbyeong} label="은병" highlight popKey={poppedRes.eunbyeong} />
+        {(['rice', 'wood', 'stone', 'iron', 'eunbyeong'] as const).map((key) => (
+          <ResourcePill
+            key={key}
+            resKey={key}
+            assetKey={RESOURCE_META[key].assetKey}
+            value={state.resources[key]}
+            label={RESOURCE_META[key].label}
+            highlight={key === 'eunbyeong'}
+            active={activeResKey === key}
+            popKey={poppedRes[key]}
+            onClick={() => {
+              sound.tap();
+              setActiveResKey((cur) => (cur === key ? null : key));
+            }}
+          />
+        ))}
       </div>
+
+      {/* v30 1-Tap Resource Production & Warehouse Popover */}
+      {activeResKey && activeMeta && activeStats && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setActiveResKey(null)}
+          />
+          <div
+            data-testid="tophud-resource-popover"
+            className="absolute left-2 right-2 top-full mt-1.5 z-50 ks-panel rounded-2xl p-3 shadow-2xl animate-ks-modal-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#4a2b13] border-2 border-[#ffd95e] flex items-center justify-center shrink-0 shadow">
+                  <AssetImg assetKey={activeMeta.assetKey} alt={activeMeta.label} className="w-6 h-6 object-contain" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h4 className="text-[13px] font-black text-[#2d1b0e]">{activeMeta.label} 현황</h4>
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#4a2b13] text-[#ffe478] text-[9px] font-black">
+                      관아 Lv.{gwanaLv} 창고
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-semibold text-[#6e4d2e] truncate">{activeMeta.desc}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="닫기"
+                onClick={() => {
+                  sound.tap();
+                  setActiveResKey(null);
+                }}
+                className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4 text-[#ffe478]" />
+              </button>
+            </div>
+
+            {/* 3 Clear Stat Cards */}
+            <div className="grid grid-cols-3 gap-1.5 mb-2.5 text-center">
+              <div className="ks-card-inset rounded-xl py-1.5 px-1.5">
+                <div className="text-[9px] font-bold text-[#6e4d2e]">현재 보유량</div>
+                <div className="text-[12.5px] font-black text-[#2d1b0e] tabular-nums mt-0.5">
+                  {formatNum(activeStats.current)}
+                </div>
+              </div>
+              <div className="ks-card-inset rounded-xl py-1.5 px-1.5">
+                <div className="text-[9px] font-bold text-[#1d6b58] flex items-center justify-center gap-0.5">
+                  <TrendingUp className="w-2.5 h-2.5" />
+                  <span>시간당 생산</span>
+                </div>
+                <div className="text-[12px] font-black text-[#1d6b58] tabular-nums mt-0.5">
+                  {activeStats.isEun
+                    ? '전투 · 임무'
+                    : activeStats.hourlyProd > 0
+                    ? '+' + formatNum(activeStats.hourlyProd) + '/시'
+                    : '미건설'}
+                </div>
+              </div>
+              <div className="ks-card-inset rounded-xl py-1.5 px-1.5">
+                <div className="text-[9px] font-bold text-[#8a4706] flex items-center justify-center gap-0.5">
+                  <Shield className="w-2.5 h-2.5" />
+                  <span>창고 보호량</span>
+                </div>
+                <div className="text-[12px] font-black text-[#8a4706] tabular-nums mt-0.5">
+                  {activeStats.isEun ? '전액 보호' : formatNum(activeStats.protectedCap)}
+                </div>
+              </div>
+            </div>
+
+            {/* 44px+ 1-Tap QoL Buttons */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="res-popover-bag-btn"
+                onClick={() => {
+                  sound.tap();
+                  setActiveResKey(null);
+                  onOpenBag?.();
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl ks-btn-gold text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Backpack className="w-4 h-4 shrink-0" />
+                <span>가방 상자 열기</span>
+              </button>
+              <button
+                type="button"
+                data-testid="res-popover-facility-btn"
+                onClick={() => {
+                  sound.tap();
+                  setActiveResKey(null);
+                  onFocusBuilding?.(activeMeta.buildingId);
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl ks-btn-green text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Building2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {activeMeta.buildingName} {activeStats.buildingLv > 0 ? `Lv.${activeStats.buildingLv} 이동` : '건설 이동'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </header>
   );
 };
 
 const ResourcePill: React.FC<{
+  resKey: ResourceType;
   assetKey: string;
   value: number;
   label: string;
   highlight?: boolean;
+  active?: boolean;
   popKey?: number;
-}> = ({ assetKey, value, label, highlight, popKey }) => (
-  <div
+  onClick: () => void;
+}> = ({ resKey, assetKey, value, label, highlight, active, popKey, onClick }) => (
+  <button
+    type="button"
     key={popKey || 0}
-    className={`flex items-center gap-1 px-1.5 py-0.5 rounded-lg ks-res-pill ${
-      highlight ? 'border-[#ffd95e]' : ''
+    data-testid={`res-pill-${resKey}`}
+    onClick={onClick}
+    className={`min-h-[36px] flex items-center gap-1 px-1.5 py-1 rounded-lg ks-res-pill cursor-pointer active:scale-95 transition-transform ${
+      active ? 'ring-2 ring-[#ffe478] border-[#ffe478] bg-[#663e18]' : highlight ? 'border-[#ffd95e]' : ''
     } ${popKey ? 'animate-ks-res-pop' : ''}`}
-    title={label}
+    title={`${label} 생산·창고 현황 보기`}
   >
     <AssetImg assetKey={assetKey} alt={label} className="w-4 h-4 object-contain shrink-0 drop-shadow" />
     <span
@@ -293,5 +491,5 @@ const ResourcePill: React.FC<{
     >
       {formatNum(value)}
     </span>
-  </div>
+  </button>
 );

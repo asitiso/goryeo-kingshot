@@ -168,10 +168,13 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            data-testid="building-modal-close-btn"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-[#e7d4ad] border border-[#b58a4a] flex items-center justify-center text-[#5c3a21] cursor-pointer"
+            className="w-11 h-11 rounded-xl bg-[#e7d4ad] border-2 border-[#b58a4a] flex items-center justify-center text-[#5c3a21] cursor-pointer active:scale-95 transition-transform shrink-0"
+            title="건물 창 닫기"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -249,13 +252,20 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 gap-1.5">
               <span className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
                 <ArrowUpCircle className="w-4 h-4 text-[#944d06]" />
-                {bs.level === 0 ? `${def.name} 신축 (Lv.1)` : `Lv.${bs.level + 1} 증축`}
+                {bs.level === 0 ? `${def.name} 신축 (Lv.1)` : `Lv.${bs.level} → Lv.${bs.level + 1} 증축`}
               </span>
-              {isUpgrading && (
+              {isUpgrading ? (
                 <span className="text-xs font-black text-[#1b6e5e] tabular-nums">남은 시간 {formatSec(remSec)}</span>
+              ) : (
+                <span
+                  data-testid="building-upgrade-preview"
+                  className="px-2 py-0.5 rounded-full bg-[#2a6b3f]/15 border border-[#2a6b3f]/45 text-[10px] font-black text-[#1b5e34] tabular-nums"
+                >
+                  전투력 +{formatNum(Math.round(120 + (bs.level + 1) * 95))}
+                </span>
               )}
             </div>
 

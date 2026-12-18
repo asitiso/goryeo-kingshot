@@ -1489,6 +1489,26 @@ export function useGameState() {
     });
   }, [showToast]);
 
+  const upgradeHeroMultiLevel = useCallback((heroId: string, maxLevels = 5) => {
+    setState((prev) => {
+      const hs = prev.heroes[heroId];
+      if (!hs || !hs.unlocked) return prev;
+      const books = prev.bag.xp_book || 0;
+      const affordable = Math.min(maxLevels, Math.floor(books / 2));
+      if (affordable <= 0) {
+        showToast('병법 서책이 최소 2권 필요합니다.');
+        return prev;
+      }
+      sound.victory();
+      showToast('명장 고속 승급! +' + affordable + ' 레벨 달성 (서책 ' + (affordable * 2) + '권 사용)');
+      return {
+        ...prev,
+        bag: { ...prev.bag, xp_book: books - affordable * 2 },
+        heroes: { ...prev.heroes, [heroId]: { ...hs, level: hs.level + affordable } },
+      };
+    });
+  }, [showToast]);
+
   const toggleSquadHero = useCallback((heroId: string) => {
     setState((prev) => {
       if (!prev.heroes[heroId]?.unlocked) return prev;
@@ -4751,6 +4771,80 @@ export function useGameState() {
     [showToast]
   );
 
+  const halveMarchTime = useCallback(
+    (marchId: string) => {
+      setState((prev) => {
+        const idx = prev.marches.findIndex((x) => x.id === marchId);
+        if (idx === -1) return prev;
+        const m = prev.marches[idx];
+        const now = Date.now();
+        let updated: ActiveMarch;
+        if (m.status === 'marching') {
+          const rem = Math.max(0, m.arriveAt - now);
+          if (rem <= 1500) {
+            showToast('이미 목표 지점에 거의 도착했습니다.');
+            return prev;
+          }
+          const saved = Math.floor(rem / 2);
+          updated = {
+            ...m,
+            arriveAt: Math.max(now + 1200, m.arriveAt - saved),
+            returnAt: Math.max(now + 5200, m.returnAt - saved),
+          };
+        } else {
+          const rem = Math.max(0, m.returnAt - now);
+          if (rem <= 1500) {
+            showToast('곧 개경 성채에 귀환합니다.');
+            return prev;
+          }
+          const saved = Math.floor(rem / 2);
+          updated = {
+            ...m,
+            returnAt: Math.max(now + 1200, m.returnAt - saved),
+          };
+        }
+        sound.upgrade();
+        showToast(m.tileName + ' 행군 가속 발동! 남은 시간 50% 단축');
+        const nextMarches = [...prev.marches];
+        nextMarches[idx] = updated;
+        return { ...prev, marches: nextMarches };
+      });
+    },
+    [showToast]
+  );
+
+  const recallMarch = useCallback(
+    (marchId: string) => {
+      setState((prev) => {
+        const idx = prev.marches.findIndex((x) => x.id === marchId);
+        if (idx === -1) return prev;
+        const m = prev.marches[idx];
+        if (m.status === 'returning') {
+          showToast('이미 개경 성채로 귀환 중인 부대입니다.');
+          return prev;
+        }
+        const now = Date.now();
+        const totalOut = Math.max(1000, m.arriveAt - m.startAt);
+        const elapsed = Math.max(1500, Math.min(totalOut, now - m.startAt));
+        const returnDur = Math.max(6000, elapsed);
+        const updated: ActiveMarch = {
+          ...m,
+          status: 'returning',
+          rewardClaimed: true,
+          arriveAt: now,
+          returnAt: now + returnDur,
+        };
+        sound.tap();
+        const nextStamina = Math.min(120, (prev.stamina ?? 100) + 10);
+        showToast(m.tileName + ' 부대 회군! 행동력 10 반환 · 개경 성채로 귀환 중');
+        const nextMarches = [...prev.marches];
+        nextMarches[idx] = updated;
+        return { ...prev, stamina: nextStamina, marches: nextMarches };
+      });
+    },
+    [showToast]
+  );
+
   const setTownAtmosphere = useCallback((mode: TownAtmosphere) => {
     playWoodClick();
     setState((prev) => ({ ...prev, townAtmosphere: mode }));
@@ -6599,6 +6693,9 @@ export function useGameState() {
     togglePeaceShield,
     batchUpgradeHeroGear,
     maxUpgradeHeroSkills,
+    upgradeHeroMultiLevel,
+    halveMarchTime,
+    recallMarch,
     toggleSound,
     resetGame,
   };

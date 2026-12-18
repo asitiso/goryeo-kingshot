@@ -977,6 +977,18 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   const arenaSettledRef = useRef(false);
 
   const nextStage = CONQUEST_STAGES[Math.min(state.conquestStage, CONQUEST_STAGES.length - 1)];
+  const stageCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const roadmapNodeRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const [highlightedStageId, setHighlightedStageId] = useState<number | null>(null);
+  const scrollToStage = useCallback((stageId: number) => {
+    sound.tap();
+    roadmapNodeRefs.current[stageId]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    stageCardRefs.current[stageId]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedStageId(stageId);
+    window.setTimeout(() => {
+      setHighlightedStageId((cur) => (cur === stageId ? null : cur));
+    }, 1500);
+  }, []);
   const squadPower = useMemo(
     () => state.squad.reduce((acc, id) => acc + getHeroStats(id, state).power, 0),
     [state]
@@ -1669,16 +1681,117 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
           </div>
         ) : subTab === 'stages' ? (
           <div className="space-y-2">
+            {/* v30 Horizontal Chapter Progress Roadmap Strip + 44px+ 현재 관문 바로가기 */}
+            <div
+              data-testid="conquest-roadmap-bar"
+              className="ks-panel rounded-2xl p-2.5 border-2 border-[#c8a363]"
+            >
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-[#2d1b0e] flex items-center gap-1">
+                    <Crown className="w-3.5 h-3.5 text-[#c97a06] shrink-0" />
+                    <span>관문 진행 로드맵</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#4a2b13] text-[#ffe478] text-[9px] font-black tabular-nums">
+                      {state.conquestStage}/{CONQUEST_STAGES.length}
+                    </span>
+                  </div>
+                  <div className="text-[9.5px] font-semibold text-[#6e4d2e] truncate">
+                    다음 목표: 제 {nextStage.id} 관문 · {nextStage.name}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="conquest-jump-current-btn"
+                  onClick={() => scrollToStage(nextStage.id)}
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+                >
+                  <FastForward className="w-3.5 h-3.5 shrink-0" />
+                  <span>현재 관문 바로가기</span>
+                </button>
+              </div>
+
+              {/* Horizontal Node Track */}
+              <div className="flex items-center overflow-x-auto pb-1 pt-0.5 gap-0 no-scrollbar">
+                {CONQUEST_STAGES.map((st, idx) => {
+                  const cleared = st.id <= state.conquestStage;
+                  const isNext = st.id === nextStage.id;
+                  const isBoss = st.id % 5 === 0 || idx === CONQUEST_STAGES.length - 1;
+                  return (
+                    <React.Fragment key={st.id}>
+                      {idx > 0 && (
+                        <div
+                          className={
+                            'h-1 w-4 shrink-0 rounded-full ' +
+                            (cleared ? 'bg-[#e59a0c]' : isNext ? 'bg-[#45c95c]' : 'bg-[#cbb082]')
+                          }
+                        />
+                      )}
+                      <button
+                        ref={(el) => {
+                          roadmapNodeRefs.current[st.id] = el;
+                        }}
+                        type="button"
+                        data-testid={`roadmap-node-${st.id}`}
+                        onClick={() => scrollToStage(st.id)}
+                        className="flex flex-col items-center shrink-0 min-w-[48px] cursor-pointer active:scale-95"
+                      >
+                        <div
+                          className={
+                            'w-8 h-8 rounded-full border-2 flex items-center justify-center shadow-sm transition-all ' +
+                            (cleared
+                              ? 'bg-gradient-to-b from-[#ffe27a] to-[#d4890d] border-[#6e3f04] text-[#3a1d06]'
+                              : isNext
+                              ? 'bg-gradient-to-b from-[#56e86b] to-[#1e8f38] border-[#fff5d1] text-white ring-2 ring-[#ffd95e] animate-pulse'
+                              : isBoss
+                              ? 'bg-[#6e241b] border-[#d9776c] text-[#ffd9c9]'
+                              : 'bg-[#e5d2ab] border-[#b89762] text-[#7a5a38]')
+                          }
+                        >
+                          {cleared ? (
+                            <CheckCircle2 className="w-4 h-4 stroke-[2.6]" />
+                          ) : isBoss ? (
+                            <Crown className="w-4 h-4" />
+                          ) : isNext ? (
+                            <Swords className="w-3.5 h-3.5" />
+                          ) : (
+                            <span className="text-[10px] font-black tabular-nums">{st.id}</span>
+                          )}
+                        </div>
+                        <span
+                          className={
+                            'mt-1 text-[8.5px] font-black whitespace-nowrap ' +
+                            (isNext ? 'text-[#166e2c]' : isBoss ? 'text-[#9e2318]' : 'text-[#5a3b1f]')
+                          }
+                        >
+                          {isBoss ? `제${st.id} 보스` : `제${st.id}관문`}
+                        </span>
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+
             {CONQUEST_STAGES.map((st) => {
               const cleared = st.id <= state.conquestStage;
               const isNext = st.id === state.conquestStage + 1;
               const locked = st.id > state.conquestStage + 1;
+              const isFlashed = highlightedStageId === st.id;
               return (
                 <div
                   key={st.id}
+                  ref={(el) => {
+                    stageCardRefs.current[st.id] = el;
+                  }}
                   className={
-                    'ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2 ' +
-                    (isNext ? 'ring-2 ring-[#d98719]' : locked ? 'opacity-65' : '')
+                    'ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2 transition-all ' +
+                    (isFlashed
+                      ? 'ring-3 ring-[#ffd95e] bg-[#fff8dc] scale-[1.01]'
+                      : isNext
+                      ? 'ring-2 ring-[#d98719]'
+                      : locked
+                      ? 'opacity-65'
+                      : '')
                   }
                 >
                   <div className="min-w-0 flex-1">
@@ -1854,16 +1967,41 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 </div>
               </div>
               <button
-                onClick={() => setActiveBattle(null)}
-                className="w-7 h-7 rounded-full ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+                type="button"
+                data-testid="conquest-battle-close-btn"
+                onClick={() => {
+                  sound.tap();
+                  setActiveBattle(null);
+                }}
+                className="w-11 h-11 rounded-full ks-btn-wood flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+                title="전투 창 닫기"
               >
-                <X className="w-3.5 h-3.5 text-[#ffe478]" />
+                <X className="w-5 h-5 text-[#ffe478]" />
               </button>
             </div>
 
-            {/* 5v5 Live Canvas with Ultimate Cut-In Banner & Live Damage Meter */}
-            <div className="relative bg-[#263d1d] border-b-2 border-[#4a2b12] overflow-hidden">
+            {/* 5v5 Live Canvas with v30 Camera Micro-Shake, Ult Impact Flash & Cut-In Banner */}
+            <div
+              key={ultCutIn ? 'shake-' + ultCutIn.id : 'shake-idle'}
+              className={
+                'relative bg-[#263d1d] border-b-2 border-[#4a2b12] overflow-hidden ' +
+                (ultCutIn ? 'animate-ks-cam-shake' : '')
+              }
+            >
               <canvas ref={modalCanvasRef} width={360} height={212} className="w-full h-[204px] object-cover block" />
+
+              {ultCutIn && (
+                <div
+                  key={'flash-' + ultCutIn.id}
+                  data-testid="conquest-ult-flash"
+                  className={
+                    'pointer-events-none absolute inset-0 z-10 animate-ks-ult-flash ' +
+                    (ultCutIn.side === 'ally'
+                      ? 'bg-[radial-gradient(circle_at_center,rgba(255,232,128,0.52)_0%,rgba(245,158,11,0.22)_55%,transparent_85%)]'
+                      : 'bg-[radial-gradient(circle_at_center,rgba(255,96,72,0.52)_0%,rgba(181,42,32,0.25)_55%,transparent_85%)]')
+                  }
+                />
+              )}
 
               {/* v26 Dramatic Hero Ultimate Cut-In Banner */}
               {ultCutIn && (
@@ -1997,6 +2135,23 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                     </span>
                     <span>잔여 적장 {battleSnap.enemiesAlive}/5</span>
                   </div>
+                  {!autoSkill && (() => {
+                    const readySlots = battleSnap.allies.filter((u) => u.rage >= 100 && u.hpPct > 0);
+                    if (readySlots.length < 2) return null;
+                    return (
+                      <button
+                        type="button"
+                        data-testid="conquest-cast-all-ult-btn"
+                        onClick={() => {
+                          readySlots.forEach((u) => handleManualSkillCast(u.slot));
+                        }}
+                        className="w-full min-h-[44px] rounded-xl bg-gradient-to-b from-[#ff7a1a] via-[#d9440f] to-[#9c2408] border-2 border-[#ffe885] text-[#fffbe6] text-[11px] font-black flex items-center justify-center gap-1.5 shadow-[0_3px_0_#591304,0_0_16px_rgba(255,180,36,0.65)] cursor-pointer active:scale-95 transition-transform animate-ks-ult-glow"
+                      >
+                        <Flame className="w-4 h-4 text-[#ffe885]" />
+                        <span>전원 궁극기 일괄 발동 ({readySlots.length}명 준비!)</span>
+                      </button>
+                    );
+                  })()}
                   <div className="grid grid-cols-5 gap-1.5 pt-1.5">
                     {battleSnap.allies.map((u) => {
                       const h = HEROES[u.heroId];

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   BookOpen,
@@ -41,6 +41,7 @@ import { playAnvilClang } from '../utils/sound';
 interface HeroesViewProps {
   state: GameState;
   onUpgradeHero: (heroId: string, action: 'level' | 'star' | 'gear') => void;
+  onUpgradeHeroMultiLevel?: (heroId: string, maxLevels?: number) => void;
   onUpgradeHeroSkill: (heroId: string, track: 'conquest' | 'expedition', skillIdx: 0 | 1 | 2) => void;
   onUpgradeHeroGearSlot: (heroId: string, slot: HeroGearSlot, mode: 'enhance' | 'mastery') => void;
   onUpgradeExclusiveWeapon: (heroId: string) => void;
@@ -94,6 +95,7 @@ const GearSlotIcon: React.FC<{ slot: HeroGearSlot; className?: string }> = ({ sl
 export const HeroesView: React.FC<HeroesViewProps> = ({
   state,
   onUpgradeHero,
+  onUpgradeHeroMultiLevel,
   onUpgradeHeroSkill,
   onUpgradeHeroGearSlot,
   onUpgradeExclusiveWeapon,
@@ -119,6 +121,33 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   const selectedDef = HEROES[selectedId] || HERO_LIST[0];
   const selectedState = state.heroes[selectedDef.id];
   const stats = getHeroStats(selectedDef.id, state);
+  const [displayedPower, setDisplayedPower] = useState<number>(stats.power);
+  const prevHeroPowerRef = useRef<{ id: string; power: number }>({ id: selectedDef.id, power: stats.power });
+
+  useEffect(() => {
+    const prev = prevHeroPowerRef.current;
+    if (prev.id !== selectedDef.id || prev.power === stats.power) {
+      prevHeroPowerRef.current = { id: selectedDef.id, power: stats.power };
+      setDisplayedPower(stats.power);
+      return;
+    }
+    const from = prev.power;
+    const to = stats.power;
+    prevHeroPowerRef.current = { id: selectedDef.id, power: to };
+    const startTs = performance.now();
+    const dur = 480;
+    let rafId = 0;
+    const step = (nowTs: number) => {
+      const t = Math.min(1, (nowTs - startTs) / dur);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayedPower(Math.round(from + (to - from) * eased));
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [selectedDef.id, stats.power]);
   const effLevel = getEffectiveHeroLevel(selectedDef.id, state);
   const drillInfo = getDrillCampInfo(state);
   const isInstructor = drillInfo.instructors.some((i) => i.id === selectedDef.id);
@@ -157,25 +186,38 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   }, [classFilter, sortBy, state]);
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const navList = filteredSortedHeroes.length > 0 ? filteredSortedHeroes : HERO_LIST;
   const currentHeroIdx = Math.max(0, navList.findIndex((h) => h.id === selectedDef.id));
   const stepHero = (dir: -1 | 1) => {
     const nextIdx = (currentHeroIdx + dir + navList.length) % navList.length;
     sound.tap();
+    setSwipeOffsetX(0);
     setSelectedId(navList[nextIdx].id);
   };
   const onStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const t = e.touches[0];
     if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
   };
+  const onStageTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    const t = e.touches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      setSwipeOffsetX(Math.max(-52, Math.min(52, dx * 0.45)));
+    }
+  };
   const onStageTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
+    setSwipeOffsetX(0);
     const t = e.changedTouches[0];
     if (!start || !t) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
-    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.15) {
       stepHero(dx < 0 ? 1 : -1);
     }
   };
@@ -435,10 +477,16 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
 
           {/* v26 Hero Detail Stage with One-Hand Swipe, 44x44 Chevrons & Golden Starburst VFX */}
           <div
+            key={selectedDef.id}
             data-testid="hero-detail-stage"
             onTouchStart={onStageTouchStart}
+            onTouchMove={onStageTouchMove}
             onTouchEnd={onStageTouchEnd}
-            className="relative ks-panel rounded-2xl p-2.5 overflow-hidden touch-pan-y"
+            style={{
+              transform: swipeOffsetX !== 0 ? `translateX(${swipeOffsetX}px)` : undefined,
+              transition: swipeOffsetX === 0 ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+            }}
+            className="relative ks-panel rounded-2xl p-2.5 overflow-hidden touch-pan-y animate-ks-hero-enter"
           >
             {/* Floating +전투력 Burst VFX (cleanly below swipe header bar) */}
             {powerPop && (
@@ -553,10 +601,8 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   {selectedDef.rarity}
                 </span>
                 <span
-                  className={[
-                    'absolute bottom-1 right-1 px-1.5 py-0.5 rounded border text-[8.5px] font-black leading-none',
-                    role.color,
-                  ].join(' ')}
+                  data-testid="hero-role-badge"
+                  className="absolute bottom-1 right-1 z-20 px-1.5 py-0.5 rounded-md bg-[#2b1506]/95 border border-[#ffd95e] text-[9px] font-black text-[#ffe899] leading-none shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
                 >
                   {role.label}
                 </span>
@@ -618,35 +664,75 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   </div>
                   <div className="rounded-lg ks-card-inset py-1 px-1">
                     <div className="text-[8px] font-bold text-[#6e4d2e]">전투력</div>
-                    <div className="text-[10.5px] font-black text-[#8a4706] tabular-nums">{formatNum(stats.power)}</div>
+                    <div
+                      data-testid="hero-power-counter"
+                      className="text-[10.5px] font-black text-[#8a4706] tabular-nums"
+                    >
+                      {formatNum(displayedPower)}
+                    </div>
                   </div>
                 </div>
 
-                {/* Quick Level Up Row */}
-                {selectedState.unlocked ? (
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    <button
-                      onClick={() => {
-                        onUpgradeHero(selectedDef.id, 'level');
-                        if ((state.bag.xp_book || 0) >= 2) triggerPowerPop(Math.max(110, Math.round(stats.power * 0.08)));
-                      }}
-                      className="flex-1 py-1.5 rounded-xl ks-btn-green text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3 h-3" />
-                      <span>레벨업 (서책 2 / 보유 {state.bag.xp_book || 0})</span>
-                    </button>
-                    {!isInstructor && selectedState.level > 1 && (
+                {/* v30 44px+ Quick Level Up (+1 레벨 & +5 레벨 Fast-Level) */}
+                {selectedState.unlocked ? (() => {
+                  const xpBooks = state.bag.xp_book || 0;
+                  const maxAffordable = Math.min(5, Math.floor(xpBooks / 2));
+                  const fastLabel = maxAffordable > 0 && maxAffordable < 5 ? `+${maxAffordable} 레벨` : '+5 레벨';
+                  return (
+                    <div className="mt-1.5 flex items-center gap-1.5">
                       <button
-                        onClick={() => onResetHeroLevel(selectedDef.id)}
-                        className="px-2 py-1.5 rounded-xl ks-btn-wood text-[9.5px] font-black flex items-center gap-0.5 cursor-pointer"
-                        title="레벨 초기화 (경험치 100% 반환)"
+                        type="button"
+                        data-testid="hero-levelup-btn"
+                        onClick={() => {
+                          onUpgradeHero(selectedDef.id, 'level');
+                          if (xpBooks >= 2) triggerPowerPop(Math.max(110, Math.round(stats.power * 0.08)));
+                        }}
+                        className="flex-1 min-h-[44px] px-2 py-1 rounded-xl ks-btn-green text-[10px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-95 transition-transform"
                       >
-                        <RotateCcw className="w-3 h-3 text-[#ffe478]" />
-                        <span className="text-[#ffe478]">초기화</span>
+                        <span className="flex items-center gap-0.5">
+                          <ArrowUp className="w-3 h-3 shrink-0" />
+                          <span>+1 레벨</span>
+                        </span>
+                        <span className="text-[8.5px] opacity-90 tabular-nums">서책 2 · 보유 {xpBooks}</span>
                       </button>
-                    )}
-                  </div>
-                ) : (
+                      <button
+                        type="button"
+                        data-testid="hero-fast-level-btn"
+                        onClick={() => {
+                          const steps = Math.min(5, Math.floor(xpBooks / 2));
+                          if (onUpgradeHeroMultiLevel) {
+                            onUpgradeHeroMultiLevel(selectedDef.id, 5);
+                          } else {
+                            for (let k = 0; k < steps; k += 1) onUpgradeHero(selectedDef.id, 'level');
+                          }
+                          if (steps > 0) {
+                            triggerPowerPop(Math.max(110 * steps, Math.round(stats.power * 0.08 * steps)));
+                          }
+                        }}
+                        className="flex-1 min-h-[44px] px-2 py-1 rounded-xl ks-btn-gold text-[10px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-95 transition-transform shadow-md"
+                        title="병법 서책으로 한 번에 최대 +5 레벨 고속 승급"
+                      >
+                        <span className="flex items-center gap-0.5">
+                          <Zap className="w-3 h-3 text-[#4a2604] shrink-0" />
+                          <span>{fastLabel}</span>
+                        </span>
+                        <span className="text-[8.5px] opacity-90 tabular-nums">
+                          {maxAffordable > 0 ? `서책 ${maxAffordable * 2} 소모` : '서책 10 필요'}
+                        </span>
+                      </button>
+                      {!isInstructor && selectedState.level > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => onResetHeroLevel(selectedDef.id)}
+                          className="min-h-[44px] px-2 py-1.5 rounded-xl ks-btn-wood text-[9.5px] font-black flex items-center gap-0.5 cursor-pointer shrink-0 active:scale-95 transition-transform"
+                          title="레벨 초기화 (경험치 100% 반환)"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-[#ffe478]" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })() : (
                   <div className="mt-1.5 px-2.5 py-1 rounded-xl ks-card-inset text-[10px] font-black text-[#7d4908] text-center">
                     미보유 명장 · 객관 모집으로 영입하세요
                   </div>
@@ -930,7 +1016,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                       }}
                       className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black shrink-0 cursor-pointer"
                     >
-                      강화 (⚙️{2 + Math.floor(activeSlotState.enhLevel / 10)})
+                      강화 (부품 {2 + Math.floor(activeSlotState.enhLevel / 10)})
                     </button>
                   </div>
 

@@ -163,6 +163,11 @@ export default function App() {
               onOpenMail={() => setShowMail(true)}
               onOpenPets={() => setShowPets(true)}
               onOpenTruegold={() => setShowTruegold(true)}
+              onOpenBag={() => setActiveTab('bag')}
+              onFocusBuilding={(id) => {
+                setActiveTab('town');
+                setSelectedBuilding(id);
+              }}
               onReset={game.resetGame}
             />
 
@@ -209,6 +214,8 @@ export default function App() {
                   state={game.state}
                   onDispatchMarch={game.dispatchMarch}
                   onSpeedupMarch={game.speedupMarch}
+                  onHalveMarch={game.halveMarchTime}
+                  onRecallMarch={game.recallMarch}
                   onMarkReportsRead={game.markMarchReportsRead}
                   onOpenCastleBattle={() => setShowCastleBattle(true)}
                   onOpenSwordland={() => setShowSwordland(true)}
@@ -244,6 +251,7 @@ export default function App() {
                 <HeroesView
                   state={game.state}
                   onUpgradeHero={game.upgradeHero}
+                  onUpgradeHeroMultiLevel={game.upgradeHeroMultiLevel}
                   onUpgradeHeroSkill={game.upgradeHeroSkill}
                   onUpgradeHeroGearSlot={game.upgradeHeroGearSlot}
                   onUpgradeExclusiveWeapon={game.upgradeHeroExclusiveWeapon}
