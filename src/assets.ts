@@ -443,6 +443,49 @@ export const ASSETS: Record<string, AssetEntry> = {
     png: '/assets/ui/plot-wilderness_alpha.png',
     label: '미개척 황무지',
   },
+  // v8 Kingdom Rush Full-Body Enemy Sprites
+  enemy_khitan_infantry: {
+    webp: '/assets/enemies/enemy-khitan-infantry_alpha.webp',
+    png: '/assets/enemies/enemy-khitan-infantry_alpha.png',
+    label: '거란 보병',
+  },
+  enemy_khitan_archer: {
+    webp: '/assets/enemies/enemy-khitan-archer_alpha.webp',
+    png: '/assets/enemies/enemy-khitan-archer_alpha.png',
+    label: '거란 궁수',
+  },
+  enemy_wokou_raider: {
+    webp: '/assets/enemies/enemy-wokou-raider_alpha.webp',
+    png: '/assets/enemies/enemy-wokou-raider_alpha.png',
+    label: '왜구 약탈자',
+  },
+  enemy_red_turban: {
+    webp: '/assets/enemies/enemy-red-turban_alpha.webp',
+    png: '/assets/enemies/enemy-red-turban_alpha.png',
+    label: '홍건적 돌격병',
+  },
+  enemy_khitan_boss: {
+    webp: '/assets/enemies/enemy-khitan-boss_alpha.webp',
+    png: '/assets/enemies/enemy-khitan-boss_alpha.png',
+    label: '거란 대장군',
+  },
+
+  // v8 Kingshot UI Medallion & Quest Icons
+  ui_quest_scroll: {
+    webp: '/assets/ui/quest-scroll_alpha.webp',
+    png: '/assets/ui/quest-scroll_alpha.png',
+    label: '주 임무 두루마리',
+  },
+  ui_builder_hammer: {
+    webp: '/assets/ui/builder-hammer_alpha.webp',
+    png: '/assets/ui/builder-hammer_alpha.png',
+    label: '건설 대장 망치',
+  },
+  ui_harvest_crate: {
+    webp: '/assets/ui/harvest-crate_alpha.webp',
+    png: '/assets/ui/harvest-crate_alpha.png',
+    label: '자원 수확 상자',
+  },
 };
 
 export const HERO_BATTLE_SPRITE_MAP: Record<string, string> = {
@@ -512,6 +555,14 @@ export function preloadBattleAssets() {
     'unit_enemy_mongol',
     'unit_boss_tiger',
     'unit_enemy_waegu',
+    'enemy_khitan_infantry',
+    'enemy_khitan_archer',
+    'enemy_wokou_raider',
+    'enemy_red_turban',
+    'enemy_khitan_boss',
+    'ui_quest_scroll',
+    'ui_builder_hammer',
+    'ui_harvest_crate',
     'battle_hero_gang_gamchan',
     'battle_hero_yun_gwan',
     'battle_hero_yang_gyu',

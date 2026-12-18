@@ -131,6 +131,7 @@ export interface QuestDef {
   title: string;
   desc: string;
   check: (s: GameState) => boolean;
+  progress?: (s: GameState) => { current: number; target: number };
   reward: Partial<Resources> & { xpBooks?: number; speedups?: number; recruitTokens?: number };
   focusBuilding?: BuildingId;
   focusTab?: MainTab;
