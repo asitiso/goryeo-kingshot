@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, Coins, Flame, HeartPulse, Info, Landmark, Minus, Plus, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
 } from 'lucide-react';
 import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -208,7 +208,9 @@ export const TownView: React.FC<TownViewProps> = ({
   const [autoSkill, setAutoSkill] = useState(true);
   const [speed2x, setSpeed2x] = useState(false);
   const [bannerText, setBannerText] = useState<string | null>(null);
-  const [joyKnob, setJoyKnob] = useState({ dx: 0, dy: 0, active: false });
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [questCollapsed, setQuestCollapsed] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const [floatingJoy, setFloatingJoy] = useState<{ active: boolean; originX: number; originY: number; dx: number; dy: number }>({
     active: false, originX: 0, originY: 0, dx: 0, dy: 0,
   });
@@ -1422,7 +1424,9 @@ export const TownView: React.FC<TownViewProps> = ({
   const onMapPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const targetEl = e.target as HTMLElement;
     // Ignore HUD buttons & radial ring buttons (allow building/harvest buttons to participate cleanly)
-    if (targetEl.closest('[data-radial-ring]')) return;
+    if (targetEl.closest('[data-radial-ring]') || targetEl.closest('[data-hud-overlay]')) return;
+    setLeftDrawerOpen(false);
+    setSkillsOpen(false);
     const harvestEl = targetEl.closest('[data-harvest-building]') as HTMLElement | null;
     if (harvestEl) {
       e.stopPropagation();
@@ -1450,7 +1454,6 @@ export const TownView: React.FC<TownViewProps> = ({
       // Cancel any single-finger joystick or pan and enter 2-finger pinch zoom
       if (joyRef.current.active) {
         joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false };
-        setJoyKnob({ dx: 0, dy: 0, active: false });
         setFloatingJoy({ active: false, originX: 0, originY: 0, dx: 0, dy: 0 });
       }
       const pts = Array.from(pointersRef.current.values());
@@ -1478,7 +1481,6 @@ export const TownView: React.FC<TownViewProps> = ({
         joyRef.current = {
           active: true, pointerId: e.pointerId, cx: e.clientX, cy: e.clientY, dx: 0, dy: 0, isFloating: true,
         };
-        setJoyKnob({ dx: 0, dy: 0, active: true });
         setFloatingJoy({ active: true, originX: localX, originY: localY, dx: 0, dy: 0 });
         sound.haptic(6);
         panDragRef.current = null;
@@ -1514,7 +1516,6 @@ export const TownView: React.FC<TownViewProps> = ({
       const dy = dist > 3 ? (vy / dist) * Math.min(1, dist / maxR) : 0;
       joyRef.current.dx = dx;
       joyRef.current.dy = dy;
-      setJoyKnob({ dx, dy, active: true });
       setFloatingJoy((prev) => ({ ...prev, dx, dy }));
       return;
     }
@@ -1568,7 +1569,6 @@ export const TownView: React.FC<TownViewProps> = ({
     if (joyRef.current.active && joyRef.current.isFloating && joyRef.current.pointerId === e.pointerId) {
       const movedDist = Math.hypot(e.clientX - joyRef.current.cx, e.clientY - joyRef.current.cy);
       joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false };
-      setJoyKnob({ dx: 0, dy: 0, active: false });
       setFloatingJoy({ active: false, originX: 0, originY: 0, dx: 0, dy: 0 });
       if (movedDist < 8) {
         spawnTapRipple(e.clientX, e.clientY);
@@ -1610,37 +1610,6 @@ export const TownView: React.FC<TownViewProps> = ({
       }
       panDragRef.current = null;
     }
-  };
-
-  // Dedicated Bottom-Left Virtual Joystick Pad (always available & synced with floating stick)
-  const onJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    setRingBuildingId(null);
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    joyRef.current = { active: true, pointerId: e.pointerId, cx, cy, dx: 0, dy: 0, isFloating: false };
-    setJoyKnob({ dx: 0, dy: 0, active: true });
-    sound.haptic(8);
-  };
-  const onJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!joyRef.current.active || joyRef.current.pointerId !== e.pointerId) return;
-    e.stopPropagation();
-    const vx = e.clientX - joyRef.current.cx;
-    const vy = e.clientY - joyRef.current.cy;
-    const dist = Math.hypot(vx, vy);
-    const maxR = 26;
-    const dx = dist > 3 ? (vx / dist) * Math.min(1, dist / maxR) : 0;
-    const dy = dist > 3 ? (vy / dist) * Math.min(1, dist / maxR) : 0;
-    joyRef.current.dx = dx; joyRef.current.dy = dy;
-    setJoyKnob({ dx, dy, active: true });
-  };
-  const onJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (joyRef.current.pointerId !== e.pointerId) return;
-    e.stopPropagation();
-    joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false };
-    setJoyKnob({ dx: 0, dy: 0, active: false });
   };
 
   const now = Date.now();
@@ -1769,16 +1738,6 @@ export const TownView: React.FC<TownViewProps> = ({
   const wallLabel = wallLv >= 3 ? '석축 성벽' : wallLv >= 1 ? '목책 방벽' : '본진 방어';
   const builtCount = getBuiltCount(state);
   const edictReady = Object.values(state.edictCooldowns).every((cd) => cd <= now);
-
-  // Format concise reward chips for the bottom main quest banner
-  const questRewardChips = useMemo(() => {
-    if (!currentQuest) return [];
-    const chips: string[] = [];
-    if (currentQuest.reward.wood) chips.push('+' + formatNum(currentQuest.reward.wood) + ' 목재');
-    if (currentQuest.reward.rice) chips.push('+' + formatNum(currentQuest.reward.rice) + ' 미곡');
-    if (currentQuest.reward.eunbyeong) chips.push('+' + formatNum(currentQuest.reward.eunbyeong) + ' 은병');
-    return chips.slice(0, 2);
-  }, [currentQuest]);
 
   return (
     <div
@@ -2394,227 +2353,244 @@ export const TownView: React.FC<TownViewProps> = ({
       )}
 
       {/* ============================================================
-          AUTHENTIC KINGSHOT VIEWPORT HUD OVERLAYS (v10)
+          v11 EXACT REAL KINGSHOT 1:1 OPEN-BATTLEFIELD HUD OVERLAYS
+          (Wide-open 85%+ valley & combat visibility)
          ============================================================ */}
-      {/* Top-Left: Compact Wilderness Prosperity Pill */}
-      <div className="absolute top-1.5 left-1.5 z-30">
-        <div className="px-2 py-0.5 rounded-xl bg-[#38210f]/92 border-2 border-[#d4a254] text-[9.5px] font-black text-[#fff3d1] flex items-center gap-1 shadow-md">
-          <AssetImg assetKey={builtCount >= 6 ? 'ui_nav_town' : 'ui_plot_signpost'} alt="개척도" className="w-4 h-4 object-contain shrink-0" />
-          <span>{builtCount >= 6 ? '고을 번영' : '황무지'}</span>
-          <span className="text-[#ffd95e] tabular-nums">{builtCount}/{BUILDING_LIST.length}</span>
-        </div>
-      </div>
 
-      {/* Top-Center: Sleek Kingshot Non-Stop Wave & Defense HP Pill */}
-      <div className="pointer-events-none absolute top-1.5 left-[96px] right-[108px] z-30">
-        <div className="px-2 py-1 rounded-xl bg-[#38210f]/92 border-2 border-[#ffd95e]/90 shadow-lg">
-          <div className="flex items-center justify-between text-[9.5px] font-black text-[#fff5dc] game-outline-sm leading-none mb-1">
-            <span className="flex items-center gap-1 text-[#ffe478]">
-              <Swords className="w-3 h-3 text-[#ff8b5e]" />
-              제{hudSnap.wave}침공
-            </span>
-            <span className="text-[#7bf28a] tabular-nums">적 {hudSnap.activeEnemies} · {hudSnap.waveKills}/{KILLS_PER_WAVE}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <span className="text-[8.5px] font-black text-[#ffd95e] whitespace-nowrap">{wallLabel}</span>
-            <div className="flex-1 h-2 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[#38b853] to-[#7bf28a] transition-all"
-                style={{ width: Math.max(4, Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100)) + '%' }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* PILLAR 1: KINGSHOT LEFT CIRCULAR MEDALLION RAIL (44x44px Wooden-Gold Medallions) */}
-      <div className="absolute top-[42px] left-2 z-30 flex flex-col items-center gap-3">
-        {/* 1. Builder Queue Medallion */}
-        <button
-          onClick={handleBuilderMedallionTap}
-          className="ks-medallion"
-          title={activeUpgrades.length > 0 ? '건설 현장으로 이동' : '추천 황무지 부지로 이동'}
-        >
-          <AssetImg assetKey="ui_builder_hammer" alt="건설" className="w-7 h-7 object-contain drop-shadow" />
-          <span className="absolute -top-1 -right-1 px-1 min-w-[16px] h-4 rounded-full bg-[#e03e32] border border-[#fff5dc] text-[8.5px] font-black text-white flex items-center justify-center shadow">
-            {activeUpgrades.length}/2
-          </span>
-          <span className="ks-medallion-label">
-            {activeUpgrades.length > 0
-              ? formatSec(Math.max(0, Math.ceil(((state.buildings[activeUpgrades[0].id].upgradeEndAt ?? now) - now) / 1000)))
-              : '건설'}
-          </span>
-        </button>
-
-        {/* 2. Tiger Hunt Event Medallion */}
-        <button
-          onClick={() => { sound.tap(); onOpenEvents('tiger'); }}
-          className="ks-medallion"
-          title="백두산 대호 사냥"
-        >
-          <AssetImg assetKey="ui_event_tiger" alt="대호" className="w-7 h-7 object-contain drop-shadow" />
-          {state.events.tigerAttemptsLeft > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#ff3b30] border-[1.5px] border-[#fff5dc] shadow" />
-          )}
-          <span className="ks-medallion-label">대호</span>
-        </button>
-
-        {/* 3. Waegu Raid Event Medallion */}
-        <button
-          onClick={() => { sound.tap(); onOpenEvents('waegu'); }}
-          className="ks-medallion"
-          title="왜구의 보복"
-        >
-          <AssetImg assetKey="ui_event_waegu" alt="왜구" className="w-7 h-7 object-contain drop-shadow" />
-          {state.events.waeguWaveCleared < 3 && (
-            <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#ff3b30] border-[1.5px] border-[#fff5dc] shadow" />
-          )}
-          <span className="ks-medallion-label">왜구</span>
-        </button>
-
-        {/* 4. Royal Edicts Medallion */}
-        <button
-          onClick={() => { sound.tap(); onOpenEdicts(); }}
-          className="ks-medallion"
-          title="조정 교서"
-        >
-          <AssetImg assetKey="ui_edict" alt="교서" className="w-7 h-7 object-contain drop-shadow" />
-          {edictReady && (
-            <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#ff3b30] border-[1.5px] border-[#fff5dc] shadow" />
-          )}
-          <span className="ks-medallion-label">교서</span>
-        </button>
-      </div>
-
-      {/* Right Vertical Rail: Camera Quick-Jump + Zoom + Auto/2x Speed */}
-      <div className="absolute top-1.5 right-1.5 z-30 flex flex-col gap-1 items-end">
-        <div className="flex gap-1">
-          <button onClick={() => jumpCamera(540, 420, 0.68)} className="px-2 py-1 rounded-lg ks-btn-wood text-[9.5px] font-black flex items-center gap-1 cursor-pointer" title="관아 영지로 이동">
-            <Landmark className="w-3 h-3 text-[#ffd95e]" /><span>관아</span>
-          </button>
-          <button onClick={() => jumpCamera(540, 1255, 0.78)} className="px-2 py-1 rounded-lg ks-btn-red text-[9.5px] font-black flex items-center gap-1 cursor-pointer" title="실시간 계곡 전장으로 이동">
-            <Swords className="w-3 h-3" /><span>전장</span>
-          </button>
-        </div>
-        <div className="flex gap-1">
-          <button onClick={() => setCam((p) => clampCam(p.x, p.y, p.zoom + 0.14))} className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer" title="확대"><Plus className="w-3.5 h-3.5" /></button>
-          <button onClick={() => setCam((p) => clampCam(p.x, p.y, p.zoom - 0.14))} className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer" title="축소"><Minus className="w-3.5 h-3.5" /></button>
-          <button onClick={() => setAutoSkill((v) => !v)} className={'px-1.5 h-6 rounded-lg text-[9px] font-black cursor-pointer ' + (autoSkill ? 'ks-btn-green' : 'ks-btn-wood')}>자동</button>
-          <button onClick={() => setSpeed2x((v) => !v)} className={'px-1.5 h-6 rounded-lg text-[9px] font-black cursor-pointer ' + (speed2x ? 'ks-btn-gold' : 'ks-btn-wood')}>2배</button>
-        </div>
-      </div>
-
-      {/* Compact Active Upgrade Speedup Pill (Right-Middle, only when building) */}
-      {activeUpgrades.length > 0 && (
-        <div className="absolute top-[74px] right-1.5 z-30 flex flex-col gap-1">
-          {activeUpgrades.slice(0, 1).map((b) => {
-            const bs = state.buildings[b.id];
-            const rem = bs.upgradeEndAt ? Math.max(0, Math.ceil((bs.upgradeEndAt - now) / 1000)) : 0;
-            return (
-              <div key={b.id} className="px-2 py-1 rounded-xl ks-wood-bar flex items-center gap-1.5 text-[9.5px] font-black text-[#fff5dc]">
-                <AssetImg assetKey="ui_builder_hammer" alt="건설" className="w-3.5 h-3.5 object-contain shrink-0" />
-                <span className="max-w-[54px] truncate">{b.name}</span>
-                <span className="text-[#ffd95e] tabular-nums">{formatSec(rem)}</span>
-                <button onClick={() => { sound.tap(); onSpeedupBuilding(b.id, 'item1m'); }} className="px-1.5 py-0.5 rounded-md ks-btn-gold text-[9px] flex items-center gap-0.5 cursor-pointer">
-                  <Zap className="w-2.5 h-2.5" />가속
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* PILLAR 2: KINGSHOT ICONIC BOTTOM MAIN QUEST BANNER (주 임무) */}
-      {currentQuest && (
-        <button
-          onClick={handleMainQuestTap}
-          className={
-            'absolute left-[76px] right-2 bottom-[60px] z-30 px-2 py-1.5 rounded-2xl flex items-center gap-2 cursor-pointer text-left transition-transform active:scale-[0.98] ' +
-            (questReady
-              ? 'bg-gradient-to-b from-[#6e4214] to-[#472608] border-2 border-[#ffe26a] shadow-[0_0_16px_rgba(255,217,94,0.65),0_4px_0_#2c1404]'
-              : 'ks-wood-bar border-[#e6b85c]')
-          }
-        >
-          {/* Left Quest Scroll Medallion */}
-          <div className="relative w-9 h-9 rounded-full bg-[#361c07] border-2 border-[#ffd95e] flex items-center justify-center shrink-0 shadow-inner">
-            <AssetImg assetKey="ui_quest_scroll" alt="주 임무" className="w-7 h-7 object-contain" />
-            <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-[#c9342a] border border-[#fff5dc] text-[7.5px] font-black text-white leading-tight">
-              {currentQuest.chapter}장
-            </span>
-          </div>
-
-          {/* Center Title + Progress + Reward Preview */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10.5px] font-black text-[#fff7e2] game-outline-sm truncate">
-                {currentQuest.title}
-              </span>
-              {questProg && (
-                <span className={'text-[9.5px] font-black tabular-nums shrink-0 ' + (questReady ? 'text-[#7bf28a]' : 'text-[#ffd95e]')}>
-                  {questProg.current}/{questProg.target}
-                </span>
-              )}
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5">
-              {questProg && (
-                <div className="w-14 h-1.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden shrink-0">
-                  <div
-                    className={'h-full transition-all ' + (questReady ? 'bg-[#56e86b]' : 'bg-[#ffd95e]')}
-                    style={{ width: Math.min(100, Math.round((questProg.current / Math.max(1, questProg.target)) * 100)) + '%' }}
-                  />
-                </div>
-              )}
-              <span className="text-[8.5px] font-bold text-[#ffe6a3] truncate">
-                {questRewardChips.join(' · ')}
-              </span>
-            </div>
-          </div>
-
-          {/* Right Action Pill (수령 / 이동) */}
-          <span
-            className={
-              'px-2 py-1 rounded-xl text-[10px] font-black shrink-0 ' +
-              (questReady ? 'ks-btn-gold animate-comic-bounce' : 'ks-btn-wood text-[#ffe478]')
-            }
-          >
-            {questReady ? '수령' : '이동'}
-          </span>
-        </button>
-      )}
-
-      {/* Quest Claim Celebratory Toast */}
-      {questClaimBurst && (
-        <div className="pointer-events-none absolute bottom-[122px] left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full ks-btn-gold text-xs font-black whitespace-nowrap shadow-2xl animate-hero-pop">
-          ✨ {questClaimBurst}
-        </div>
-      )}
-
-      {/* Dedicated Bottom-Left Commander Virtual Joystick */}
-      <div
-        onPointerDown={onJoyDown}
-        onPointerMove={onJoyMove}
-        onPointerUp={onJoyUp}
-        onPointerCancel={onJoyUp}
-        className={'absolute left-2 bottom-[60px] z-30 w-[62px] h-[62px] rounded-full border-2 shadow-xl flex items-center justify-center touch-none cursor-pointer transition-all ' + (joyKnob.active ? 'bg-[#5e3812]/90 border-[#fff3a6] shadow-[0_0_18px_rgba(255,217,94,0.85)] scale-105' : 'bg-[#3e2412]/78 border-[#ffd95e]/90')}
-        title="성주 직접 이동 조이스틱"
-      >
+      {/* 1. Top-Center: Ultra-Slim Translucent Wave & Defense HP Pill (26px tall) */}
+      <div className="pointer-events-none absolute top-1.5 left-[64px] right-[134px] z-30 flex justify-center">
         <div
-          className="w-7 h-7 rounded-full ks-btn-gold flex items-center justify-center pointer-events-none shadow-md"
-          style={{ transform: 'translate(' + (joyKnob.dx * 16) + 'px, ' + (joyKnob.dy * 16) + 'px)' }}
+          className="h-[24px] px-2 rounded-full bg-[#2a170a]/80 backdrop-blur-[2px] border border-[#ffd95e]/80 shadow-md flex items-center gap-1 whitespace-nowrap"
+          title={wallLabel}
         >
-          <Swords className="w-3.5 h-3.5 text-[#361c04]" />
+          <Swords className="w-2.5 h-2.5 text-[#ff8b5e] shrink-0" />
+          <span className="text-[9px] font-black text-[#ffe478] game-outline-sm">
+            제{hudSnap.wave}침공
+          </span>
+          <span className="text-[8.5px] font-black text-[#7bf28a] tabular-nums game-outline-sm">
+            · 적 {hudSnap.waveKills}/{KILLS_PER_WAVE}
+          </span>
+          <div className="w-9 h-1.5 rounded-full bg-[#1a0d04] border border-[#8f6439]/90 overflow-hidden shrink-0">
+            <div
+              className="h-full bg-gradient-to-r from-[#38b853] to-[#7bf28a] transition-all"
+              style={{ width: Math.max(4, Math.round((hudSnap.gateHp / Math.max(1, hudSnap.gateMaxHp)) * 100)) + '%' }}
+            />
+          </div>
         </div>
-        <span className="pointer-events-none absolute -bottom-3 text-[8px] font-black text-[#fff5dc] game-outline-sm whitespace-nowrap">성주 조작</span>
       </div>
 
-      {/* Boss HP Bar */}
+      {/* 2. Top-Left (right under Governor Avatar): Real Kingshot Collapsible Left Slide-Out Shortcut Drawer */}
+      <div
+        data-hud-overlay="left-drawer"
+        className="absolute top-[8px] left-0 z-40 flex items-start"
+      >
+        {!leftDrawerOpen ? (
+          <button
+            data-left-drawer-toggle="true"
+            onClick={() => {
+              sound.tap();
+              setLeftDrawerOpen(true);
+            }}
+            className="flex items-center gap-1 pl-1.5 pr-1 py-1.5 rounded-r-xl ks-wood-bar border-l-0 border-[#ffd95e] shadow-[0_3px_10px_rgba(0,0,0,0.45)] cursor-pointer active:scale-95 transition-transform"
+            title="단축 서랍 열기 (건설·훈련·연구)"
+          >
+            <div className="relative flex items-center justify-center">
+              <AssetImg assetKey="ui_builder_hammer" alt="건설" className="w-4 h-4 object-contain drop-shadow" />
+              {activeUpgrades.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#56e86b] border border-[#1a0d04] animate-pulse" />
+              )}
+            </div>
+            <span className="text-[9px] font-black text-[#ffe478] tabular-nums game-outline-sm">
+              {activeUpgrades.length}/2
+            </span>
+            <ChevronRight className="w-3.5 h-3.5 text-[#ffd95e] -ml-0.5" />
+          </button>
+        ) : (
+          <div
+            data-left-drawer-panel="true"
+            className="flex items-stretch animate-fade-up"
+          >
+            <div className="w-[192px] rounded-r-2xl ks-wood-bar border-l-0 border-2 border-[#ffd95e] shadow-[0_8px_22px_rgba(0,0,0,0.6)] p-2 flex flex-col gap-1.5">
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between px-1 pb-1 border-b border-[#8c5a30]/70">
+                <span className="text-[10px] font-black text-[#ffe478] game-outline-sm flex items-center gap-1">
+                  <AssetImg assetKey={builtCount >= 6 ? 'ui_nav_town' : 'ui_plot_signpost'} alt="개척" className="w-3.5 h-3.5 object-contain" />
+                  영지 단축키
+                </span>
+                <span className="text-[9px] font-black text-[#d9f5c8] tabular-nums">
+                  개척 {builtCount}/{BUILDING_LIST.length}
+                </span>
+              </div>
+
+              {/* Shortcut 1: 건설 대기열 */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  handleBuilderMedallionTap();
+                  setLeftDrawerOpen(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    handleBuilderMedallionTap();
+                    setLeftDrawerOpen(false);
+                  }
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="relative w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ffd95e]/80 flex items-center justify-center shrink-0">
+                  <AssetImg assetKey="ui_builder_hammer" alt="건설" className="w-5 h-5 object-contain" />
+                  <span className="absolute -top-1 -right-1 px-1 rounded-full bg-[#e03e32] border border-[#fff5dc] text-[7.5px] font-black text-white leading-tight">
+                    {activeUpgrades.length}/2
+                  </span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#fff5dc] leading-tight">건설 대기열</div>
+                  <div className="text-[8.5px] font-bold text-[#ffd95e] truncate">
+                    {activeUpgrades.length > 0
+                      ? activeUpgrades[0].name + ' · ' + formatSec(Math.max(0, Math.ceil(((state.buildings[activeUpgrades[0].id].upgradeEndAt ?? now) - now) / 1000)))
+                      : '대기 중 · 추천 부지 이동'}
+                  </div>
+                </div>
+                {activeUpgrades.length > 0 && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sound.tap();
+                      onSpeedupBuilding(activeUpgrades[0].id, 'item1m');
+                    }}
+                    className="px-1.5 py-0.5 rounded-md ks-btn-gold text-[8.5px] font-black shrink-0 flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <Zap className="w-2.5 h-2.5" />가속
+                  </button>
+                )}
+              </div>
+
+              {/* Shortcut 2: 병사 훈련 */}
+              <button
+                onClick={() => {
+                  const pos = TOWN_POSITIONS.barracks;
+                  jumpCamera(pos.x, pos.y, 0.80, 'barracks');
+                  setLeftDrawerOpen(false);
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ffd95e]/80 flex items-center justify-center shrink-0">
+                  <Swords className="w-4 h-4 text-[#ffd95e]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#fff5dc] leading-tight">병사 훈련</div>
+                  <div className="text-[8.5px] font-bold text-[#a6e6b0] truncate">
+                    {state.buildings.barracks.level > 0
+                      ? '병영 Lv.' + state.buildings.barracks.level + ' · 훈련 이동'
+                      : '병영 미건설 · 부지 이동'}
+                  </div>
+                </div>
+              </button>
+
+              {/* Shortcut 3: 학당 연구 */}
+              <button
+                onClick={() => {
+                  const pos = TOWN_POSITIONS.gukjagam;
+                  jumpCamera(pos.x, pos.y, 0.80, 'gukjagam');
+                  setLeftDrawerOpen(false);
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#3c220f]/92 border border-[#a87540] hover:border-[#ffd95e] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ffd95e]/80 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4 text-[#7bdff2]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#fff5dc] leading-tight">학당 연구</div>
+                  <div className="text-[8.5px] font-bold text-[#9de3f5] truncate">
+                    {state.buildings.gukjagam.level > 0
+                      ? '국자감 Lv.' + state.buildings.gukjagam.level + ' · 연구 이동'
+                      : '국자감 미건설 · 부지 이동'}
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {/* Right-edge Collapse Handle (◀) */}
+            <button
+              data-left-drawer-close="true"
+              onClick={() => {
+                sound.tap();
+                setLeftDrawerOpen(false);
+              }}
+              className="self-center -ml-[2px] px-1 py-3 rounded-r-xl ks-wood-bar border-l-0 border-[#ffd95e] shadow-md cursor-pointer active:scale-95"
+              title="단축 서랍 접기"
+            >
+              <ChevronLeft className="w-3.5 h-3.5 text-[#ffd95e]" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Top-Right (under Resource Bar): Slim Camera/2x Micro-Row + Real Kingshot Circular Event Icons (대호, 왜구) */}
+      <div data-hud-overlay="top-right" className="absolute top-1.5 right-1.5 z-30 flex flex-col items-end gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => jumpCamera(540, 420, 0.68)}
+            className="h-[22px] px-1.5 rounded-lg ks-btn-wood text-[8.5px] font-black flex items-center gap-0.5 cursor-pointer"
+            title="관아 영지로 이동"
+          >
+            <Landmark className="w-2.5 h-2.5 text-[#ffd95e]" />
+            <span>관아</span>
+          </button>
+          <button
+            onClick={() => jumpCamera(540, 1255, 0.78)}
+            className="h-[22px] px-1.5 rounded-lg ks-btn-red text-[8.5px] font-black flex items-center gap-0.5 cursor-pointer"
+            title="실시간 계곡 전장으로 이동"
+          >
+            <Swords className="w-2.5 h-2.5" />
+            <span>전장</span>
+          </button>
+          <button
+            onClick={() => setSpeed2x((v) => !v)}
+            className={'h-[22px] px-1.5 rounded-lg text-[8.5px] font-black cursor-pointer ' + (speed2x ? 'ks-btn-gold' : 'ks-btn-wood')}
+            title="전투 배속"
+          >
+            2배
+          </button>
+        </div>
+
+        {/* Real Kingshot Top-Right Event Circular Icons (38x38px) */}
+        <div className="flex flex-col items-center gap-2.5 pr-0.5">
+          <button
+            onClick={() => { sound.tap(); onOpenEvents('tiger'); }}
+            className="ks-medallion-sm"
+            title="백두산 대호 사냥"
+          >
+            <AssetImg assetKey="ui_event_tiger" alt="대호" className="w-6 h-6 object-contain drop-shadow" />
+            {state.events.tigerAttemptsLeft > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ff3b30] border border-[#fff5dc] shadow" />
+            )}
+            <span className="ks-medallion-sm-label">대호</span>
+          </button>
+
+          <button
+            onClick={() => { sound.tap(); onOpenEvents('waegu'); }}
+            className="ks-medallion-sm"
+            title="왜구의 보복"
+          >
+            <AssetImg assetKey="ui_event_waegu" alt="왜구" className="w-6 h-6 object-contain drop-shadow" />
+            {state.events.waeguWaveCleared < 3 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ff3b30] border border-[#fff5dc] shadow" />
+            )}
+            <span className="ks-medallion-sm-label">왜구</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Boss HP Bar (Sleek, Non-Blocking) */}
       {hudSnap.bossMaxHp > 0 && (
-        <div className="pointer-events-none absolute top-[54px] left-1/2 -translate-x-1/2 w-[54%] z-30 px-2 py-1 rounded-xl ks-wood-bar border-[#ffd95e]">
-          <div className="flex items-center justify-between text-[9.5px] font-black text-[#ffe478] game-outline-sm mb-0.5">
-            <span className="flex items-center gap-1"><Skull className="w-3 h-3 text-[#ff6b5e]" />{hudSnap.bossName}</span>
+        <div className="pointer-events-none absolute top-[36px] left-1/2 -translate-x-1/2 w-[50%] z-30 px-2 py-0.5 rounded-xl ks-wood-bar border-[#ffd95e]">
+          <div className="flex items-center justify-between text-[9px] font-black text-[#ffe478] game-outline-sm mb-0.5">
+            <span className="flex items-center gap-1"><Skull className="w-2.5 h-2.5 text-[#ff6b5e]" />{hudSnap.bossName}</span>
             <span>{formatNum(hudSnap.bossHp)}</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
             <div className="h-full bg-gradient-to-r from-[#e04338] via-[#ff7b29] to-[#ffd95e]" style={{ width: Math.round((hudSnap.bossHp / hudSnap.bossMaxHp) * 100) + '%' }} />
           </div>
         </div>
@@ -2622,48 +2598,178 @@ export const TownView: React.FC<TownViewProps> = ({
 
       {/* Non-Blocking Golden Horn Wave / Boss Toast */}
       {bannerText && (
-        <div className="pointer-events-none absolute top-[84px] left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 rounded-full ks-ribbon text-[10.5px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
+        <div className="pointer-events-none absolute top-[62px] left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full ks-ribbon text-[10px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
           <span className="game-outline-sm">{bannerText}</span>
         </div>
       )}
 
-      {/* Bottom Compact Kingshot Hero Ultimate Skill Bar */}
-      <div className="absolute bottom-1.5 inset-x-1.5 z-30 flex items-center justify-center gap-1.5">
-        {hudSnap.heroRages.map((h) => {
-          const ready = h.rage >= 100;
-          return (
+      {/* Quest Claim Celebratory Toast */}
+      {questClaimBurst && (
+        <div className="pointer-events-none absolute bottom-[52px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-1 rounded-full ks-btn-gold text-[11px] font-black whitespace-nowrap shadow-2xl animate-hero-pop">
+          ✨ {questClaimBurst}
+        </div>
+      )}
+
+      {/* 4. Bottom-Left (right above 정벌): Compact Narrow 1-Line Kingshot Chapter Quest Chip (max-w-[195px], collapsible, fades on joystick drag) */}
+      {currentQuest && (
+        <div
+          data-hud-overlay="bottom-left-quest"
+          className={
+            'absolute left-1.5 bottom-1.5 z-30 transition-opacity duration-150 ' +
+            (floatingJoy.active ? 'opacity-35 pointer-events-none' : 'opacity-100')
+          }
+        >
+          {questCollapsed ? (
             <button
-              key={h.id}
-              onClick={() => castHeroSkill(h.id)}
+              onClick={() => {
+                sound.tap();
+                setQuestCollapsed(false);
+              }}
               className={
-                'relative flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-xl border-2 cursor-pointer transition-transform active:scale-95 ' +
-                (ready
-                  ? 'bg-gradient-to-b from-[#ffe785] via-[#f7b731] to-[#d97706] border-[#fff5c0] text-[#361c04] ks-ult-ready'
-                  : 'bg-[#4a2c14]/92 border-[#8c5a30] text-[#fff5dc]')
+                'relative w-[36px] h-[36px] rounded-full flex items-center justify-center cursor-pointer active:scale-95 border-2 shadow-lg ' +
+                (questReady
+                  ? 'bg-gradient-to-b from-[#7a4a16] to-[#472608] border-[#ffe26a] animate-pulse-ring'
+                  : 'bg-[#3b210e]/92 border-[#e6b85c]')
               }
+              title="주 임무 펼치기"
             >
-              <div className="relative w-8 h-8 rounded-lg overflow-hidden border-2 border-[#ffd95e] shrink-0 bg-[#2b180b]">
-                <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
-                {ready && (
-                  <span className="absolute inset-0 bg-[#ffd95e]/30 flex items-center justify-center">
-                    <Flame className="w-4 h-4 text-[#fff7d6] drop-shadow" />
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-col items-start min-w-0">
-                <span className={'text-[9.5px] font-black leading-none truncate max-w-[52px] ' + (ready ? 'text-[#361c04]' : 'text-[#fff5dc] game-outline-sm')}>
-                  {ready ? '필살!' : h.name}
-                </span>
-                <div className="mt-1 w-11 h-1.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
-                  <div className={'h-full transition-all ' + (ready ? 'bg-[#4cd15e]' : 'bg-[#ffd95e]')} style={{ width: h.rage + '%' }} />
-                </div>
-              </div>
-              {ready && (
-                <Sparkles className="w-3 h-3 text-[#fff9d6] absolute -top-1 -right-1 drop-shadow" />
+              <AssetImg assetKey="ui_quest_scroll" alt="주 임무" className="w-6 h-6 object-contain" />
+              {questReady && (
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#4ee86c] border border-[#fff5dc]" />
               )}
             </button>
-          );
-        })}
+          ) : (
+            <div
+              className={
+                'max-w-[195px] h-[34px] pl-1 pr-1 rounded-full flex items-center gap-1 shadow-lg ' +
+                (questReady
+                  ? 'bg-gradient-to-b from-[#6e4214] to-[#472608] border-[1.5px] border-[#ffe26a] shadow-[0_0_12px_rgba(255,217,94,0.55)]'
+                  : 'bg-[#38210f]/90 border-[1.5px] border-[#d4a254]')
+              }
+            >
+              {/* Scroll icon button (tap to collapse to tiny scroll icon) */}
+              <button
+                onClick={() => {
+                  sound.tap();
+                  setQuestCollapsed(true);
+                }}
+                className="relative w-6 h-6 rounded-full bg-[#2a1506] border border-[#ffd95e] flex items-center justify-center shrink-0 cursor-pointer active:scale-90"
+                title="주 임무 접기"
+              >
+                <AssetImg assetKey="ui_quest_scroll" alt="임무" className="w-4 h-4 object-contain" />
+              </button>
+
+              {/* Short 1-line title + progress + tiny emerald/gold pill */}
+              <button
+                onClick={handleMainQuestTap}
+                className="flex-1 min-w-0 flex items-center gap-1 text-left cursor-pointer active:scale-[0.98]"
+              >
+                <span className="text-[9.5px] font-black text-[#fff7e2] game-outline-sm truncate">
+                  {currentQuest.title}
+                  {questProg ? ` (${questProg.current}/${questProg.target})` : ''}
+                </span>
+                <span
+                  className={
+                    'px-1.5 py-0.5 rounded-full text-[8.5px] font-black leading-none shrink-0 ' +
+                    (questReady ? 'ks-btn-gold animate-comic-bounce' : 'ks-btn-green text-white')
+                  }
+                >
+                  {questReady ? '수령' : '이동'}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 5. Bottom-Right (right above big 월드 toggle): Compact Royal Edict (교서) + Collapsible 스킬/자동 Pill */}
+      <div
+        data-hud-overlay="bottom-right-controls"
+        className={
+          'absolute right-1.5 bottom-1.5 z-30 flex flex-col items-end gap-1.5 transition-opacity duration-150 ' +
+          (floatingJoy.active ? 'opacity-35 pointer-events-none' : 'opacity-100')
+        }
+      >
+        {/* Optional Expandable Vertical 4x 34px Circular Hero Ultimate Tokens */}
+        {skillsOpen && (
+          <div className="flex flex-col items-center gap-1.5 pb-0.5 animate-fade-up">
+            {hudSnap.heroRages.map((h) => {
+              const ready = h.rage >= 100;
+              return (
+                <button
+                  key={h.id}
+                  onClick={() => castHeroSkill(h.id)}
+                  className={
+                    'relative w-[34px] h-[34px] rounded-full overflow-hidden border-2 cursor-pointer transition-transform active:scale-90 bg-[#2b180b] ' +
+                    (ready ? 'border-[#fff5b8] ks-ult-ready' : 'border-[#c4924c]')
+                  }
+                  title={h.name + ' 필살기 (' + Math.round(h.rage) + '%)'}
+                >
+                  <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
+                  {ready && (
+                    <span className="absolute inset-0 bg-[#ffd95e]/30 flex items-center justify-center">
+                      <Flame className="w-3.5 h-3.5 text-[#fff7d6] drop-shadow" />
+                    </span>
+                  )}
+                  <div className="absolute bottom-0 inset-x-0 h-[4px] bg-[#1a0d04]/90">
+                    <div
+                      className={'h-full transition-all ' + (ready ? 'bg-[#56e86b]' : 'bg-[#ffd95e]')}
+                      style={{ width: h.rage + '%' }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Row: Tiny Collapsible 스킬/자동 Pill + 1 Compact 38px Circular Royal Edict (교서) Medallion */}
+        <div className="flex items-end gap-1.5">
+          <div className="h-[26px] px-1 rounded-full bg-[#361e0c]/90 border border-[#d4a254] shadow-md flex items-center gap-0.5">
+            <button
+              onClick={() => {
+                sound.tap();
+                setSkillsOpen((v) => !v);
+              }}
+              className={
+                'relative h-[20px] px-1.5 rounded-full text-[8.5px] font-black flex items-center gap-0.5 cursor-pointer transition-colors ' +
+                (skillsOpen ? 'bg-[#ffd95e] text-[#361c04]' : 'text-[#fff3d1]')
+              }
+              title="영웅 필살기 토큰 펼치기/접기"
+            >
+              <Sparkles className="w-2.5 h-2.5" />
+              <span>스킬</span>
+              {hudSnap.heroRages.some((h) => h.rage >= 100) && !skillsOpen && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#56e86b] animate-pulse" />
+              )}
+            </button>
+            <button
+              onClick={() => {
+                sound.tap();
+                setAutoSkill((v) => !v);
+              }}
+              className={
+                'h-[20px] px-1.5 rounded-full text-[8.5px] font-black cursor-pointer transition-colors ' +
+                (autoSkill ? 'bg-[#2ea840] text-white' : 'bg-[#261408] text-[#cbb698]')
+              }
+              title="영웅 필살기 자동 발동"
+            >
+              자동
+            </button>
+          </div>
+
+          <button
+            onClick={() => { sound.tap(); onOpenEdicts(); }}
+            className="ks-medallion-sm"
+            title="조정 교서"
+          >
+            <AssetImg assetKey="ui_edict" alt="교서" className="w-6 h-6 object-contain drop-shadow" />
+            {edictReady && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ff3b30] border border-[#fff5dc] shadow" />
+            )}
+            <span className="ks-medallion-sm-label">교서</span>
+          </button>
+        </div>
       </div>
     </div>
   );
