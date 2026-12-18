@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, Clock, Gift, Shield, Skull, Sparkles, Swords, Trophy, X } from 'lucide-react';
+import { Award, Check, Clock, Gift, RefreshCw, Shield, ShoppingBag, Skull, Sparkles, Swords, Trophy, X } from 'lucide-react';
 import { getCanvasImage, getHeroBattleSpriteKey, preloadBattleAssets } from '../assets';
-import { ARENA_RIVALS, CONQUEST_STAGES, HEROES, HERO_LIST, formatNum, getHeroStats } from '../data/gameData';
+import { ARENA_SHOP_ITEMS, CONQUEST_STAGES, HEROES, HERO_LIST, formatNum, generateArenaOpponents, getHeroStats } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -12,6 +12,9 @@ interface ConquestViewProps {
   onStageWin: (stageId: number, rewardRice: number, rewardXp: number, rewardEun: number) => void;
   onArenaWin: (newRank: number, rewardEun: number, points: number) => void;
   onClaimIdle?: (rice: number, wood: number, xpBooks: number, eunbyeong: number) => void;
+  onRefreshArenaOpponents: () => void;
+  onChallengeArenaOpponent: (opponentId: string) => { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null;
+  onBuyArenaShopItem: (itemId: string) => void;
 }
 
 interface BattleRequest {
@@ -148,7 +151,7 @@ function drawBattleFrame(
 
     // Crisp hero name pill
     ctx.save();
-    ctx.font = '900 8.5px "Noto Sans KR", sans-serif';
+    ctx.font = '900 8.5px "Maplestory", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 2.6;
     ctx.strokeStyle = '#241205';
@@ -200,7 +203,7 @@ function drawBattleFrame(
 
     if (e.boss) {
       ctx.save();
-      ctx.font = '900 8.5px "Noto Sans KR", sans-serif';
+      ctx.font = '900 8.5px "Maplestory", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = '#241205';
@@ -253,7 +256,7 @@ function drawBattleFrame(
     const alpha = Math.max(0, 1 - dm.age / dm.maxAge);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = dm.crit ? '900 11px "Noto Sans KR", sans-serif' : '800 9.5px "Noto Sans KR", sans-serif';
+    ctx.font = dm.crit ? '900 11px "Maplestory", sans-serif' : '800 9.5px "Maplestory", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 2.6;
     ctx.strokeStyle = '#241205';
@@ -275,9 +278,13 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   state,
   onToggleSquad,
   onStageWin,
-  onArenaWin,
+  onArenaWin: _onArenaWin,
   onClaimIdle,
+  onRefreshArenaOpponents,
+  onChallengeArenaOpponent,
+  onBuyArenaShopItem,
 }) => {
+  const [arenaResult, setArenaResult] = useState<{ won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null>(null);
   const [subTab, setSubTab] = useState<'stages' | 'arena'>('stages');
   const [activeBattle, setActiveBattle] = useState<BattleRequest | null>(null);
   const [battleResult, setBattleResult] = useState<'fighting' | 'victory' | 'defeat'>('fighting');
@@ -718,6 +725,7 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               sound.tap();
               setSubTab('arena');
             }}
+            data-testid="conquest-tab-arena"
             className={`flex-1 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
               subTab === 'arena' ? 'ks-btn-celadon' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
             }`}
@@ -814,38 +822,148 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 </div>
               );
             })
-          : ARENA_RIVALS.map((rv) => (
-              <div
-                key={rv.id}
-                className="ks-panel rounded-xl p-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#4a2b12] border-2 border-[#e6b85c] flex items-center justify-center font-black text-xs text-[#ffe478] shrink-0">
-                    #{rv.rank}
+          : (() => {
+              const attemptsLeft = typeof state.arenaAttemptsLeft === 'number' ? state.arenaAttemptsLeft : 5;
+              const arenaCoins = state.arenaCoins ?? 360;
+              const opponents = state.arenaOpponents?.length === 3
+                ? state.arenaOpponents
+                : generateArenaOpponents(squadPower, state.arenaRank);
+
+              return (
+                <div className="space-y-2.5">
+                  {/* Arena Status & Free Refresh Header Card */}
+                  <div className="ks-panel rounded-2xl p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#d99b38] to-[#7d4908] border-2 border-[#ffe478] flex flex-col items-center justify-center shrink-0">
+                          <Trophy className="w-4 h-4 text-[#fff8dc]" />
+                          <span className="text-[8.5px] font-black text-[#fff8dc] leading-none">#{state.arenaRank}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-black text-[#2d1b0e]">
+                            경기장 순위 #{state.arenaRank} · 점수 {state.arenaPoints.toLocaleString()}
+                          </div>
+                          <div className="text-[10px] font-bold text-[#63452a] flex items-center gap-2 mt-0.5">
+                            <span>오늘 남은 도전: <strong className="text-[#b52a20]">{attemptsLeft}/5</strong></span>
+                            <span>🪙 주화 <strong className="text-[#8a4706]">{arenaCoins}</strong></span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        data-testid="arena-refresh-btn"
+                        onClick={onRefreshArenaOpponents}
+                        className="px-2.5 py-1.5 rounded-xl ks-btn-wood text-[10px] font-black text-[#ffe478] flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>무료 갱신</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-[#2d1b0e] truncate">{rv.name}</div>
-                    <div className="text-[10px] text-[#63452a]">{rv.title} · 전투력 {formatNum(rv.power)}</div>
-                    <div className="text-[10px] text-[#1b6e5e] font-bold">승리 보상: 은병 +{rv.rewardEun}</div>
+
+                  {/* 3 Selectable Opponents */}
+                  <div className="space-y-2">
+                    {opponents.map((opp) => {
+                      const ratio = squadPower / Math.max(1, opp.power);
+                      const badge =
+                        ratio >= 1.05
+                          ? { label: '우세', cls: 'bg-[#248732] text-white' }
+                          : ratio >= 0.92
+                          ? { label: '비등', cls: 'bg-[#d4890d] text-[#2e1603]' }
+                          : { label: '강적', cls: 'bg-[#c9382e] text-white' };
+
+                      return (
+                        <div
+                          key={opp.id}
+                          className="ks-panel rounded-2xl p-2.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-[#4a2b12] text-[#ffe478] text-[9px] font-black">
+                                #{opp.rank}
+                              </span>
+                              <span className="text-[12px] font-black text-[#2d1b0e] truncate">
+                                {opp.allianceTag} {opp.name}
+                              </span>
+                              <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black ${badge.cls}`}>
+                                {badge.label}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 mt-1.5">
+                              {/* 3-Hero Lineup Portraits */}
+                              <div className="flex items-center gap-1">
+                                {opp.heroes.map((hid) => {
+                                  const hDef = HEROES[hid];
+                                  if (!hDef) return null;
+                                  return (
+                                    <div
+                                      key={hid}
+                                      className="w-7 h-7 rounded-lg overflow-hidden border border-[#8f6439] bg-[#3a1d08]"
+                                      title={hDef.name}
+                                    >
+                                      <AssetImg assetKey={hDef.assetKey} alt={hDef.name} className="w-full h-full object-cover" />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="text-[9.5px] font-bold text-[#63452a] leading-tight">
+                                <div>전투력 <strong className="text-[#8a4706]">{formatNum(opp.power)}</strong></div>
+                                <div className="text-[#1d7366] font-black">🪙 +{opp.rewardCoins} · 점수 +{opp.rewardPoints}</div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            disabled={attemptsLeft <= 0}
+                            onClick={() => {
+                              const res = onChallengeArenaOpponent(opp.id);
+                              if (res) setArenaResult(res);
+                            }}
+                            className="px-3.5 py-2.5 rounded-xl ks-btn-gold text-[11px] font-black shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            도전
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Compact Arena Coin Exchange Shop (경기장 교환소) */}
+                  <div className="ks-panel rounded-2xl p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-serif-kr text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                        <ShoppingBag className="w-3.5 h-3.5 text-[#8a4706]" />
+                        <span>경기장 교환소 (전설 장비 · 망치)</span>
+                      </h4>
+                      <span className="text-[10.5px] font-black text-[#8a4706] tabular-nums">🪙 {arenaCoins}</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {ARENA_SHOP_ITEMS.map((item) => (
+                        <div
+                          key={item.id}
+                          className="ks-card rounded-xl p-2 flex items-center justify-between gap-2 border border-[#c8a873]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-lg">{item.icon}</span>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-black text-[#2d1b0e] truncate">{item.name}</div>
+                              <div className="text-[9.5px] font-bold text-[#63452a] truncate">{item.desc}</div>
+                            </div>
+                          </div>
+                          <button
+                            disabled={arenaCoins < item.cost}
+                            onClick={() => onBuyArenaShopItem(item.id)}
+                            className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black shrink-0 cursor-pointer disabled:opacity-45"
+                          >
+                            🪙 {item.cost}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                <button
-                  onClick={() => {
-                    sound.drum();
-                    setActiveBattle({
-                      mode: 'arena',
-                      title: `경기장 대결 — #${rv.rank} ${rv.name}`,
-                      enemyName: rv.name,
-                      enemyPower: rv.power,
-                      onWin: () => onArenaWin(rv.rank, rv.rewardEun, rv.points),
-                    });
-                  }}
-                  className="px-3.5 py-2 rounded-xl ks-btn-gold text-xs shrink-0 cursor-pointer"
-                >
-                  도전
-                </button>
-              </div>
-            ))}
+              );
+            })()}
       </div>
 
       {/* Idle Loot Chest Reward Modal */}
@@ -984,6 +1102,56 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Arena Battle Resolution Modal */}
+      {arenaResult && (
+        <div
+          className="absolute inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setArenaResult(null)}
+        >
+          <div
+            className="w-full max-w-[330px] ks-panel rounded-2xl overflow-hidden animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3.5 py-2.5 ks-wood-header flex items-center justify-between">
+              <span className="font-serif-kr text-sm font-black text-[#ffe478] game-outline-sm">
+                {arenaResult.won ? '🏆 경기장 대결 승리!' : '⚔️ 경기장 대결 종료'}
+              </span>
+              <button
+                onClick={() => setArenaResult(null)}
+                className="w-7 h-7 rounded-full ks-btn-wood flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5 text-[#ffe478]" />
+              </button>
+            </div>
+            <div className="p-4 text-center space-y-2.5">
+              <div className="text-[12px] font-black text-[#2d1b0e]">
+                상대: {arenaResult.opponentName}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className="ks-card-inset rounded-xl p-2">
+                  <div className="text-[9px] font-bold text-[#63452a]">현재 순위</div>
+                  <div className="text-xs font-black text-[#8a4706]">#{arenaResult.newRank}</div>
+                </div>
+                <div className="ks-card-inset rounded-xl p-2">
+                  <div className="text-[9px] font-bold text-[#63452a]">점수 획득</div>
+                  <div className="text-xs font-black text-[#1d7366]">+{arenaResult.points}</div>
+                </div>
+                <div className="ks-card-inset rounded-xl p-2">
+                  <div className="text-[9px] font-bold text-[#63452a]">경기장 주화</div>
+                  <div className="text-xs font-black text-[#b52a20]">🪙 +{arenaResult.coins}</div>
+                </div>
+              </div>
+              <button
+                onClick={() => setArenaResult(null)}
+                className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black cursor-pointer"
+              >
+                확인
+              </button>
             </div>
           </div>
         </div>

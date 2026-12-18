@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Maplestory';
+  src: url('/fonts/MaplestoryOTFLight.woff') format('woff');
+  font-weight: 300 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Maplestory';
+  src: url('/fonts/MaplestoryOTFBold.woff') format('woff');
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -35,13 +52,20 @@ body,
   overflow: hidden;
   background-color: #2b1a0d;
   color: #2d1b0e;
-  font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Maplestory', sans-serif;
   touch-action: manipulation;
   overscroll-behavior: none;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: 'Maplestory', sans-serif;
+}
+
 .font-serif-kr {
-  font-family: 'Noto Serif KR', Georgia, serif;
+  font-family: 'Maplestory', sans-serif;
 }
 
 .no-scrollbar::-webkit-scrollbar {

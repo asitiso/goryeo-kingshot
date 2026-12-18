@@ -1,18 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, X,
+  CloudFog, Compass, Crown, Flag, Home, Lock, MapPin, Minus, Plus, ScrollText, Search, ShieldAlert, Sparkles, Swords, Trophy, X, Zap,
 } from 'lucide-react';
 import { HEROES, WORLD_TILES, WORLD_ZONES, formatNum, formatSec } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
+import { IntelModal } from './IntelModal';
+import { WorldMarchModal } from './WorldMarchModal';
+import { createInitialIntelMissions } from '../data/gameData';
 
 interface WorldMapViewProps {
   state: GameState;
-  onDispatchMarch: (tile: WorldTile) => void;
+  onDispatchMarch: (
+    tile: WorldTile,
+    config?: {
+      heroes?: string[];
+      troopMix?: { infantry: number; cavalry: number; archer: number };
+      ratioLabel?: string;
+    }
+  ) => void;
   onMarkReportsRead: () => void;
   onOpenCastleBattle: () => void;
   onExpandZone: () => void;
+  onRefillStamina: (mode: 'item' | 'eunbyeong') => void;
+  onRunIntelMission: (missionId: string) => void;
+  onClaimAllIntel: () => void;
 }
 
 const MAP_SIZE = 2000;
@@ -56,12 +69,14 @@ function getRegionName(cx: number, cy: number): string {
 }
 
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
-  state, onDispatchMarch, onMarkReportsRead, onOpenCastleBattle, onExpandZone,
+  state, onDispatchMarch, onMarkReportsRead, onOpenCastleBattle, onExpandZone, onRefillStamina, onRunIntelMission, onClaimAllIntel,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [cam, setCam] = useState({ x: MAP_SIZE * 0.5, y: MAP_SIZE * 0.5, zoom: 0.56 });
   const [smoothPan, setSmoothPan] = useState(false);
   const [selectedTile, setSelectedTile] = useState<WorldTile | null>(null);
+  const [marchModalTile, setMarchModalTile] = useState<WorldTile | null>(null);
+  const [showIntelModal, setShowIntelModal] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [activeReport, setActiveReport] = useState<MarchReport | null>(null);
   const [showReportsDrawer, setShowReportsDrawer] = useState(false);
@@ -518,8 +533,25 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       {/* ============================================================
           FIXED VIEWPORT KINGSHOT 4X WORLD MAP HUD
          ============================================================ */}
-      {/* Top-Left: Territory Expansion Progress & Scout Fog-Clear CTA */}
-      <div className="absolute top-2 left-2 z-30 flex flex-col gap-1.5 max-w-[225px]">
+      {/* Top-Left: Stamina + March Queue + Territory Expansion Progress */}
+      <div className="absolute top-2 left-2 z-30 flex flex-col gap-1.5 max-w-[235px]">
+        {/* Kingshot Governor Stamina & March Queue Ribbon */}
+        <div className="flex items-center gap-1">
+          <div className="px-2 py-1 rounded-xl ks-wood-bar flex items-center gap-1 text-[10px] font-black text-[#ffe478] tabular-nums">
+            <Zap className="w-3.5 h-3.5 text-[#7bf28a]" />
+            <span>{typeof state.stamina === 'number' ? state.stamina : 120}/120</span>
+            <button
+              onClick={() => onRefillStamina((state.bag.stamina_tonic || 0) > 0 ? 'item' : 'eunbyeong')}
+              className="ml-0.5 px-1.5 py-0.5 rounded bg-[#f5b427] text-[#2e1603] text-[8.5px] font-black cursor-pointer active:scale-95"
+              title="성주 체력 보충"
+            >
+              +보충
+            </button>
+          </div>
+          <div className="px-2 py-1 rounded-xl ks-wood-bar text-[10px] font-black text-[#f5e2bf] tabular-nums">
+            행군 {state.marches.length}/4
+          </div>
+        </div>
         <div className="px-2.5 py-1.5 rounded-xl ks-wood-bar flex items-center gap-1.5">
           <Compass className="w-4 h-4 text-[#ffd95e] shrink-0" />
           <div className="min-w-0">
@@ -566,6 +598,28 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           <Crown className="w-3.5 h-3.5 text-[#ffe478]" />
           <span>왕성전</span>
         </button>
+
+        {/* Floating Kingshot Watchtower Intel Medallion (정찰탑 첩보) */}
+        {(() => {
+          const missions = state.intelMissions || createInitialIntelMissions();
+          const pending = missions.filter((m) => m.status !== 'claimed').length;
+          return (
+            <button
+              data-testid="world-intel-btn"
+              onClick={() => {
+                sound.tap();
+                setShowIntelModal(true);
+              }}
+              className="relative px-2.5 py-1.5 rounded-xl ks-wood-bar border-2 border-[#ffd95e] text-[10px] font-black text-[#ffe478] flex items-center gap-1.5 cursor-pointer shadow-lg active:scale-95"
+            >
+              <Compass className="w-3.5 h-3.5 text-[#7bf28a]" />
+              <span>첩보 {pending}/{missions.length}</span>
+              {pending > 0 && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#e04338] border border-[#fff5dc] animate-pulse" />
+              )}
+            </button>
+          );
+        })()}
       </div>
 
       {/* Active March Tracker (Above Bottom-Left Search Button) */}
@@ -777,7 +831,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   <Crown className="w-4 h-4" /> 개경 만월대 왕성 쟁탈전 입장
                 </button>
               ) : (
-                <button onClick={() => { onDispatchMarch(selectedTile); setSelectedTile(null); }} className="flex-1 py-2.5 rounded-xl ks-btn-green text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                <button data-testid="tile-open-march-btn" onClick={() => { sound.tap(); setMarchModalTile(selectedTile); setSelectedTile(null); }} className="flex-1 py-2.5 rounded-xl ks-btn-green text-xs flex items-center justify-center gap-1.5 cursor-pointer">
                   {selectedTile.power ? <Swords className="w-4 h-4" /> : <Flag className="w-4 h-4" />}
                   <span>{selectedTile.power ? '부대 출정 (토벌)' : '채집 부대 파견'}</span>
                 </button>
@@ -828,6 +882,27 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* v15 Kingshot Watchtower Intel Modal (정찰탑 첩보 임무) */}
+      {showIntelModal && (
+        <IntelModal
+          state={state}
+          onClose={() => setShowIntelModal(false)}
+          onRunMission={onRunIntelMission}
+          onClaimAll={onClaimAllIntel}
+          onRefillStamina={onRefillStamina}
+        />
+      )}
+
+      {/* v15 Kingshot 3-Hero + Troop Ratio March Dispatch Modal */}
+      {marchModalTile && (
+        <WorldMarchModal
+          state={state}
+          tile={marchModalTile}
+          onClose={() => setMarchModalTile(null)}
+          onConfirmMarch={(cfg) => onDispatchMarch(marchModalTile, cfg)}
+        />
       )}
     </div>
   );

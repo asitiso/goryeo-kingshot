@@ -12,10 +12,18 @@ import {
   computeTotalPower,
   TECH_TREE,
   TROOP_TIERS,
+  ARENA_SHOP_ITEMS,
+  HEROES,
+  MEAL_TIERS,
+  createDefaultHeroGearSlots,
   createInitialGameState,
+  createInitialIntelMissions,
+  generateArenaOpponents,
   getBuildingUpgradeCost,
+  getDrillCampInfo,
+  getHeroStats,
 } from '../data/gameData';
-import type { BuildingId, ChatChannel, EventCenterId, GameState, GovernorGearSlot, MailEntry, MailReward, MarchReport, Resources, TroopClass, WorldTile } from '../types';
+import type { BuildingId, ChatChannel, EventCenterId, GameState, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
 import type { GachaPullResult } from '../types';
 import { sound } from './sound';
 
@@ -27,12 +35,49 @@ function loadSavedState(): GameState {
     if (!raw) return createInitialGameState();
     const parsed = JSON.parse(raw) as Partial<GameState>;
     const initial = createInitialGameState();
+    const mergedHeroes: GameState['heroes'] = { ...initial.heroes };
+    if (parsed.heroes) {
+      for (const [hid, hval] of Object.entries(parsed.heroes)) {
+        const base = initial.heroes[hid];
+        if (!base) continue;
+        mergedHeroes[hid] = {
+          ...base,
+          ...hval,
+          starSegments: typeof hval.starSegments === 'number' ? hval.starSegments : (base.starSegments ?? 0),
+          conquestSkillLevels: Array.isArray(hval.conquestSkillLevels) && hval.conquestSkillLevels.length === 3
+            ? hval.conquestSkillLevels
+            : base.conquestSkillLevels || [1, 1, 1],
+          expeditionSkillLevels: Array.isArray(hval.expeditionSkillLevels) && hval.expeditionSkillLevels.length === 3
+            ? hval.expeditionSkillLevels
+            : base.expeditionSkillLevels || [1, 1, 1],
+          gearSlots: hval.gearSlots
+            ? {
+                helm: { enhLevel: hval.gearSlots.helm?.enhLevel ?? 0, masteryLevel: hval.gearSlots.helm?.masteryLevel ?? 0 },
+                armor: { enhLevel: hval.gearSlots.armor?.enhLevel ?? 0, masteryLevel: hval.gearSlots.armor?.masteryLevel ?? 0 },
+                gloves: { enhLevel: hval.gearSlots.gloves?.enhLevel ?? 0, masteryLevel: hval.gearSlots.gloves?.masteryLevel ?? 0 },
+                boots: { enhLevel: hval.gearSlots.boots?.enhLevel ?? 0, masteryLevel: hval.gearSlots.boots?.masteryLevel ?? 0 },
+              }
+            : createDefaultHeroGearSlots(hval.gearLevel || 1),
+          exclusiveWeaponLevel: typeof hval.exclusiveWeaponLevel === 'number' ? hval.exclusiveWeaponLevel : (base.exclusiveWeaponLevel ?? 0),
+        };
+      }
+    }
     return {
       ...initial,
       ...parsed,
       resources: { ...initial.resources, ...(parsed.resources || {}) },
       buildings: { ...initial.buildings, ...(parsed.buildings || {}) },
-      heroes: { ...initial.heroes, ...(parsed.heroes || {}) },
+      heroes: mergedHeroes,
+      drillCampSlots: Array.isArray(parsed.drillCampSlots) ? parsed.drillCampSlots : initial.drillCampSlots,
+      stamina: typeof parsed.stamina === 'number' ? parsed.stamina : initial.stamina,
+      staminaUpdatedAt: typeof parsed.staminaUpdatedAt === 'number' ? parsed.staminaUpdatedAt : Date.now(),
+      intelMissions: Array.isArray(parsed.intelMissions) && parsed.intelMissions.length > 0 ? parsed.intelMissions : initial.intelMissions,
+      intelResetAt: typeof parsed.intelResetAt === 'number' ? parsed.intelResetAt : Date.now() + 8 * 3600 * 1000,
+      arenaAttemptsLeft: typeof parsed.arenaAttemptsLeft === 'number' ? parsed.arenaAttemptsLeft : initial.arenaAttemptsLeft,
+      arenaCoins: typeof parsed.arenaCoins === 'number' ? parsed.arenaCoins : initial.arenaCoins,
+      arenaOpponents: Array.isArray(parsed.arenaOpponents) && parsed.arenaOpponents.length === 3 ? parsed.arenaOpponents : initial.arenaOpponents,
+      mealTier: parsed.mealTier || initial.mealTier,
+      sickVillagers: typeof parsed.sickVillagers === 'number' ? parsed.sickVillagers : initial.sickVillagers,
       troops: { ...initial.troops, ...(parsed.troops || {}) },
       bag: { ...initial.bag, ...(parsed.bag || {}) },
       alliance: {
@@ -134,7 +179,8 @@ export function useGameState() {
 
         // Buff multipliers
         const prodBoost = (prev.activeBuffs.prod_boost || 0) > now ? 1.6 : 1.0;
-        const moraleMult = 0.65 + (prev.morale / 100) * 0.55;
+        const mealMult = MEAL_TIERS[prev.mealTier || 'standard']?.prodMult ?? 1.0;
+        const moraleMult = (0.65 + (prev.morale / 100) * 0.55) * mealMult;
         const seoBonus = prev.heroes.seo_hee?.unlocked ? 1.15 : 1.0;
 
         // 1. Resource production & building upgrade completion
@@ -1225,6 +1271,15 @@ export function useGameState() {
         return { ...prev, bag: nextBag, resources: nextRes };
       }
 
+      // 1b. Stamina tonic
+      if (itemId === 'stamina_tonic') {
+        const curStam = typeof prev.stamina === 'number' ? prev.stamina : 120;
+        const nextStam = Math.min(120, curStam + 50 * qty);
+        sound.coin();
+        showToast(`개경 인삼탕 ×${qty} 복용! 성주 체력 ${nextStam}/120`);
+        return { ...prev, bag: nextBag, stamina: nextStam, staminaUpdatedAt: Date.now() };
+      }
+
       // 2. Special celadon treasure box
       if (itemId === 'celadon_box') {
         const eun = 150 * qty;
@@ -1390,41 +1445,64 @@ export function useGameState() {
     [showToast]
   );
 
-  const dispatchMarch = useCallback((tile: WorldTile) => {
-    setState((prev) => {
-      if (prev.marches.length >= 2) {
-        showToast('동시 행군 부대는 최대 2부대입니다.');
-        return prev;
+  const dispatchMarch = useCallback(
+    (
+      tile: WorldTile,
+      config?: {
+        heroes?: string[];
+        troopMix?: { infantry: number; cavalry: number; archer: number };
+        ratioLabel?: string;
       }
-      const totalTroops = Object.values(prev.troops).reduce((a, b) => a + b.count, 0);
-      if (totalTroops < 10) {
-        showToast('출병할 병력이 부족합니다.');
-        return prev;
-      }
-      const now = Date.now();
-      const marchSec = 14;
-      sound.drum();
-      showToast(`${tile.name}(으)로 부대 출병!`);
-      return {
-        ...prev,
-        marches: [
-          ...prev.marches,
-          {
-            id: 'm_' + now,
-            tileId: tile.id,
-            tileName: tile.name,
-            tileType: tile.type,
-            startAt: now,
-            arriveAt: now + marchSec * 1000,
-            returnAt: now + marchSec * 2 * 1000,
-            troopsSent: Math.min(totalTroops, 60),
-            heroes: prev.squad.slice(0, 3),
-            status: 'marching',
-          },
-        ],
-      };
-    });
-  }, [showToast]);
+    ) => {
+      setState((prev) => {
+        if (prev.marches.length >= 4) {
+          showToast('동시 행군 대열은 최대 4부대입니다.');
+          return prev;
+        }
+        const curStamina = typeof prev.stamina === 'number' ? prev.stamina : 120;
+        const staminaCost = tile.type === 'rice' || tile.type === 'wood' || tile.type === 'stone' || tile.type === 'iron' ? 5 : 10;
+        if (curStamina < staminaCost) {
+          showToast(`성주 체력이 부족합니다 (필요: ${staminaCost}). 인삼탕으로 보충하세요!`);
+          return prev;
+        }
+        const totalTroops = Object.values(prev.troops).reduce((a, b) => a + b.count, 0);
+        if (totalTroops < 10) {
+          showToast('출병할 병력이 부족합니다.');
+          return prev;
+        }
+        const sentCount = config?.troopMix
+          ? Math.max(10, config.troopMix.infantry + config.troopMix.cavalry + config.troopMix.archer)
+          : Math.min(totalTroops, 80);
+        const now = Date.now();
+        const marchSec = 14;
+        sound.drum();
+        showToast(`${tile.name}(으)로 부대 출정! (${config?.ratioLabel || '균형 편성'} · 체력 -${staminaCost})`);
+        return {
+          ...prev,
+          stamina: Math.max(0, curStamina - staminaCost),
+          staminaUpdatedAt: now,
+          marches: [
+            ...prev.marches,
+            {
+              id: 'm_' + now,
+              tileId: tile.id,
+              tileName: tile.name,
+              tileType: tile.type,
+              startAt: now,
+              arriveAt: now + marchSec * 1000,
+              returnAt: now + marchSec * 2 * 1000,
+              troopsSent: sentCount,
+              heroes: config?.heroes?.length ? config.heroes.slice(0, 3) : prev.squad.slice(0, 3),
+              troopMix: config?.troopMix,
+              ratioLabel: config?.ratioLabel,
+              status: 'marching',
+            },
+          ],
+        };
+      });
+    },
+    [showToast]
+  );
 
   const allianceAction = useCallback(
     (action: 'help' | 'help_all' | 'gift' | 'gift_all' | 'rally', rallyId?: string) => {
@@ -2171,6 +2249,559 @@ export function useGameState() {
     setState((prev) => (prev.chatUnread ? { ...prev, chatUnread: 0 } : prev));
   }, []);
 
+
+  // ============================================================
+  // v15 AUTHENTIC KINGSHOT SLG ACTIONS
+  // ============================================================
+
+  const upgradeHeroSkill = useCallback(
+    (heroId: string, track: 'conquest' | 'expedition', skillIdx: 0 | 1 | 2) => {
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked) return prev;
+        const levels: [number, number, number] =
+          track === 'conquest'
+            ? [...(hs.conquestSkillLevels || [1, 1, 1])] as [number, number, number]
+            : [...(hs.expeditionSkillLevels || [1, 1, 1])] as [number, number, number];
+        const curLv = levels[skillIdx];
+        if (curLv >= 5) {
+          showToast('이미 최고 스킬 레벨(Lv.5)입니다.');
+          return prev;
+        }
+        const manualKey = track === 'conquest' ? 'conquest_manual' : 'expedition_manual';
+        const cost = curLv * 2;
+        const owned = prev.bag[manualKey] || 0;
+        if (owned < cost) {
+          showToast(`${track === 'conquest' ? '정벌 교본' : '원정 교본'} ${cost}권이 필요합니다.`);
+          return prev;
+        }
+        levels[skillIdx] = curLv + 1;
+        sound.upgrade();
+        showToast(`${HEROES[heroId]?.name || '영웅'} ${track === 'conquest' ? '정벌' : '원정'} 스킬 Lv.${curLv + 1} 강화!`);
+        return {
+          ...prev,
+          bag: { ...prev.bag, [manualKey]: owned - cost },
+          heroes: {
+            ...prev.heroes,
+            [heroId]: {
+              ...hs,
+              ...(track === 'conquest' ? { conquestSkillLevels: levels } : { expeditionSkillLevels: levels }),
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const upgradeHeroGearSlot = useCallback(
+    (heroId: string, slot: HeroGearSlot, mode: 'enhance' | 'mastery') => {
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked) return prev;
+        const slots = hs.gearSlots ? { ...hs.gearSlots } : createDefaultHeroGearSlots(hs.gearLevel || 1);
+        const cur = { ...slots[slot] };
+        if (mode === 'enhance') {
+          if (cur.enhLevel >= 100) {
+            showToast('일반 강화 최고 단계(+100)에 도달했습니다.');
+            return prev;
+          }
+          const partCost = 2 + Math.floor(cur.enhLevel / 10);
+          const owned = prev.bag.gear_parts || 0;
+          if (owned < partCost) {
+            showToast(`장비 강화 부품 ${partCost}개가 필요합니다.`);
+            return prev;
+          }
+          cur.enhLevel += 1;
+          slots[slot] = cur;
+          sound.sword();
+          showToast(`장비 일반 강화 +${cur.enhLevel} 달성!`);
+          return {
+            ...prev,
+            bag: { ...prev.bag, gear_parts: owned - partCost },
+            heroes: { ...prev.heroes, [heroId]: { ...hs, gearSlots: slots } },
+          };
+        } else {
+          if (cur.masteryLevel >= 20) {
+            showToast('망치 마스터리 최고 단계(Lv.20)에 도달했습니다.');
+            return prev;
+          }
+          const hammerCost = (cur.masteryLevel + 1) * 10;
+          const owned = prev.bag.forgehammer || 0;
+          if (owned < hammerCost) {
+            showToast(`단조 망치 ${hammerCost}개가 필요합니다.`);
+            return prev;
+          }
+          cur.masteryLevel += 1;
+          slots[slot] = cur;
+          sound.victory();
+          showToast(`망치 마스터리 Lv.${cur.masteryLevel} 달성! (+ ${cur.masteryLevel * 10}% 배율)`);
+          return {
+            ...prev,
+            bag: { ...prev.bag, forgehammer: owned - hammerCost },
+            heroes: { ...prev.heroes, [heroId]: { ...hs, gearSlots: slots } },
+          };
+        }
+      });
+    },
+    [showToast]
+  );
+
+  const upgradeHeroExclusiveWeapon = useCallback(
+    (heroId: string) => {
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked || HEROES[heroId]?.rarity !== 'SSR') return prev;
+        const curLv = hs.exclusiveWeaponLevel || 0;
+        if (curLv >= 10) {
+          showToast('전용 무기 최고 단계(Lv.10)입니다.');
+          return prev;
+        }
+        const stoneCost = curLv + 2;
+        const owned = prev.bag.exclusive_stone || 0;
+        if (owned < stoneCost) {
+          showToast(`명장 전용 강화석 ${stoneCost}개가 필요합니다.`);
+          return prev;
+        }
+        sound.victory();
+        showToast(`${HEROES[heroId].name} 전용 무기 Lv.${curLv + 1} 강화!`);
+        return {
+          ...prev,
+          bag: { ...prev.bag, exclusive_stone: owned - stoneCost },
+          heroes: { ...prev.heroes, [heroId]: { ...hs, exclusiveWeaponLevel: curLv + 1 } },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const upgradeHeroStarSegment = useCallback(
+    (heroId: string, useUniversal = false) => {
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked) return prev;
+        if (hs.stars >= 5) {
+          showToast('이미 최고 성급(★★★★★)입니다.');
+          return prev;
+        }
+        const seg = hs.starSegments || 0;
+        const shardNeed = Math.max(2, hs.stars * 2);
+        let heroShards = hs.shards;
+        let uniShards = prev.bag.universal_shard || 0;
+        if (heroShards >= shardNeed) {
+          heroShards -= shardNeed;
+        } else if (useUniversal && heroShards + uniShards >= shardNeed) {
+          const deficit = shardNeed - heroShards;
+          heroShards = 0;
+          uniShards -= deficit;
+        } else {
+          showToast(`승급 칸 돌파에 조각 ${shardNeed}개가 필요합니다.`);
+          return prev;
+        }
+        const nextSeg = seg + 1;
+        const starUp = nextSeg >= 6;
+        sound.victory();
+        showToast(
+          starUp
+            ? `${HEROES[heroId]?.name || '영웅'} ★${hs.stars + 1} 성급 승급 완료!`
+            : `${HEROES[heroId]?.name || '영웅'} 성급 조각 ${nextSeg}/6 완료!`
+        );
+        return {
+          ...prev,
+          bag: { ...prev.bag, universal_shard: uniShards },
+          heroes: {
+            ...prev.heroes,
+            [heroId]: {
+              ...hs,
+              shards: heroShards,
+              stars: starUp ? hs.stars + 1 : hs.stars,
+              starSegments: starUp ? 0 : nextSeg,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const toggleDrillCampHero = useCallback(
+    (heroId: string) => {
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked) return prev;
+        const info = getDrillCampInfo(prev);
+        if (info.instructors.some((i) => i.id === heroId)) {
+          showToast('상위 5인 훈련 교관은 자동으로 기준 레벨이 됩니다.');
+          return prev;
+        }
+        const curSlots = [...info.slots];
+        if (curSlots.includes(heroId)) {
+          sound.tap();
+          showToast(`${HEROES[heroId]?.name} 훈련소 배치 해제`);
+          return { ...prev, drillCampSlots: curSlots.filter((id) => id !== heroId) };
+        }
+        if (curSlots.length >= info.maxSlots) {
+          showToast(`훈련소 슬롯(최대 ${info.maxSlots}칸)이 가득 찼습니다.`);
+          return prev;
+        }
+        sound.upgrade();
+        showToast(`${HEROES[heroId]?.name} 훈련소 배치! 무료로 Lv.${info.syncLevel} 동기화!`);
+        return { ...prev, drillCampSlots: [...curSlots, heroId] };
+      });
+    },
+    [showToast]
+  );
+
+  const resetHeroLevel = useCallback(
+    (heroId: string) => {
+      setState((prev) => {
+        const hs = prev.heroes[heroId];
+        if (!hs || !hs.unlocked || hs.level <= 1) {
+          showToast('이미 Lv.1 영웅입니다.');
+          return prev;
+        }
+        const refundBooks = (hs.level - 1) * 2;
+        sound.coin();
+        showToast(`${HEROES[heroId]?.name} 레벨 초기화! 병법 서책 +${refundBooks}권 100% 반환!`);
+        return {
+          ...prev,
+          bag: { ...prev.bag, xp_book: (prev.bag.xp_book || 0) + refundBooks },
+          heroes: { ...prev.heroes, [heroId]: { ...hs, level: 1 } },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const refillStamina = useCallback(
+    (mode: 'item' | 'eunbyeong') => {
+      setState((prev) => {
+        const cur = typeof prev.stamina === 'number' ? prev.stamina : 120;
+        if (cur >= 120) {
+          showToast('성주 체력이 이미 가득 찼습니다 (120/120).');
+          return prev;
+        }
+        if (mode === 'item') {
+          const tonics = prev.bag.stamina_tonic || 0;
+          if (tonics < 1) {
+            showToast('개경 인삼탕이 부족합니다.');
+            return prev;
+          }
+          const next = Math.min(120, cur + 50);
+          sound.coin();
+          showToast(`개경 인삼탕 복용! 성주 체력 ${next}/120`);
+          return {
+            ...prev,
+            stamina: next,
+            staminaUpdatedAt: Date.now(),
+            bag: { ...prev.bag, stamina_tonic: tonics - 1 },
+          };
+        } else {
+          if (prev.resources.eunbyeong < 30) {
+            showToast('은병 30이 필요합니다.');
+            return prev;
+          }
+          const next = Math.min(120, cur + 50);
+          sound.coin();
+          showToast(`은병으로 체력 +50 보충! (${next}/120)`);
+          return {
+            ...prev,
+            stamina: next,
+            staminaUpdatedAt: Date.now(),
+            resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong - 30 },
+          };
+        }
+      });
+    },
+    [showToast]
+  );
+
+  const runIntelMission = useCallback(
+    (missionId: string) => {
+      setState((prev) => {
+        const missions = prev.intelMissions || createInitialIntelMissions();
+        const target = missions.find((m) => m.id === missionId);
+        if (!target || target.status === 'claimed') return prev;
+        if (target.status === 'available') {
+          const curStam = typeof prev.stamina === 'number' ? prev.stamina : 120;
+          if (curStam < target.staminaCost) {
+            showToast(`성주 체력이 ${target.staminaCost} 필요합니다.`);
+            return prev;
+          }
+          sound.drum();
+          showToast(`정찰탑 첩보 [${target.title}] 토벌 완료! 보상을 수령하세요.`);
+          return {
+            ...prev,
+            stamina: curStam - target.staminaCost,
+            staminaUpdatedAt: Date.now(),
+            intelMissions: missions.map((m) => (m.id === missionId ? { ...m, status: 'completed' as const } : m)),
+          };
+        }
+        // Claim completed
+        const nextBag = { ...prev.bag };
+        const nextRes = { ...prev.resources };
+        const nextHeroes = { ...prev.heroes };
+        if (target.rewards.hammers) nextBag.forgehammer = (nextBag.forgehammer || 0) + target.rewards.hammers;
+        if (target.rewards.speedups) nextBag.speedup_1m = (nextBag.speedup_1m || 0) + target.rewards.speedups;
+        if (target.rewards.rice) nextRes.rice += target.rewards.rice;
+        if (target.rewards.iron) nextRes.iron += target.rewards.iron;
+        if (target.rewards.shards && target.rewards.heroId && nextHeroes[target.rewards.heroId]) {
+          const h = nextHeroes[target.rewards.heroId];
+          nextHeroes[target.rewards.heroId] = { ...h, shards: h.shards + target.rewards.shards };
+        }
+        sound.victory();
+        showToast(`첩보 보상 수령 완료! [${target.title}]`);
+        return {
+          ...prev,
+          bag: nextBag,
+          resources: nextRes,
+          heroes: nextHeroes,
+          intelMissions: missions.map((m) => (m.id === missionId ? { ...m, status: 'claimed' as const } : m)),
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimAllIntelMissions = useCallback(() => {
+    setState((prev) => {
+      const missions = prev.intelMissions || createInitialIntelMissions();
+      const ready = missions.filter((m) => m.status === 'completed');
+      if (ready.length === 0) {
+        showToast('수령할 완료된 첩보 임무가 없습니다.');
+        return prev;
+      }
+      const nextBag = { ...prev.bag };
+      const nextRes = { ...prev.resources };
+      const nextHeroes = { ...prev.heroes };
+      for (const t of ready) {
+        if (t.rewards.hammers) nextBag.forgehammer = (nextBag.forgehammer || 0) + t.rewards.hammers;
+        if (t.rewards.speedups) nextBag.speedup_1m = (nextBag.speedup_1m || 0) + t.rewards.speedups;
+        if (t.rewards.rice) nextRes.rice += t.rewards.rice;
+        if (t.rewards.iron) nextRes.iron += t.rewards.iron;
+        if (t.rewards.shards && t.rewards.heroId && nextHeroes[t.rewards.heroId]) {
+          const h = nextHeroes[t.rewards.heroId];
+          nextHeroes[t.rewards.heroId] = { ...h, shards: h.shards + t.rewards.shards };
+        }
+      }
+      sound.victory();
+      showToast(`완료된 첩보 ${ready.length}건 보상 일괄 수령!`);
+      return {
+        ...prev,
+        bag: nextBag,
+        resources: nextRes,
+        heroes: nextHeroes,
+        intelMissions: missions.map((m) => (m.status === 'completed' ? { ...m, status: 'claimed' as const } : m)),
+      };
+    });
+  }, [showToast]);
+
+  const refreshArenaOpponents = useCallback(() => {
+    setState((prev) => {
+      const squadPower = prev.squad.reduce((sum, id) => sum + getHeroStats(id, prev).power, 0);
+      sound.tap();
+      showToast('경기장 대결 상대를 무료 갱신했습니다!');
+      return {
+        ...prev,
+        arenaOpponents: generateArenaOpponents(squadPower, prev.arenaRank),
+      };
+    });
+  }, [showToast]);
+
+  const challengeArenaOpponent = useCallback(
+    (opponentId: string): { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null => {
+      let result: { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null = null;
+      setState((prev) => {
+        const attempts = typeof prev.arenaAttemptsLeft === 'number' ? prev.arenaAttemptsLeft : 5;
+        if (attempts <= 0) {
+          showToast('오늘의 무료 경기장 도전 횟수(5/5)를 모두 사용했습니다.');
+          return prev;
+        }
+        const opps = prev.arenaOpponents || generateArenaOpponents(12000, prev.arenaRank);
+        const opp = opps.find((o) => o.id === opponentId);
+        if (!opp) return prev;
+        const squadPower = prev.squad.reduce((sum, id) => sum + getHeroStats(id, prev).power, 0);
+        const won = squadPower * 1.08 >= opp.power;
+        const newRank = won ? Math.min(prev.arenaRank, opp.rank) : prev.arenaRank;
+        const coinsGain = won ? opp.rewardCoins : Math.round(opp.rewardCoins * 0.4);
+        const ptsGain = won ? opp.rewardPoints : 5;
+        result = { won, opponentName: opp.name, coins: coinsGain, points: ptsGain, newRank };
+        if (won) sound.victory();
+        else sound.drum();
+        return {
+          ...prev,
+          arenaAttemptsLeft: attempts - 1,
+          arenaRank: newRank,
+          arenaPoints: prev.arenaPoints + ptsGain,
+          arenaCoins: (prev.arenaCoins || 0) + coinsGain,
+          arenaOpponents: generateArenaOpponents(squadPower, newRank),
+        };
+      });
+      return result;
+    },
+    [showToast]
+  );
+
+  const buyArenaShopItem = useCallback(
+    (itemId: string) => {
+      setState((prev) => {
+        const item = ARENA_SHOP_ITEMS.find((i) => i.id === itemId);
+        if (!item) return prev;
+        const coins = prev.arenaCoins || 0;
+        if (coins < item.cost) {
+          showToast(`경기장 주화가 ${item.cost}개 필요합니다.`);
+          return prev;
+        }
+        const nextBag = { ...prev.bag };
+        if (itemId === 'arena_mythic_gear') {
+          nextBag.gear_parts = (nextBag.gear_parts || 0) + 10;
+          nextBag.forgehammer = (nextBag.forgehammer || 0) + 10;
+        } else if (itemId === 'arena_forgehammers') {
+          nextBag.forgehammer = (nextBag.forgehammer || 0) + 15;
+        } else if (itemId === 'arena_ssr_shards') {
+          nextBag.universal_shard = (nextBag.universal_shard || 0) + 5;
+        }
+        sound.coin();
+        showToast(`[${item.name}] 교환 완료!`);
+        return {
+          ...prev,
+          arenaCoins: coins - item.cost,
+          bag: nextBag,
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const supportAllianceBanner = useCallback(() => {
+    setState((prev) => {
+      const built = prev.alliance.bannersBuilt ?? 14;
+      const max = prev.alliance.bannersMax ?? 20;
+      if (built >= max) {
+        showToast('연맹 깃발이 이미 최대 확장에 도달했습니다!');
+        return prev;
+      }
+      if (prev.resources.wood < 250 || prev.resources.stone < 150) {
+        showToast('깃발 건설 지원에 목재 250 · 석재 150이 필요합니다.');
+        return prev;
+      }
+      sound.upgrade();
+      showToast(`연맹 깃발 건설 지원 완료! (${built + 1}/${max}) · 연맹 주화 +180`);
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          wood: prev.resources.wood - 250,
+          stone: prev.resources.stone - 150,
+        },
+        alliance: {
+          ...prev.alliance,
+          bannersBuilt: built + 1,
+          points: prev.alliance.points + 180,
+          power: (prev.alliance.power || 1284500) + 8500,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const setAllianceAutoJoin = useCallback(
+    (enabled: boolean, heroId?: string) => {
+      setState((prev) => {
+        sound.tap();
+        const nextHero = heroId || prev.alliance.autoJoinHeroId || 'gang_gamchan';
+        showToast(
+          enabled
+            ? `자동 집결 참여 ON (합류 주장: ${HEROES[nextHero]?.name || '강감찬'})`
+            : '자동 집결 참여 OFF'
+        );
+        return {
+          ...prev,
+          alliance: {
+            ...prev.alliance,
+            autoJoinEnabled: enabled,
+            autoJoinHeroId: nextHero,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const setMealTier = useCallback(
+    (tier: MealTier) => {
+      setState((prev) => {
+        const prevTier = prev.mealTier || 'standard';
+        if (prevTier === tier) return prev;
+        const prevBonus = MEAL_TIERS[prevTier].moraleBonus;
+        const nextBonus = MEAL_TIERS[tier].moraleBonus;
+        const nextMorale = Math.max(25, Math.min(100, prev.morale - prevBonus + nextBonus));
+        const nextHealth = Math.max(40, Math.min(100, prev.health - MEAL_TIERS[prevTier].healthBonus + MEAL_TIERS[tier].healthBonus));
+        sound.upgrade();
+        showToast(`취사장 식단 변경: [${MEAL_TIERS[tier].name}] · 민심 ${Math.round(nextMorale)}%`);
+        return {
+          ...prev,
+          mealTier: tier,
+          morale: nextMorale,
+          health: nextHealth,
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const autoAssignWorkers = useCallback(() => {
+    setState((prev) => {
+      const workIds: BuildingId[] = ['farm', 'sawmill', 'quarry', 'mine'];
+      let remaining = prev.totalVillagers;
+      const nextBuildings = { ...prev.buildings };
+      // Reset first
+      for (const id of workIds) {
+        nextBuildings[id] = { ...nextBuildings[id], workers: 0 };
+      }
+      // Distribute evenly across built resource buildings (or up to 4 each)
+      let assignedTotal = 0;
+      for (let round = 0; round < 4 && remaining > 0; round++) {
+        for (const id of workIds) {
+          if (remaining <= 0) break;
+          const b = nextBuildings[id];
+          const maxW = BUILDINGS[id].maxWorkers || 4;
+          if (b.workers < maxW) {
+            nextBuildings[id] = { ...b, workers: b.workers + 1 };
+            remaining--;
+            assignedTotal++;
+          }
+        }
+      }
+      sound.upgrade();
+      showToast(`백성 ${assignedTotal}명 작업장 자동 배치 완료!`);
+      return { ...prev, buildings: nextBuildings };
+    });
+  }, [showToast]);
+
+  const treatSickVillagers = useCallback(() => {
+    setState((prev) => {
+      const sick = prev.sickVillagers || 0;
+      if (sick <= 0) {
+        showToast('현재 치료가 필요한 병든 백성이 없습니다.');
+        return prev;
+      }
+      const riceCost = sick * 60;
+      if (prev.resources.rice < riceCost) {
+        showToast(`혜민국 약재비(미곡 ${riceCost})가 부족합니다.`);
+        return prev;
+      }
+      sound.victory();
+      showToast(`혜민국에서 병든 백성 ${sick}명 완치! 건강도 +6% · 민심 +4%`);
+      return {
+        ...prev,
+        sickVillagers: 0,
+        resources: { ...prev.resources, rice: prev.resources.rice - riceCost },
+        health: Math.min(100, prev.health + 6),
+        morale: Math.min(100, prev.morale + 4),
+      };
+    });
+  }, [showToast]);
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -2228,6 +2859,23 @@ export function useGameState() {
     joinChatRally,
     markChatRead,
     expandWorldZone,
+    upgradeHeroSkill,
+    upgradeHeroGearSlot,
+    upgradeHeroExclusiveWeapon,
+    upgradeHeroStarSegment,
+    toggleDrillCampHero,
+    resetHeroLevel,
+    refillStamina,
+    runIntelMission,
+    claimAllIntelMissions,
+    refreshArenaOpponents,
+    challengeArenaOpponent,
+    buyArenaShopItem,
+    supportAllianceBanner,
+    setAllianceAutoJoin,
+    setMealTier,
+    autoAssignWorkers,
+    treatSickVillagers,
     toggleSound,
     resetGame,
   };

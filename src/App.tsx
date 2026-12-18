@@ -14,6 +14,7 @@ import { TavernModal } from './components/TavernModal';
 import { TrainingModal } from './components/TrainingModal';
 import { AcademyModal } from './components/AcademyModal';
 import { HospitalModal } from './components/HospitalModal';
+import { SurvivorsModal } from './components/SurvivorsModal';
 import { AllianceView } from './components/AllianceView';
 import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
@@ -48,6 +49,7 @@ export default function App() {
   const [trainingClass, setTrainingClass] = useState<'infantry' | 'archer' | 'cavalry' | null>(null);
   const [showAcademy, setShowAcademy] = useState(false);
   const [showHospital, setShowHospital] = useState(false);
+  const [showSurvivors, setShowSurvivors] = useState(false);
 
   useEffect(() => {
     sound.setEnabled(game.state.soundEnabled);
@@ -132,7 +134,7 @@ export default function App() {
               bgmEnabled={bgmEnabled}
               onToggleSound={game.toggleSound}
               onToggleBgm={() => { setBgmEnabled((v) => !v); sound.tap(); }}
-              onOpenEdicts={() => setSelectedBuilding('gwana')}
+              onOpenEdicts={() => setShowSurvivors(true)}
               onOpenProfile={() => setShowProfile(true)}
               onOpenVip={() => setShowVip(true)}
               onOpenMail={() => setShowMail(true)}
@@ -172,6 +174,9 @@ export default function App() {
                   onMarkReportsRead={game.markMarchReportsRead}
                   onOpenCastleBattle={() => setShowCastleBattle(true)}
                   onExpandZone={game.expandWorldZone}
+                  onRefillStamina={game.refillStamina}
+                  onRunIntelMission={game.runIntelMission}
+                  onClaimAllIntel={game.claimAllIntelMissions}
                 />
               )}
 
@@ -182,6 +187,9 @@ export default function App() {
                   onStageWin={game.recordConquestVictory}
                   onArenaWin={game.recordArenaVictory}
                   onClaimIdle={game.claimConquestIdle}
+                  onRefreshArenaOpponents={game.refreshArenaOpponents}
+                  onChallengeArenaOpponent={game.challengeArenaOpponent}
+                  onBuyArenaShopItem={game.buyArenaShopItem}
                 />
               )}
 
@@ -189,6 +197,12 @@ export default function App() {
                 <HeroesView
                   state={game.state}
                   onUpgradeHero={game.upgradeHero}
+                  onUpgradeHeroSkill={game.upgradeHeroSkill}
+                  onUpgradeHeroGearSlot={game.upgradeHeroGearSlot}
+                  onUpgradeExclusiveWeapon={game.upgradeHeroExclusiveWeapon}
+                  onUpgradeStarSegment={game.upgradeHeroStarSegment}
+                  onToggleDrillCamp={game.toggleDrillCampHero}
+                  onResetHeroLevel={game.resetHeroLevel}
                   onOpenTavern={() => setShowTavern(true)}
                 />
               )}
@@ -202,6 +216,8 @@ export default function App() {
                   state={game.state}
                   onAction={game.allianceAction}
                   onDonateTech={game.donateAllianceTech}
+                  onSupportBanner={game.supportAllianceBanner}
+                  onSetAutoJoin={game.setAllianceAutoJoin}
                 />
               )}
 
@@ -314,6 +330,20 @@ export default function App() {
                 onClose={() => setShowAcademy(false)}
                 onStartResearch={game.startResearch}
                 onSpeedupResearch={game.speedupResearch}
+              />
+            )}
+
+            {/* v15 Kingshot Survivors & Cookhouse Modal (영지 백성 관리 & 취사장) */}
+            {showSurvivors && (
+              <SurvivorsModal
+                state={game.state}
+                onClose={() => setShowSurvivors(false)}
+                onSetMealTier={game.setMealTier}
+                onAssignWorker={game.assignWorker}
+                onAutoAssign={game.autoAssignWorkers}
+                onTreatSick={game.treatSickVillagers}
+                onOpenEdicts={() => setSelectedBuilding('gwana')}
+                onOpenHospital={() => setShowHospital(true)}
               />
             )}
 

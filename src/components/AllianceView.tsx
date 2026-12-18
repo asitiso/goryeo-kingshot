@@ -1,20 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import {
   Crown,
+  Flag,
   Flame,
   Gift,
   HandHelping,
+  MapPin,
   Shield,
   Sparkles,
   Swords,
   Users,
 } from 'lucide-react';
-import { ALLIANCE_TECH_DEFS, formatNum, formatSec } from '../data/gameData';
+import {
+  ALLIANCE_ROSTER_MEMBERS,
+  ALLIANCE_TECH_DEFS,
+  HEROES,
+  HERO_LIST,
+  formatNum,
+  formatSec,
+  getHeroDualSkills,
+} from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
-type AllianceSubTab = 'chest' | 'tech' | 'rally';
+type AllianceSubTab = 'main' | 'territory' | 'tech' | 'members';
 
 const ALLIANCE_CHEST_ITEMS = [
   { id: 'c1', title: '거란 요새 토벌 보물함', from: '강감찬 장군', reward: '은병 ×45 · 가속령 ×1 · 미곡 650' },
@@ -26,9 +36,11 @@ export const AllianceView: React.FC<{
   state: GameState;
   onAction: (action: 'help' | 'help_all' | 'gift' | 'gift_all' | 'rally', rallyId?: string) => void;
   onDonateTech: (techId: string, mode: 'resource' | 'eunbyeong') => void;
-}> = ({ state, onAction, onDonateTech }) => {
+  onSupportBanner: () => void;
+  onSetAutoJoin: (enabled: boolean, heroId?: string) => void;
+}> = ({ state, onAction, onDonateTech, onSupportBanner, onSetAutoJoin }) => {
   const al = state.alliance;
-  const [subTab, setSubTab] = useState<AllianceSubTab>('chest');
+  const [subTab, setSubTab] = useState<AllianceSubTab>('main');
   const [tickSec, setTickSec] = useState(0);
 
   useEffect(() => {
@@ -39,34 +51,40 @@ export const AllianceView: React.FC<{
   const alliancePower = al.power ?? 1284500;
   const allianceRank = al.rank ?? 3;
   const techs = al.techs || {};
+  const bannersBuilt = al.bannersBuilt ?? 14;
+  const bannersMax = al.bannersMax ?? 20;
+  const autoJoinOn = al.autoJoinEnabled ?? true;
+  const autoHeroId = al.autoJoinHeroId || 'gang_gamchan';
+  const autoHeroDef = HEROES[autoHeroId] || HERO_LIST[0];
+  const autoHeroJoiner = getHeroDualSkills(autoHeroDef.id).expedition[0];
+  const unlockedHeroes = HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked);
 
   return (
     <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden">
-      {/* Kingshot Carved-Oak & Cream-Parchment Alliance Header */}
+      {/* Carved-Oak Alliance Header */}
       <div className="ks-wood-header px-3 pt-2.5 pb-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            {/* Carved Shield Crest */}
-            <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-b from-[#d99b38] via-[#a86a19] to-[#6b3c08] border-2 border-[#ffe38f] shadow-[0_3px_0_#2b1506] flex flex-col items-center justify-center shrink-0">
-              <Shield className="w-5 h-5 text-[#fff6dc] drop-shadow" />
-              <span className="text-[9.5px] font-black text-[#fff8e0] game-outline-sm leading-none mt-0.5">
+            <div className="relative w-11 h-11 rounded-2xl bg-gradient-to-b from-[#d99b38] via-[#a86a19] to-[#6b3c08] border-2 border-[#ffe38f] shadow-[0_3px_0_#2b1506] flex flex-col items-center justify-center shrink-0">
+              <Shield className="w-4 h-4 text-[#fff6dc] drop-shadow" />
+              <span className="text-[9px] font-black text-[#fff8e0] game-outline-sm leading-none mt-0.5">
                 {al.tag}
               </span>
-              <span className="absolute -bottom-1 -right-1 px-1 py-0.5 rounded-md bg-[#3a1d08] border border-[#ffd95e] text-[8.5px] font-black text-[#ffe078] leading-none">
+              <span className="absolute -bottom-1 -right-1 px-1 py-0.5 rounded-md bg-[#3a1d08] border border-[#ffd95e] text-[8px] font-black text-[#ffe078] leading-none">
                 Lv.{al.level}
               </span>
             </div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="font-serif-kr text-[14px] font-black text-[#fff6df] game-outline-sm truncate">
+                <h2 className="font-serif-kr text-[13.5px] font-black text-[#fff6df] game-outline-sm truncate">
                   {al.name}
                 </h2>
                 <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#ffd95e] to-[#d4890d] border border-[#6e3f04] text-[9px] font-black text-[#2e1603] leading-none shrink-0">
-                  순위 #{allianceRank}
+                  #{allianceRank}
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-1 text-[10.5px] font-bold text-[#f3dfb8]">
+              <div className="flex items-center gap-2 mt-0.5 text-[10px] font-bold text-[#f3dfb8]">
                 <span className="flex items-center gap-0.5">
                   <Users className="w-3 h-3 text-[#ffd95e]" />
                   {al.members}/{al.maxMembers}
@@ -79,67 +97,23 @@ export const AllianceView: React.FC<{
             </div>
           </div>
 
-          {/* Alliance Coins Pill */}
           <div className="flex flex-col items-end shrink-0">
-            <div className="flex items-center gap-1 px-2 py-1 rounded-full ks-res-pill">
-              <Crown className="w-3.5 h-3.5 text-[#ffd95e]" />
-              <span className="text-[11px] font-black text-[#ffe68a] game-outline-sm tabular-nums">
-                {formatNum(al.points)}
-              </span>
+            <div className="px-2 py-1 rounded-xl ks-res-pill flex items-center gap-1">
+              <span className="text-xs">🪙</span>
+              <span className="text-[11px] font-black text-[#ffe68a] tabular-nums">{formatNum(al.points)}</span>
             </div>
-            <span className="text-[9px] font-bold text-[#e6cfa3] mt-0.5">연맹 주화</span>
+            <span className="text-[8.5px] font-bold text-[#e5cfa8] mt-0.5">연맹 주화</span>
           </div>
         </div>
 
-        {/* Territory Buff Parchment Strip */}
-        <div className="mt-2 px-2.5 py-1 rounded-lg bg-[#f6ecd6]/95 border border-[#c8a873] text-[10px] font-extrabold text-[#5c3614] flex items-center justify-between gap-1.5 shadow-inner">
-          <div className="flex items-center gap-1 min-w-0 truncate">
-            <Sparkles className="w-3.5 h-3.5 text-[#b56a0e] shrink-0" />
-            <span className="truncate">영토 버프: {al.territoryBuff}</span>
-          </div>
-          <span className="text-[9.5px] font-black text-[#248732] shrink-0">적용 중</span>
-        </div>
-      </div>
-
-      {/* Big Chunky Emerald Help All Banner */}
-      <div className="px-3 pt-2.5 pb-1.5 shrink-0">
-        <button
-          onClick={() => onAction('help_all')}
-          className="relative w-full py-2.5 px-3.5 rounded-2xl ks-btn-green flex items-center justify-between gap-2 cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#1a6b26]/70 border border-[#a8f5b2]/60 flex items-center justify-center shrink-0">
-              <HandHelping className="w-5 h-5 text-white" />
-            </div>
-            <div className="text-left leading-tight">
-              <div className="text-[13px] font-black text-white">전체 도움 (Help All)</div>
-              <div className="text-[10px] font-bold text-[#dfffe4]">
-                연맹원 건설·연구 즉시 가속 · 연맹 주화 +200/명
-              </div>
-            </div>
-          </div>
-
-          <span
-            className={[
-              'min-w-[28px] h-[28px] px-1.5 rounded-full flex items-center justify-center text-[12px] font-black border-2 shadow-sm shrink-0',
-              al.helpsAvailable > 0
-                ? 'bg-[#e04338] border-[#fff5dc] text-white animate-pulse'
-                : 'bg-[#2a6e34] border-[#7ed98b] text-[#d6ffdc]',
-            ].join(' ')}
-          >
-            {al.helpsAvailable}
-          </span>
-        </button>
-      </div>
-
-      {/* Kingshot Sub-Tabs: 보물상자 | 기술 기부 | 전쟁 / 집결 */}
-      <div className="px-3 pb-2 shrink-0">
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl ks-card-inset">
+        {/* 4 Authentic Kingshot Alliance Sub-tabs */}
+        <div className="grid grid-cols-4 gap-1 mt-2.5">
           {(
             [
-              { id: 'chest', label: '보물상자', badge: al.giftsAvailable, icon: Gift },
-              { id: 'tech', label: '기술 기부', badge: 0, icon: Sparkles },
-              { id: 'rally', label: '전쟁 / 집결', badge: al.rallies.filter((r) => !r.joined).length, icon: Swords },
+              { id: 'main' as const, label: '보물·집결', icon: Swords },
+              { id: 'territory' as const, label: '연맹 영토', icon: Flag },
+              { id: 'tech' as const, label: '연맹 과학', icon: Sparkles },
+              { id: 'members' as const, label: '맹원 R1~5', icon: Users },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -147,135 +121,314 @@ export const AllianceView: React.FC<{
             return (
               <button
                 key={tab.id}
+                data-testid={`alliance-tab-${tab.id}`}
                 onClick={() => {
                   sound.tap();
                   setSubTab(tab.id);
                 }}
                 className={[
-                  'relative py-2 px-1.5 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer',
-                  active ? 'ks-btn-gold text-[#361c04]' : 'text-[#63452a] hover:bg-[#f6ecd6]/60',
+                  'py-1.5 px-1 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all',
+                  active
+                    ? 'ks-btn-gold'
+                    : 'bg-[#3e2412]/80 border border-[#8f6439] text-[#f3dfb8]',
                 ].join(' ')}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <Icon className="w-3 h-3 shrink-0" />
                 <span className="truncate">{tab.label}</span>
-                {tab.badge > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#e04338] border border-[#fff5dc] text-[9px] font-black text-white flex items-center justify-center">
-                    {tab.badge}
-                  </span>
-                )}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Scrollable Sub-Tab Content */}
-      <div className="flex-1 overflow-y-auto no-scrollbar px-3 pb-4 space-y-2.5">
-        {subTab === 'chest' && (
+      {/* Sub-tab Body */}
+      <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5 pb-4">
+        {/* ============================================================
+            TAB 1: 보물 · 집결 · 자동 집결 참여 (Auto-Join)
+           ============================================================ */}
+        {subTab === 'main' && (
           <>
-            <div className="ks-card rounded-2xl p-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-11 h-11 rounded-xl ks-card-inset flex items-center justify-center shrink-0">
-                  <AssetImg assetKey="icon_chest" alt="연맹 보물상자" className="w-8 h-8 object-contain" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-black text-[#2d1b0e]">
-                    연맹 선물 보물상자 ({al.giftsAvailable}개 대기)
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#63452a]">
-                    은병 · 파발 가속령 · 미곡/목재 즉시 지급
-                  </div>
-                </div>
-              </div>
+            {/* Quick Help All + Gift All */}
+            <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={() => onAction('gift_all')}
-                disabled={al.giftsAvailable < 1}
+                disabled={al.helpsAvailable <= 0}
+                onClick={() => onAction('help_all')}
                 className={[
-                  'px-3.5 py-2 rounded-xl text-[11.5px] shrink-0 cursor-pointer',
-                  al.giftsAvailable > 0 ? 'ks-btn-green' : 'ks-card-inset text-[#8c7253] font-bold',
+                  'py-2.5 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer',
+                  al.helpsAvailable > 0 ? 'ks-btn-green' : 'ks-card-inset text-[#8a6a45]',
                 ].join(' ')}
               >
-                일괄 수령
+                <HandHelping className="w-4 h-4" />
+                <span>전체 도움 ({al.helpsAvailable})</span>
+              </button>
+              <button
+                disabled={al.giftsAvailable <= 0}
+                onClick={() => onAction('gift_all')}
+                className={[
+                  'py-2.5 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer',
+                  al.giftsAvailable > 0 ? 'ks-btn-gold' : 'ks-card-inset text-[#8a6a45]',
+                ].join(' ')}
+              >
+                <Gift className="w-4 h-4" />
+                <span>보물 일괄 수령 ({al.giftsAvailable})</span>
               </button>
             </div>
 
-            {al.giftsAvailable > 0 ? (
-              ALLIANCE_CHEST_ITEMS.slice(0, Math.max(1, al.giftsAvailable)).map((chest) => (
-                <div key={chest.id} className="ks-card rounded-xl p-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#f5e3be] border border-[#c8a873] flex items-center justify-center shrink-0">
-                      <AssetImg assetKey="icon_celadon" alt="보물" className="w-7 h-7 object-contain" />
+            {/* Authentic Kingshot Auto-Join Rally Card (자동 집결 참여) */}
+            <div className="ks-panel rounded-2xl p-3 space-y-2 border-2 border-[#d9a441]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                    <Flame className="w-4 h-4 text-[#d9382b]" />
+                    <span>자동 집결 참여 (Auto-Join)</span>
+                  </div>
+                  <p className="text-[9.5px] font-bold text-[#63452a]">
+                    오프라인 상태에서도 연맹 집결에 1번 주장 영웅으로 자동 합류합니다.
+                  </p>
+                </div>
+                <button
+                  data-testid="alliance-autojoin-toggle"
+                  onClick={() => onSetAutoJoin(!autoJoinOn, autoHeroDef.id)}
+                  className={[
+                    'px-3 py-1.5 rounded-xl text-[10.5px] font-black shrink-0 cursor-pointer',
+                    autoJoinOn ? 'ks-btn-green' : 'ks-btn-wood text-[#f3dfb8]',
+                  ].join(' ')}
+                >
+                  {autoJoinOn ? 'ON 활성화' : 'OFF 꺼짐'}
+                </button>
+              </div>
+
+              {/* Selectable Joiner Captain Hero */}
+              <div className="ks-card-inset rounded-xl p-2 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-black text-[#3b2412]">
+                  <span>합류 주장 영웅 (원정 1스킬 적용):</span>
+                  <span className="text-[#1d7366]">{autoHeroJoiner.joinerBadge}</span>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {unlockedHeroes.map((h) => {
+                    const isSel = h.id === autoHeroDef.id;
+                    return (
+                      <button
+                        key={h.id}
+                        onClick={() => onSetAutoJoin(autoJoinOn, h.id)}
+                        className={[
+                          'px-2 py-1 rounded-lg text-[9.5px] font-black shrink-0 flex items-center gap-1 border cursor-pointer',
+                          isSel
+                            ? 'bg-[#fff6dc] border-[#f5b427] text-[#2d1b0e]'
+                            : 'bg-[#f3e3c2] border-[#b98d4b] text-[#63452a]',
+                        ].join(' ')}
+                      >
+                        <div className="w-4 h-4 rounded overflow-hidden">
+                          <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
+                        </div>
+                        <span>{h.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Active Rallies */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-black text-[#5c3a1e] px-0.5">진행 중인 연맹 집결</div>
+              {al.rallies.map((r) => {
+                const remain = Math.max(15, r.endsInSec - tickSec);
+                return (
+                  <div key={r.id} className="ks-panel rounded-2xl p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#b52a20] border-2 border-[#ffd95e] flex items-center justify-center shrink-0">
+                          <Swords className="w-4 h-4 text-[#ffe478]" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-black text-[#2d1b0e] truncate">{r.target}</div>
+                          <div className="text-[10px] font-bold text-[#63452a]">
+                            집결장: {r.leader} · 총 전투력 {formatNum(r.power)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="px-2 py-1 rounded-lg bg-[#59120c] border border-[#e04a3d] text-[10px] font-black text-[#ffe68a] tabular-nums shrink-0">
+                        {formatSec(remain)}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-black text-[#2d1b0e] truncate">{chest.title}</div>
-                      <div className="text-[10px] text-[#7d5125] font-bold">보낸 맹원: {chest.from}</div>
-                      <div className="text-[9.5px] text-[#248732] font-extrabold mt-0.5">{chest.reward}</div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div className="flex-1">
+                        <div className="flex justify-between text-[9.5px] font-bold text-[#63452a] mb-0.5">
+                          <span>집결 병력 현황</span>
+                          <span>{r.joined ? '4/5 부대 합류' : '3/5 부대 대기'}</span>
+                        </div>
+                        <div className="h-2 rounded-full ks-card-inset overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#f5b427] to-[#e04338] transition-all"
+                            style={{ width: r.joined ? '82%' : '62%' }}
+                          />
+                        </div>
+                      </div>
+                      <button
+                        disabled={r.joined}
+                        onClick={() => onAction('rally', r.id)}
+                        className={[
+                          'px-3.5 py-2 rounded-xl text-[11px] shrink-0 cursor-pointer',
+                          r.joined ? 'ks-card-inset text-[#248732] font-black' : 'ks-btn-green',
+                        ].join(' ')}
+                      >
+                        {r.joined ? '참여 완료' : '집결 참여'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Alliance Chests */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-black text-[#5c3a1e] px-0.5">연맹 보물함</div>
+              {ALLIANCE_CHEST_ITEMS.map((c) => (
+                <div key={c.id} className="ks-card rounded-xl p-2.5 flex items-center justify-between gap-2 border border-[#c8a873]">
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-black text-[#2d1b0e] truncate">🎁 {c.title}</div>
+                    <div className="text-[9.5px] font-bold text-[#63452a]">
+                      {c.from} · {c.reward}
                     </div>
                   </div>
                   <button
+                    disabled={al.giftsAvailable <= 0}
                     onClick={() => onAction('gift')}
-                    className="px-3 py-1.5 rounded-lg ks-btn-gold text-[11px] shrink-0 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer disabled:opacity-45"
                   >
                     수령
                   </button>
                 </div>
-              ))
-            ) : (
-              <div className="ks-card-inset rounded-2xl p-6 text-center">
-                <div className="text-[12px] font-black text-[#63452a]">모든 연맹 보물상자를 수령했습니다!</div>
-                <div className="text-[10px] text-[#856747] mt-1">연맹원들이 요새를 토벌하면 새 상자가 도착합니다.</div>
-              </div>
-            )}
+              ))}
+            </div>
           </>
         )}
 
-        {subTab === 'tech' && (
+        {/* ============================================================
+            TAB 2: 연맹 영토 · 깃발 확장 (Territory & Banners)
+           ============================================================ */}
+        {subTab === 'territory' && (
           <div className="space-y-2.5">
-            {ALLIANCE_TECH_DEFS.map((t) => {
-              const ts = techs[t.id] || { level: 1, progress: 30 };
-              return (
-                <div key={t.id} className="ks-card rounded-2xl p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-10 rounded-xl ks-card-inset flex items-center justify-center text-xl shrink-0">
-                        {t.icon}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[12.5px] font-black text-[#2d1b0e]">{t.name}</span>
-                          <span className="px-1.5 py-0.5 rounded-md bg-[#7d4f29] text-[#ffe68a] text-[9.5px] font-black leading-none">
-                            Lv.{ts.level}
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-bold text-[#248732] mt-0.5">{t.effectPerLv}</div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-black text-[#7d5125] tabular-nums shrink-0">
-                      {ts.progress}/100
+            {/* Alliance HQ Card */}
+            <div className="ks-panel rounded-2xl p-3 space-y-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-12 h-12 rounded-xl bg-[#4a2c14] border-2 border-[#ffd95e] p-1 flex items-center justify-center shrink-0">
+                  <AssetImg assetKey="building_gwana" alt="연맹 본부" className="w-full h-full object-contain" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 rounded bg-[#1d7366] text-[#d6fff5] text-[8.5px] font-black">
+                      연맹 본부
                     </span>
+                    <h3 className="font-serif-kr text-[13px] font-black text-[#2d1b0e] truncate">
+                      개경 맹약청 (X:512 Y:498)
+                    </h3>
                   </div>
+                  <p className="text-[10px] font-bold text-[#63452a] mt-0.5">
+                    영토 반경 내 모든 맹원에게 연맹 자원지 채집 및 전투 버프가 상시 적용됩니다.
+                  </p>
+                </div>
+              </div>
 
-                  <div className="mt-2 h-2.5 rounded-full ks-card-inset overflow-hidden p-0.5">
+              {/* Active Territory Buffs */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="ks-card-inset rounded-xl p-2 flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-[#248732] shrink-0" />
+                  <div>
+                    <div className="text-[9px] font-bold text-[#63452a]">영토 채집 가속</div>
+                    <div className="text-[11px] font-black text-[#248732]">자원 채집 +15%</div>
+                  </div>
+                </div>
+                <div className="ks-card-inset rounded-xl p-2 flex items-center gap-1.5">
+                  <Swords className="w-4 h-4 text-[#b52a20] shrink-0" />
+                  <div>
+                    <div className="text-[9px] font-bold text-[#63452a]">영토 수호 버프</div>
+                    <div className="text-[11px] font-black text-[#b52a20]">부대 공격력 +10%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Alliance Banner Expansion Progress */}
+            <div className="ks-panel rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Flag className="w-4 h-4 text-[#b52a20]" />
+                  <span className="font-serif-kr text-[12.5px] font-black text-[#2d1b0e]">
+                    연맹 깃발 확장 ({bannersBuilt} / {bannersMax})
+                  </span>
+                </div>
+                <span className="text-[10.5px] font-black text-[#8a4706] tabular-nums">
+                  {Math.round((bannersBuilt / bannersMax) * 100)}%
+                </span>
+              </div>
+
+              <div className="h-3 rounded-full ks-card-inset overflow-hidden border border-[#b98d4b]">
+                <div
+                  className="h-full bg-gradient-to-r from-[#52d664] via-[#f5b427] to-[#e04338] transition-all"
+                  style={{ width: `${Math.min(100, (bannersBuilt / bannersMax) * 100)}%` }}
+                />
+              </div>
+
+              <div className="text-[10px] font-bold text-[#63452a]">
+                깃발을 확장해 만월대 왕성 인근 고급 철광맥과 미곡 평야를 연맹 영토에 편입하세요!
+              </div>
+
+              <button
+                disabled={bannersBuilt >= bannersMax}
+                onClick={onSupportBanner}
+                data-testid="alliance-banner-support-btn"
+                className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Flag className="w-4 h-4" />
+                <span>
+                  {bannersBuilt >= bannersMax
+                    ? '연맹 깃발 최대 확장 완료'
+                    : '깃발 건설 지원 (🪵250 · 🪨150 → 연맹주화 +180)'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================
+            TAB 3: 연맹 과학 (Alliance Tech Donation)
+           ============================================================ */}
+        {subTab === 'tech' && (
+          <div className="space-y-2">
+            {ALLIANCE_TECH_DEFS.map((t) => {
+              const st = techs[t.id] || { level: 1, progress: 0 };
+              return (
+                <div key={t.id} className="ks-panel rounded-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-black text-[#2d1b0e]">
+                        {t.icon} {t.name}{' '}
+                        <span className="text-[#8a4706]">Lv.{st.level}/10</span>
+                      </div>
+                      <div className="text-[10px] font-bold text-[#63452a]">{t.desc}</div>
+                    </div>
+                  </div>
+                  <div className="h-2 rounded-full ks-card-inset overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#38b849] to-[#6be078] transition-all duration-300"
-                      style={{ width: Math.min(100, ts.progress) + '%' }}
+                      className="h-full bg-gradient-to-r from-[#57c9b9] to-[#227065]"
+                      style={{ width: `${Math.min(100, st.progress)}%` }}
                     />
                   </div>
-
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <div className="flex gap-2">
                     <button
                       onClick={() => onDonateTech(t.id, 'resource')}
-                      className="py-1.5 px-2 rounded-xl ks-btn-green text-[10.5px] flex items-center justify-center gap-1 cursor-pointer"
+                      className="flex-1 py-1.5 rounded-xl ks-btn-green text-[10.5px] font-black cursor-pointer"
                     >
-                      <span>자원 기부</span>
-                      <span className="text-[9.5px] opacity-90">(곡·목 300)</span>
+                      자원 기부 (미곡 200)
                     </button>
                     <button
                       onClick={() => onDonateTech(t.id, 'eunbyeong')}
-                      className="py-1.5 px-2 rounded-xl ks-btn-gold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer"
+                      className="flex-1 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black cursor-pointer"
                     >
-                      <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3.5 h-3.5 object-contain" />
-                      <span>은병 기부 (20)</span>
+                      은병 기부 (은병 20)
                     </button>
                   </div>
                 </div>
@@ -284,56 +437,53 @@ export const AllianceView: React.FC<{
           </div>
         )}
 
-        {subTab === 'rally' && (
-          <div className="space-y-2.5">
-            {al.rallies.map((r) => {
-              const remain = Math.max(15, r.endsInSec - (tickSec % Math.max(30, r.endsInSec)));
-              return (
-                <div key={r.id} className="ks-card rounded-2xl p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#d94538] to-[#991f16] border-2 border-[#59120c] flex items-center justify-center shrink-0">
-                        <Flame className="w-5 h-5 text-[#ffe68a]" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[12.5px] font-black text-[#2d1b0e] truncate">{r.target}</div>
-                        <div className="text-[10px] font-bold text-[#63452a]">
-                          집결장: {r.leader} · 총 전투력 {formatNum(r.power)}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="px-2 py-1 rounded-lg bg-[#59120c] border border-[#e04a3d] text-[10px] font-black text-[#ffe68a] tabular-nums shrink-0">
-                      {formatSec(remain)}
-                    </div>
-                  </div>
-
-                  <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <div className="flex-1">
-                      <div className="flex justify-between text-[9.5px] font-bold text-[#63452a] mb-0.5">
-                        <span>집결 병력 현황</span>
-                        <span>{r.joined ? '4/5 부대 합류' : '3/5 부대 대기'}</span>
-                      </div>
-                      <div className="h-2 rounded-full ks-card-inset overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#f5b427] to-[#e04338] transition-all"
-                          style={{ width: r.joined ? '82%' : '62%' }}
-                        />
-                      </div>
-                    </div>
-                    <button
-                      disabled={r.joined}
-                      onClick={() => onAction('rally', r.id)}
+        {/* ============================================================
+            TAB 4: 맹원 계급표 (R1~R5 Roster)
+           ============================================================ */}
+        {subTab === 'members' && (
+          <div className="space-y-1.5">
+            {ALLIANCE_ROSTER_MEMBERS.map((m) => (
+              <div
+                key={m.id}
+                className="ks-panel rounded-xl p-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-[#b98d4b] bg-[#3a1d08] shrink-0">
+                    <AssetImg assetKey={m.avatar} alt={m.name} className="w-full h-full object-cover" />
+                    <span
                       className={[
-                        'px-3.5 py-2 rounded-xl text-[11px] shrink-0 cursor-pointer',
-                        r.joined ? 'ks-card-inset text-[#248732] font-black' : 'ks-btn-green',
+                        'absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full border border-[#2d1b0e]',
+                        m.online ? 'bg-[#52d664]' : 'bg-[#9a8770]',
                       ].join(' ')}
-                    >
-                      {r.joined ? '참여 완료' : '집결 참여'}
-                    </button>
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={[
+                          'px-1.5 py-0.5 rounded text-[8.5px] font-black',
+                          m.rank === 'R5'
+                            ? 'bg-[#b52a20] text-[#ffe478]'
+                            : m.rank === 'R4'
+                            ? 'bg-[#d4890d] text-[#2e1603]'
+                            : 'bg-[#5c3a1e] text-[#fff5dc]',
+                        ].join(' ')}
+                      >
+                        {m.rank} {m.roleName}
+                      </span>
+                      <span className="text-[12px] font-black text-[#2d1b0e] truncate">{m.name}</span>
+                      {m.rank === 'R5' && <Crown className="w-3.5 h-3.5 text-[#d4890d] shrink-0" />}
+                    </div>
+                    <div className="text-[9.5px] font-bold text-[#63452a] mt-0.5">
+                      전투력 {formatNum(m.power)} · 주간 공헌 {formatNum(m.weeklyContrib)}
+                    </div>
                   </div>
                 </div>
-              );
-            })}
+                <span className="text-[9.5px] font-black text-[#1d7366] shrink-0">
+                  {m.online ? '접속 중' : '오프라인'}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

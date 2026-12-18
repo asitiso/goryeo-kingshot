@@ -1,4 +1,9 @@
-import type { GovernorGearSlot,
+import type {
+  ArenaOpponent,
+  HeroGearSlot,
+  HeroGearSlotState,
+  IntelMission,
+  MealTier, GovernorGearSlot,
   BuildingDef,
   BuildingId,
   EdictDef,
@@ -1261,6 +1266,48 @@ export const BAG_ITEM_DEFS: Record<
     category: 'special',
     icon: '🏺',
   },
+  conquest_manual: {
+    name: '정벌 교본',
+    desc: '5v5 정벌 및 경기장에서 사용하는 영웅의 정벌 스킬을 강화합니다.',
+    category: 'hero',
+    icon: '📖',
+  },
+  expedition_manual: {
+    name: '원정 교본',
+    desc: '월드맵 행군·집결·주둔 시 발동하는 원정 스킬을 강화합니다.',
+    category: 'hero',
+    icon: '📜',
+  },
+  gear_parts: {
+    name: '장비 강화 부품',
+    desc: '영웅 4부위 장비의 일반 강화(XP) 레벨을 올리는 데 사용합니다.',
+    category: 'hero',
+    icon: '⚙️',
+  },
+  forgehammer: {
+    name: '단조 망치',
+    desc: '영웅 장비의 망치 마스터리(Lv.0~20)를 올려 배율(%) 능력치를 대폭 강화합니다.',
+    category: 'hero',
+    icon: '🔨',
+  },
+  exclusive_stone: {
+    name: '명장 전용 강화석',
+    desc: 'SSR 명장의 전용 무기(위젯)를 강화해 집결·수성 특수 효과를 높입니다.',
+    category: 'hero',
+    icon: '💎',
+  },
+  universal_shard: {
+    name: '만능 명장 조각',
+    desc: '모든 영웅의 6칸 성급 승급(1/6~6/6)에 부족한 조각 대신 사용할 수 있습니다.',
+    category: 'hero',
+    icon: '🌟',
+  },
+  stamina_tonic: {
+    name: '개경 인삼탕',
+    desc: '사용 시 성주 체력을 즉시 +50 회복합니다.',
+    category: 'special',
+    icon: '🍵',
+  },
 };
 
 export interface AllianceTechDef {
@@ -1338,14 +1385,26 @@ export function createInitialGameState(): GameState {
 
   const heroes: GameState['heroes'] = {};
   for (const h of HERO_LIST) {
-    const starterUnlocked = ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu', 'seo_hee', 'bak_seo'].includes(h.id);
+    const coreFive = ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu', 'seo_hee', 'bak_seo'].includes(h.id);
+    const drillTrainee = ['yun_gwan', 'choe_museon'].includes(h.id);
+    const starterUnlocked = coreFive || drillTrainee;
     heroes[h.id] = {
       id: h.id,
       unlocked: starterUnlocked,
-      level: h.id === 'gang_gamchan' ? 5 : starterUnlocked ? 3 : 1,
+      level: h.id === 'gang_gamchan' ? 6 : coreFive ? 4 : 1,
       stars: h.rarity === 'SSR' ? 2 : 1,
-      shards: starterUnlocked ? 12 : 5,
+      starSegments: h.id === 'gang_gamchan' ? 2 : 0,
+      shards: starterUnlocked ? 16 : 5,
       gearLevel: 1,
+      conquestSkillLevels: h.id === 'gang_gamchan' ? [2, 1, 1] : [1, 1, 1],
+      expeditionSkillLevels: h.id === 'gang_gamchan' ? [2, 1, 1] : [1, 1, 1],
+      gearSlots: {
+        helm: { enhLevel: h.id === 'gang_gamchan' ? 5 : 2, masteryLevel: h.id === 'gang_gamchan' ? 1 : 0 },
+        armor: { enhLevel: h.id === 'cheok_jungyeong' ? 5 : 2, masteryLevel: 0 },
+        gloves: { enhLevel: 1, masteryLevel: 0 },
+        boots: { enhLevel: 1, masteryLevel: 0 },
+      },
+      exclusiveWeaponLevel: h.rarity === 'SSR' && h.id === 'gang_gamchan' ? 1 : 0,
     };
   }
 
@@ -1393,8 +1452,18 @@ export function createInitialGameState(): GameState {
     completedQuests: [],
     defenseWave: 1,
     conquestStage: 0,
-    arenaRank: 50,
-    arenaPoints: 1000,
+    arenaRank: 142,
+    arenaPoints: 1280,
+    arenaAttemptsLeft: 5,
+    arenaCoins: 360,
+    arenaOpponents: generateArenaOpponents(12000, 142),
+    drillCampSlots: ['yun_gwan'],
+    stamina: 120,
+    staminaUpdatedAt: Date.now(),
+    intelMissions: createInitialIntelMissions(),
+    intelResetAt: Date.now() + 8 * 3600 * 1000,
+    mealTier: 'standard',
+    sickVillagers: 2,
     bag: {
       speedup_1m: 6,
       speedup_5m: 2,
@@ -1402,10 +1471,17 @@ export function createInitialGameState(): GameState {
       chest_wood: 3,
       chest_stone: 2,
       chest_iron: 2,
-      xp_book: 15,
+      xp_book: 24,
       silver_key: 6,
       recruit_token: 6,
       celadon_box: 1,
+      conquest_manual: 18,
+      expedition_manual: 18,
+      gear_parts: 28,
+      forgehammer: 50,
+      exclusive_stone: 8,
+      universal_shard: 14,
+      stamina_tonic: 4,
     },
     marches: [],
     marchReports: [],
@@ -1419,8 +1495,12 @@ export function createInitialGameState(): GameState {
       power: 1284500,
       helpsAvailable: 5,
       giftsAvailable: 3,
-      territoryBuff: '건설 속도 +8% · 자원 생산 +10%',
+      territoryBuff: '연맹 자원 채집 +15% · 영토 내 부대 공격력 +10%',
       points: 1450,
+      bannersBuilt: 14,
+      bannersMax: 20,
+      autoJoinEnabled: true,
+      autoJoinHeroId: 'gang_gamchan',
       techs: {
         al_build: { level: 3, progress: 65 },
         al_gather: { level: 2, progress: 40 },
@@ -1661,9 +1741,21 @@ export function getHeroStats(heroId: string, state: GameState) {
   const def = HEROES[heroId];
   const hs = state.heroes[heroId];
   if (!def || !hs) return { atk: 100, def: 80, hp: 1000, power: 500 };
-  const starMult = 1 + (hs.stars - 1) * 0.25;
-  const lvlMult = 1 + (hs.level - 1) * 0.14;
-  const gearMult = 1 + (hs.gearLevel - 1) * 0.08;
+  const effLevel = getEffectiveHeroLevel(heroId, state);
+  const segBonus = (hs.starSegments || 0) * 0.04;
+  const starMult = 1 + (hs.stars - 1) * 0.25 + segBonus;
+  const lvlMult = 1 + (effLevel - 1) * 0.14;
+  const slots = hs.gearSlots || createDefaultHeroGearSlots(hs.gearLevel || 1);
+  const atkGearEnh = slots.helm.enhLevel + slots.boots.enhLevel;
+  const hpGearEnh = slots.armor.enhLevel + slots.gloves.enhLevel;
+  const atkMasteryMult = 1 + (slots.helm.masteryLevel + slots.boots.masteryLevel) * 0.05;
+  const hpMasteryMult = 1 + (slots.armor.masteryLevel + slots.gloves.masteryLevel) * 0.05;
+  const atkGearMult = (1 + atkGearEnh * 0.015) * atkMasteryMult;
+  const hpGearMult = (1 + hpGearEnh * 0.015) * hpMasteryMult;
+  const cqLvSum = (hs.conquestSkillLevels || [1, 1, 1]).reduce((a, b) => a + b, 0);
+  const exLvSum = (hs.expeditionSkillLevels || [1, 1, 1]).reduce((a, b) => a + b, 0);
+  const skillMult = 1 + (cqLvSum + exLvSum - 6) * 0.045;
+  const widgetMult = 1 + (hs.exclusiveWeaponLevel || 0) * 0.07;
   const classTechMult =
     def.troopClass === 'infantry'
       ? 1 + (state.tech.mil_infantry || 0) * 0.1
@@ -1674,9 +1766,9 @@ export function getHeroStats(heroId: string, state: GameState) {
       : 1 + (state.tech.mil_gunpowder || 0) * 0.08;
   const globalAtkMult = 1 + (state.tech.mil_gunpowder || 0) * 0.12 + (state.tech.mil_command || 0) * 0.1;
   const globalHpMult = 1 + (state.tech.mil_cavalry || 0) * 0.06 + (state.tech.mil_command || 0) * 0.1;
-  const atk = Math.round(def.baseAtk * starMult * lvlMult * gearMult * classTechMult * globalAtkMult);
-  const defense = Math.round(def.baseDef * starMult * lvlMult * gearMult * classTechMult);
-  const hp = Math.round(def.baseHp * starMult * lvlMult * gearMult * globalHpMult);
+  const atk = Math.round(def.baseAtk * starMult * lvlMult * atkGearMult * skillMult * widgetMult * classTechMult * globalAtkMult);
+  const defense = Math.round(def.baseDef * starMult * lvlMult * ((atkGearMult + hpGearMult) * 0.5) * skillMult * widgetMult * classTechMult);
+  const hp = Math.round(def.baseHp * starMult * lvlMult * hpGearMult * skillMult * widgetMult * globalHpMult);
   const power = Math.round(atk * 3.2 + defense * 2.8 + hp * 0.45);
   return { atk, def: defense, hp, power };
 }
@@ -1753,3 +1845,370 @@ export function formatSec(sec: number): string {
   if (m > 0) return `${m}분 ${r < 10 ? '0' : ''}${r}초`;
   return `${r}초`;
 }
+
+
+// ============================================================
+// v15 AUTHENTIC KINGSHOT SLG SYSTEMS DATA & HELPERS
+// ============================================================
+
+export function createDefaultHeroGearSlots(legacyGearLv = 1): Record<HeroGearSlot, HeroGearSlotState> {
+  const baseEnh = Math.max(0, Math.min(20, (legacyGearLv - 1) * 3));
+  return {
+    helm: { enhLevel: baseEnh, masteryLevel: 0 },
+    armor: { enhLevel: baseEnh, masteryLevel: 0 },
+    gloves: { enhLevel: baseEnh, masteryLevel: 0 },
+    boots: { enhLevel: baseEnh, masteryLevel: 0 },
+  };
+}
+
+export const HERO_GEAR_SLOT_META: Record<
+  HeroGearSlot,
+  { name: string; statLabel: string; icon: string; priorityFor: string }
+> = {
+  helm: { name: '투구', statLabel: '부대 파괴력', icon: '🪖', priorityFor: '궁병·기병 추천' },
+  armor: { name: '갑옷', statLabel: '부대 체력', icon: '🛡️', priorityFor: '보병 최우선' },
+  gloves: { name: '장갑', statLabel: '부대 체력', icon: '🧤', priorityFor: '보병 최우선' },
+  boots: { name: '장화', statLabel: '부대 파괴력', icon: '👢', priorityFor: '궁병·기병 추천' },
+};
+
+export interface DualSkillDef {
+  name: string;
+  desc: string;
+  scalingPerLv: string;
+  isJoiner?: boolean;
+  joinerBadge?: string;
+}
+
+export function getHeroDualSkills(heroId: string): {
+  conquest: [DualSkillDef, DualSkillDef, DualSkillDef];
+  expedition: [DualSkillDef, DualSkillDef, DualSkillDef];
+} {
+  const h = HEROES[heroId] || HERO_LIST[0];
+  const isInf = h.troopClass === 'infantry';
+  const isCav = h.troopClass === 'cavalry';
+  const isArc = h.troopClass === 'archer';
+
+  const joinerBuff = isInf
+    ? '수성 주둔 부대 방어력 +20%'
+    : isCav
+    ? '집결 부대 공격력 +22%'
+    : isArc
+    ? '집결 부대 파괴력 +25%'
+    : '집결·주둔 피해 감소 +18%';
+
+  return {
+    conquest: [
+      {
+        name: h.conquestSkill.name,
+        desc: h.conquestSkill.desc,
+        scalingPerLv: '스킬 계수 +18% / Lv',
+      },
+      {
+        name: isInf ? '철벽 진형' : isCav ? '질풍 돌파' : isArc ? '관통 연사' : '호국 병법',
+        desc: isInf
+          ? '5v5 정벌에서 6초마다 방패를 들어 받는 피해를 대폭 감소시킵니다.'
+          : isCav
+          ? '적 후열로 돌진해 광역 베기 피해를 입히고 1.5초 기절시킵니다.'
+          : isArc
+          ? '가장 공격력이 높은 적에게 3연발 관통 사격을 가합니다.'
+          : '아군 전원의 분노 게이지를 빠르게 충전하고 체력을 회복합니다.',
+        scalingPerLv: '효과 +12% / Lv',
+      },
+      {
+        name: isInf ? '불굴의 투혼' : isCav ? '기마 숙련' : isArc ? '매의 눈' : '전술 통찰',
+        desc: isInf
+          ? '패시브: 정벌 전투 시 영웅 체력과 방어력이 영구 증가합니다.'
+          : isCav
+          ? '패시브: 정벌 전투 시 치명타 확률과 공격 속도가 상승합니다.'
+          : isArc
+          ? '패시브: 원거리 공격 시 적 방어력을 일정 비율 무시합니다.'
+          : '패시브: 아군 전체의 스킬 피해량을 상시 증가시킵니다.',
+        scalingPerLv: '능력치 +8% / Lv',
+      },
+    ],
+    expedition: [
+      {
+        name: h.expeditionSkill.name,
+        desc: `${h.expeditionSkill.desc} (연맹 집결 합류 시 1번 주장으로 편성하면 집결 전체에 적용!)`,
+        scalingPerLv: '집결 효과 +5% / Lv',
+        isJoiner: true,
+        joinerBadge: joinerBuff,
+      },
+      {
+        name: isInf ? '성곽 수비대' : isCav ? '신속 행군' : isArc ? '화살비 지원' : '군량 보급',
+        desc: isInf
+          ? '월드맵 주둔 및 방어전 시 보병 방어력과 체력이 크게 상승합니다.'
+          : isCav
+          ? '월드맵 토벌 및 야수 사냥 행군 속도와 기병 공격력을 높입니다.'
+          : isArc
+          ? '원정 전투 매 턴 35% 확률로 궁병대 추가 일제 사격을 발동합니다.'
+          : '원정 전투 시 아군 부대의 중상자 발생률을 낮추고 체력을 높입니다.',
+        scalingPerLv: '원정 버프 +6% / Lv',
+      },
+      {
+        name: isInf ? '대방패 진영' : isCav ? '선봉 지휘' : isArc ? '장궁 정밀조준' : '개경 대장군령',
+        desc: isInf
+          ? '출정 부대 전체의 방어력을 강화하고 적 기병의 돌격 피해를 억제합니다.'
+          : isCav
+          ? '출정 부대의 파괴력을 높이고 적 궁병대에게 추가 피해를 입힙니다.'
+          : isArc
+          ? '출정 부대의 치명타 파괴력을 극대화해 보스 및 집결 피해를 높입니다.'
+          : '출정 부대 규모 상한을 늘리고 전 병종 공격력을 고르게 강화합니다.',
+        scalingPerLv: '부대 버프 +5% / Lv',
+      },
+    ],
+  };
+}
+
+export function getHeroExclusiveWeapon(heroId: string): {
+  name: string;
+  mode: '공성 집결' | '수성 주둔';
+  effectDesc: string;
+  perLevelPct: number;
+} | null {
+  const h = HEROES[heroId];
+  if (!h || h.rarity !== 'SSR') return null;
+  const map: Record<string, { name: string; mode: '공성 집결' | '수성 주둔'; effectDesc: string }> = {
+    gang_gamchan: { name: '귀주 대승 지휘봉', mode: '공성 집결', effectDesc: '공성 집결 부대 파괴력' },
+    cheok_jungyeong: { name: '여진 토벌 대검', mode: '공성 집결', effectDesc: '공성 집결 보병 공격력' },
+    choe_museon: { name: '진포 화통도감 포신', mode: '공성 집결', effectDesc: '공성 집결 궁병 파괴력' },
+    yun_gwan: { name: '별무반 황금 기창', mode: '공성 집결', effectDesc: '공성 집결 기병 공격력' },
+    yang_gyu: { name: '흥화진 비궁', mode: '수성 주둔', effectDesc: '수성 주둔 부대 방어력' },
+    wang_geon: { name: '태조 고려 옥새검', mode: '수성 주둔', effectDesc: '수성 주둔 전군 체력' },
+    choe_yeong: { name: '황금보기를 돌같이 검', mode: '수성 주둔', effectDesc: '수성 주둔 보병 방어력' },
+    jeong_ji: { name: '관음포 전함 나침반', mode: '공성 집결', effectDesc: '공성 집결 원거리 피해' },
+  };
+  const entry = map[heroId] || { name: `${h.name}의 전설 병기`, mode: '공성 집결' as const, effectDesc: '집결 부대 파괴력' };
+  return { ...entry, perLevelPct: 3 };
+}
+
+export function getDrillCampInfo(state: GameState): {
+  instructors: { id: string; level: number }[];
+  syncLevel: number;
+  slots: string[];
+  maxSlots: number;
+} {
+  const unlocked = HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked)
+    .map((h) => ({ id: h.id, level: state.heroes[h.id].level }))
+    .sort((a, b) => b.level - a.level);
+  const instructors = unlocked.slice(0, 5);
+  const syncLevel = instructors.length > 0 ? instructors[instructors.length - 1].level : 1;
+  const instructorIds = new Set(instructors.map((i) => i.id));
+  const rawSlots = Array.isArray(state.drillCampSlots) ? state.drillCampSlots : [];
+  const slots = rawSlots.filter((id) => state.heroes[id]?.unlocked && !instructorIds.has(id)).slice(0, 8);
+  return { instructors, syncLevel, slots, maxSlots: 8 };
+}
+
+export function getEffectiveHeroLevel(heroId: string, state: GameState): number {
+  const hs = state.heroes[heroId];
+  if (!hs) return 1;
+  const info = getDrillCampInfo(state);
+  if (info.slots.includes(heroId)) {
+    return Math.max(hs.level, info.syncLevel);
+  }
+  return hs.level;
+}
+
+export const TROOP_RATIO_PRESETS = [
+  { id: 'balanced', name: '균형 공격', ratioText: '50 / 20 / 30', inf: 50, cav: 20, arc: 30, desc: '표준 집결·토벌 비율' },
+  { id: 'garrison', name: '수성 주둔', ratioText: '60 / 20 / 20', inf: 60, cav: 20, arc: 20, desc: '전열 방어 극대화' },
+  { id: 'bear', name: '대호 사냥', ratioText: '10 / 10 / 80', inf: 10, cav: 10, arc: 80, desc: '보스 화력 극대화' },
+] as const;
+
+export function createInitialIntelMissions(): IntelMission[] {
+  return [
+    {
+      id: 'intel_1',
+      title: '서북면 피난민 구출',
+      desc: '거란 기병에 포위된 개경 피난민 일행을 안전하게 구출하십시오.',
+      kind: 'rescue',
+      rarity: 'SSR',
+      staminaCost: 10,
+      power: 8200,
+      status: 'available',
+      rewards: { shards: 4, heroId: 'gang_gamchan', hammers: 4, rice: 1800 },
+    },
+    {
+      id: 'intel_2',
+      title: '거란 정찰병 격파',
+      desc: '예성강 나루터 인근에 잠입한 거란 척후대를 신속히 소탕하십시오.',
+      kind: 'scout',
+      rarity: 'SR',
+      staminaCost: 10,
+      power: 6800,
+      status: 'available',
+      rewards: { shards: 3, heroId: 'yang_gyu', speedups: 3, iron: 900 },
+    },
+    {
+      id: 'intel_3',
+      title: '송악산 맹수 토벌',
+      desc: '산간 마을을 습격하는 야수 무리를 토벌하고 모피와 군량을 확보하십시오.',
+      kind: 'beast',
+      rarity: 'SR',
+      staminaCost: 10,
+      power: 6400,
+      status: 'available',
+      rewards: { hammers: 5, speedups: 2, rice: 1500 },
+    },
+    {
+      id: 'intel_4',
+      title: '개경 상단 호위',
+      desc: '벽란도로 향하는 고려청자 상단을 왜구 약탈자로부터 호위하십시오.',
+      kind: 'escort',
+      rarity: 'SSR',
+      staminaCost: 10,
+      power: 9100,
+      status: 'available',
+      rewards: { shards: 4, heroId: 'cheok_jungyeong', hammers: 6, iron: 1200 },
+    },
+    {
+      id: 'intel_5',
+      title: '압록강 유민 구호',
+      desc: '국경 지대 고립된 유민들에게 식량을 전달하고 영지로 인도하십시오.',
+      kind: 'rescue',
+      rarity: 'R',
+      staminaCost: 10,
+      power: 5100,
+      status: 'available',
+      rewards: { speedups: 2, rice: 1400, iron: 600 },
+    },
+    {
+      id: 'intel_6',
+      title: '여진 약탈 척후 소탕',
+      desc: '동계 산맥을 넘어온 여진 기마 척후를 매복 공격으로 섬멸하십시오.',
+      kind: 'scout',
+      rarity: 'SR',
+      staminaCost: 10,
+      power: 7500,
+      status: 'available',
+      rewards: { shards: 3, heroId: 'yun_gwan', hammers: 4, rice: 1200 },
+    },
+    {
+      id: 'intel_7',
+      title: '백두산 흑곰 토벌',
+      desc: '북계 광산 인근에 출몰한 거대 야수를 사냥해 단조 망치를 획득하십시오.',
+      kind: 'beast',
+      rarity: 'SSR',
+      staminaCost: 10,
+      power: 9800,
+      status: 'available',
+      rewards: { shards: 4, heroId: 'choe_museon', hammers: 8, iron: 1400 },
+    },
+    {
+      id: 'intel_8',
+      title: '강화도 세곡선 호위',
+      desc: '남해 연안 세곡선을 습격하려는 해적선을 격퇴하십시오.',
+      kind: 'escort',
+      rarity: 'R',
+      staminaCost: 10,
+      power: 5500,
+      status: 'available',
+      rewards: { speedups: 3, rice: 1600, iron: 700 },
+    },
+  ];
+}
+
+const ARENA_LORD_POOL = [
+  { name: '서경 도독', title: '서북면 절도사', tag: '[서경]', heroes: ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu'] },
+  { name: '강동 절도사', title: '강동 6주 수호자', tag: '[강동]', heroes: ['seo_hee', 'yun_gwan', 'bae_jungson'] },
+  { name: '탐라 성주', title: '남해 수군 통제사', tag: '[탐라]', heroes: ['jeong_ji', 'choe_museon', 'bak_wi'] },
+  { name: '동경 유수', title: '신라 고도 진수사', tag: '[동경]', heroes: ['choe_yeong', 'wang_geon', 'jeong_mongju'] },
+  { name: '북계 병마사', title: '천리장성 총사령', tag: '[북계]', heroes: ['yang_gyu', 'ji_chaemun', 'bak_seo'] },
+  { name: '충주 방호별감', title: '처인성 승전장', tag: '[호국]', heroes: ['kim_yunhu', 'cheok_jungyeong', 'choe_museon'] },
+];
+
+export function generateArenaOpponents(playerPower: number, playerRank: number): ArenaOpponent[] {
+  const base = Math.max(4000, playerPower);
+  const shuffled = [...ARENA_LORD_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+  const mults = [0.84, 0.99, 1.14];
+  return shuffled.map((lord, idx) => ({
+    id: `opp_${Date.now()}_${idx}`,
+    name: lord.name,
+    title: lord.title,
+    allianceTag: lord.tag,
+    power: Math.round(base * mults[idx]),
+    rank: Math.max(1, playerRank - (idx === 0 ? 4 : idx === 1 ? 11 : 22)),
+    heroes: lord.heroes,
+    rewardPoints: idx === 0 ? 18 : idx === 1 ? 28 : 42,
+    rewardCoins: idx === 0 ? 80 : idx === 1 ? 120 : 175,
+  }));
+}
+
+export const ARENA_SHOP_ITEMS = [
+  {
+    id: 'arena_mythic_gear',
+    name: '신화 영웅 장비 상자',
+    desc: '장비 강화 부품 ×10 + 단조 망치 ×10 즉시 획득',
+    cost: 220,
+    icon: '🧰',
+  },
+  {
+    id: 'arena_forgehammers',
+    name: '단조 망치 꾸러미 (×15)',
+    desc: '영웅 4부위 장비 마스터리 강화용 단조 망치 15개',
+    cost: 150,
+    icon: '🔨',
+  },
+  {
+    id: 'arena_ssr_shards',
+    name: '만능 명장 조각 (×5)',
+    desc: 'SSR 포함 모든 명장의 6칸 승급에 사용 가능한 만능 조각',
+    cost: 180,
+    icon: '🌟',
+  },
+] as const;
+
+export const ALLIANCE_ROSTER_MEMBERS = [
+  { id: 'm1', rank: 'R5', roleName: '맹주', name: '태조 왕건', power: 482000, weeklyContrib: 18400, online: true, avatar: 'hero_wang_geon' },
+  { id: 'm2', rank: 'R4', roleName: '부맹주', name: '강감찬', power: 415000, weeklyContrib: 15200, online: true, avatar: 'hero_gang_gamchan' },
+  { id: 'm3', rank: 'R4', roleName: '집결장', name: '척준경', power: 389000, weeklyContrib: 13900, online: true, avatar: 'hero_cheok_jungyeong' },
+  { id: 'm4', rank: 'R3', roleName: '정예 맹원', name: '윤관', power: 312000, weeklyContrib: 10800, online: true, avatar: 'hero_yun_gwan' },
+  { id: 'm5', rank: 'R3', roleName: '정예 맹원', name: '최무선', power: 295000, weeklyContrib: 9600, online: false, avatar: 'hero_choe_museon' },
+  { id: 'm6', rank: 'R2', roleName: '맹원', name: '서희', power: 248000, weeklyContrib: 7400, online: true, avatar: 'hero_seo_hee' },
+  { id: 'm7', rank: 'R1', roleName: '신입 맹원', name: '박서', power: 164000, weeklyContrib: 4200, online: false, avatar: 'hero_bak_seo' },
+] as const;
+
+export const MEAL_TIERS: Record<
+  MealTier,
+  {
+    id: MealTier;
+    name: string;
+    subtitle: string;
+    riceNote: string;
+    moraleBonus: number;
+    prodMult: number;
+    healthBonus: number;
+    icon: string;
+  }
+> = {
+  gruel: {
+    id: 'gruel',
+    name: '검소한 죽',
+    subtitle: '비상 군량 절약 식단',
+    riceNote: '미곡 소비 낮음',
+    moraleBonus: -5,
+    prodMult: 0.92,
+    healthBonus: -4,
+    icon: '🥣',
+  },
+  standard: {
+    id: 'standard',
+    name: '표준 잡곡밥',
+    subtitle: '안정적인 기본 배식',
+    riceNote: '미곡 소비 보통',
+    moraleBonus: 0,
+    prodMult: 1.0,
+    healthBonus: 0,
+    icon: '🍚',
+  },
+  feast: {
+    id: 'feast',
+    name: '풍성한 진수성찬',
+    subtitle: '백성 사기 & 작업 효율 극대화',
+    riceNote: '미곡 소비 높음',
+    moraleBonus: 15,
+    prodMult: 1.12,
+    healthBonus: 8,
+    icon: '🍲',
+  },
+};

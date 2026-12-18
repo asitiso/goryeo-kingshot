@@ -80,13 +80,25 @@ export interface HeroDef {
   expeditionSkill: { name: string; desc: string; bonusText: string };
 }
 
+export type HeroGearSlot = 'helm' | 'armor' | 'gloves' | 'boots';
+
+export interface HeroGearSlotState {
+  enhLevel: number; // 0..100 (일반 강화 XP)
+  masteryLevel: number; // 0..20 (단조 망치 마스터리)
+}
+
 export interface HeroState {
   id: string;
   unlocked: boolean;
   level: number;
   stars: number; // 1..5
+  starSegments?: number; // 0..5 (6 segments per star tier)
   shards: number;
-  gearLevel: number; // 1..10
+  gearLevel: number; // 1..10 (legacy kept for compat)
+  conquestSkillLevels?: [number, number, number]; // Lv.1..5
+  expeditionSkillLevels?: [number, number, number]; // Lv.1..5
+  gearSlots?: Record<HeroGearSlot, HeroGearSlotState>;
+  exclusiveWeaponLevel?: number; // SSR 전용무기 Lv.0..10
 }
 
 export interface TroopGroup {
@@ -221,9 +233,44 @@ export interface ActiveMarch {
   returnAt: number;
   troopsSent: number;
   heroes: string[];
+  troopMix?: { infantry: number; cavalry: number; archer: number };
+  ratioLabel?: string;
   status: 'marching' | 'returning';
   rewardClaimed?: boolean;
 }
+
+export interface IntelMission {
+  id: string;
+  title: string;
+  desc: string;
+  kind: 'rescue' | 'scout' | 'beast' | 'escort';
+  rarity: HeroRarity;
+  staminaCost: number;
+  power: number;
+  status: 'available' | 'completed' | 'claimed';
+  rewards: {
+    shards?: number;
+    heroId?: string;
+    hammers?: number;
+    speedups?: number;
+    rice?: number;
+    iron?: number;
+  };
+}
+
+export interface ArenaOpponent {
+  id: string;
+  name: string;
+  title: string;
+  allianceTag: string;
+  power: number;
+  rank: number;
+  heroes: string[];
+  rewardPoints: number;
+  rewardCoins: number;
+}
+
+export type MealTier = 'gruel' | 'standard' | 'feast';
 
 export interface AllianceTechState {
   level: number;
@@ -243,6 +290,10 @@ export interface AllianceState {
   territoryBuff: string;
   points: number; // 연맹 주화
   techs?: Record<string, AllianceTechState>;
+  bannersBuilt?: number;
+  bannersMax?: number;
+  autoJoinEnabled?: boolean;
+  autoJoinHeroId?: string;
   rallies: {
     id: string;
     target: string;
@@ -366,6 +417,16 @@ export interface GameState {
   conquestStage: number; // highest cleared stage 0..15
   arenaRank: number;
   arenaPoints: number;
+  arenaAttemptsLeft?: number;
+  arenaCoins?: number;
+  arenaOpponents?: ArenaOpponent[];
+  drillCampSlots?: string[];
+  stamina?: number;
+  staminaUpdatedAt?: number;
+  intelMissions?: IntelMission[];
+  intelResetAt?: number;
+  mealTier?: MealTier;
+  sickVillagers?: number;
   bag: Record<string, number>;
   marches: ActiveMarch[];
   marchReports: MarchReport[];

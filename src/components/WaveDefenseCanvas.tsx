@@ -797,7 +797,7 @@ export const WaveDefenseCanvas: React.FC<WaveDefenseCanvasProps> = ({
             ctx.fillStyle = 'rgba(239, 68, 68, 0.38)';
             ctx.fill();
 
-            ctx.font = '900 10px "Noto Sans KR", sans-serif';
+            ctx.font = '900 10px "Maplestory", sans-serif';
             ctx.textAlign = 'center';
             ctx.fillStyle = '#ffe4e1';
             ctx.fillText('⚠ 회피!', tg.x, tg.y + 4);
@@ -901,7 +901,7 @@ export const WaveDefenseCanvas: React.FC<WaveDefenseCanvasProps> = ({
           // "성주" badge
           ctx.fillStyle = 'rgba(20, 14, 9, 0.88)';
           ctx.fillRect(cmd.x - 16, cmd.y - 33, 32, 12);
-          ctx.font = '900 9px "Noto Sans KR", sans-serif';
+          ctx.font = '900 9px "Maplestory", sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#ffe6a3';
           ctx.fillText('성주', cmd.x, cmd.y - 24);
@@ -929,7 +929,7 @@ export const WaveDefenseCanvas: React.FC<WaveDefenseCanvasProps> = ({
 
           // Floating damage & loot texts
           for (const t of sim.texts) {
-            ctx.font = `900 ${Math.round(13 * t.scale)}px "Noto Sans KR", sans-serif`;
+            ctx.font = `900 ${Math.round(13 * t.scale)}px "Maplestory", sans-serif`;
             ctx.textAlign = 'center';
             ctx.strokeStyle = 'rgba(0,0,0,0.85)';
             ctx.lineWidth = 3;

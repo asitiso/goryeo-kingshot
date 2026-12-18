@@ -1170,7 +1170,7 @@ export const TownView: React.FC<TownViewProps> = ({
         ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4.5);
 
         if (isBoss) {
-          ctx.font = '900 11px "Noto Sans KR", sans-serif';
+          ctx.font = '900 11px "Maplestory", sans-serif';
           ctx.textAlign = 'center';
           ctx.lineWidth = 3; ctx.strokeStyle = '#2b1506';
           ctx.strokeText('👑 ' + e.name, e.x, by - 5);
@@ -1264,7 +1264,7 @@ export const TownView: React.FC<TownViewProps> = ({
         ctx.fillStyle = h.isLeader ? '#56e86b' : '#4cd15e';
         ctx.fillRect(bx, by, bw * Math.max(0, h.hp / h.maxHp), 4.5);
 
-        ctx.font = '900 10.5px "Noto Sans KR", sans-serif';
+        ctx.font = '900 10.5px "Maplestory", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#2b1506';
@@ -1276,7 +1276,7 @@ export const TownView: React.FC<TownViewProps> = ({
           const alpha = Math.min(1, h.speechTimer < 0.45 ? h.speechTimer / 0.45 : 1);
           ctx.save();
           ctx.globalAlpha = alpha;
-          ctx.font = '900 12px "Noto Sans KR", sans-serif';
+          ctx.font = '900 12px "Maplestory", sans-serif';
           const tw = ctx.measureText(h.speech).width;
           const pw = tw + 18;
           const ph = 24;
@@ -1371,7 +1371,7 @@ export const TownView: React.FC<TownViewProps> = ({
         ctx.globalAlpha = Math.max(0, 1 - f.age / 0.88);
         ctx.translate(f.x, f.y);
         ctx.scale(popScale, popScale);
-        ctx.font = '900 ' + f.size + 'px "Noto Sans KR", sans-serif';
+        ctx.font = '900 ' + f.size + 'px "Maplestory", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = f.isCrit ? 5 : 4;
         ctx.strokeStyle = '#2b1506';

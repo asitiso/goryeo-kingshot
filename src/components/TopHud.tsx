@@ -95,8 +95,9 @@ export const TopHud: React.FC<TopHudProps> = ({
               sound.tap();
               onOpenEdicts();
             }}
+            data-testid="morale-survivors-btn"
             className="flex items-center gap-1 px-1.5 py-1 rounded-lg ks-res-pill active:scale-95 cursor-pointer"
-            title="민심 & 조정 교서"
+            title="백성 현황 & 취사장 관리"
           >
             <Smile className={`w-3.5 h-3.5 ${moraleColor}`} />
             <span className={`text-[10.5px] font-black game-outline-sm ${moraleColor}`}>

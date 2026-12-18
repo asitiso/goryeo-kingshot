@@ -1,75 +1,119 @@
 import React, { useRef, useState } from 'react';
-import { ArrowUp, BookOpen, Hammer, Shield, Sparkles, Star, Swords } from 'lucide-react';
+import {
+  ArrowUp,
+  BookOpen,
+  Flame,
+  Hammer,
+  RotateCcw,
+  Shield,
+  Sparkles,
+  Star,
+  Swords,
+  Users,
+} from 'lucide-react';
 import { getHeroBattleSpriteKey } from '../assets';
-import { HEROES, HERO_LIST, formatNum, getHeroStats } from '../data/gameData';
-import type { GameState } from '../types';
+import {
+  HEROES,
+  HERO_GEAR_SLOT_META,
+  HERO_LIST,
+  createDefaultHeroGearSlots,
+  formatNum,
+  getDrillCampInfo,
+  getEffectiveHeroLevel,
+  getHeroDualSkills,
+  getHeroExclusiveWeapon,
+  getHeroStats,
+} from '../data/gameData';
+import type { GameState, HeroGearSlot } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
 interface HeroesViewProps {
   state: GameState;
   onUpgradeHero: (heroId: string, action: 'level' | 'star' | 'gear') => void;
+  onUpgradeHeroSkill: (heroId: string, track: 'conquest' | 'expedition', skillIdx: 0 | 1 | 2) => void;
+  onUpgradeHeroGearSlot: (heroId: string, slot: HeroGearSlot, mode: 'enhance' | 'mastery') => void;
+  onUpgradeExclusiveWeapon: (heroId: string) => void;
+  onUpgradeStarSegment: (heroId: string, useUniversal?: boolean) => void;
+  onToggleDrillCamp: (heroId: string) => void;
+  onResetHeroLevel: (heroId: string) => void;
   onOpenTavern: () => void;
 }
 
-const ROLE_META: Record<'infantry' | 'cavalry' | 'archer' | 'monk', { label: string; color: string; traitName: string; traitDesc: string }> = {
+type TopSubTab = 'roster' | 'drill';
+type InnerTab = 'skills' | 'gear' | 'star';
+
+const ROLE_META: Record<
+  'infantry' | 'cavalry' | 'archer' | 'monk',
+  { label: string; color: string; gearTip: string }
+> = {
   infantry: {
     label: '보병',
     color: 'bg-[#b52a20] text-[#fff5dc] border-[#ffd95e]',
-    traitName: '철벽 방진',
-    traitDesc: '전열 배치 시 아군 방어력 +12% 및 피격 피해 감소.',
+    gearTip: '보병 추천: 갑옷 · 장갑 (체력 최우선)',
   },
   cavalry: {
     label: '기병',
     color: 'bg-[#b86d0b] text-[#fff5dc] border-[#ffd95e]',
-    traitName: '질풍 돌격',
-    traitDesc: '첫 교전 시 기동력 및 치명타 확률 +15% 상승.',
+    gearTip: '기병 추천: 투구 · 장화 (파괴력 최우선)',
   },
   archer: {
     label: '궁병',
     color: 'bg-[#1d7366] text-[#fff5dc] border-[#7bf2d8]',
-    traitName: '정밀 사격',
-    traitDesc: '원거리 화살 사거리 확대 및 적 방어력 10% 관통.',
+    gearTip: '궁병 추천: 투구 · 장화 (파괴력 최우선)',
   },
   monk: {
     label: '책사',
     color: 'bg-[#6b21a8] text-[#fff5dc] border-[#e9d5ff]',
-    traitName: '호국 책략',
-    traitDesc: '전군 분노 충전 속도 +14% 및 치유 효과 강화.',
+    gearTip: '책사 추천: 투구 · 갑옷 균형 강화',
   },
 };
 
-export const HeroesView: React.FC<HeroesViewProps> = ({ state, onUpgradeHero, onOpenTavern }) => {
+const GEAR_SLOTS: HeroGearSlot[] = ['helm', 'armor', 'gloves', 'boots'];
+
+export const HeroesView: React.FC<HeroesViewProps> = ({
+  state,
+  onUpgradeHero,
+  onUpgradeHeroSkill,
+  onUpgradeHeroGearSlot,
+  onUpgradeExclusiveWeapon,
+  onUpgradeStarSegment,
+  onToggleDrillCamp,
+  onResetHeroLevel,
+  onOpenTavern,
+}) => {
+  const [topTab, setTopTab] = useState<TopSubTab>('roster');
   const [selectedId, setSelectedId] = useState<string>('gang_gamchan');
-  const [activeSkillIdx, setActiveSkillIdx] = useState<0 | 1 | 2>(0);
+  const [innerTab, setInnerTab] = useState<InnerTab>('skills');
+  const [skillTrack, setSkillTrack] = useState<'conquest' | 'expedition'>('expedition');
+  const [selectedGearSlot, setSelectedGearSlot] = useState<HeroGearSlot>('helm');
   const [powerPop, setPowerPop] = useState<{ id: number; delta: number } | null>(null);
   const popTimerRef = useRef<number | null>(null);
 
   const selectedDef = HEROES[selectedId] || HERO_LIST[0];
   const selectedState = state.heroes[selectedDef.id];
   const stats = getHeroStats(selectedDef.id, state);
-  const starNeed = selectedState.stars * 10;
-  const gearIronCost = selectedState.gearLevel * 220;
+  const effLevel = getEffectiveHeroLevel(selectedDef.id, state);
+  const drillInfo = getDrillCampInfo(state);
+  const isInstructor = drillInfo.instructors.some((i) => i.id === selectedDef.id);
+  const isSyncedInDrill = drillInfo.slots.includes(selectedDef.id);
   const role = ROLE_META[selectedDef.troopClass] || ROLE_META.infantry;
   const battleSpriteKey = getHeroBattleSpriteKey(selectedDef.id);
 
-  const handleUpgrade = (action: 'level' | 'star' | 'gear') => {
-    const canDo =
-      (action === 'level' && (state.bag.xp_book || 0) >= 2) ||
-      (action === 'star' && selectedState.stars < 5 && selectedState.shards >= starNeed) ||
-      (action === 'gear' && state.resources.iron >= gearIronCost);
-    onUpgradeHero(selectedDef.id, action);
-    if (canDo) {
-      const estGain =
-        action === 'level'
-          ? Math.max(85, Math.round(stats.power * 0.08))
-          : action === 'star'
-          ? Math.max(320, Math.round(stats.power * 0.22))
-          : Math.max(110, Math.round(stats.power * 0.09));
-      setPowerPop({ id: Date.now(), delta: estGain });
-      if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
-      popTimerRef.current = window.setTimeout(() => setPowerPop(null), 1500);
-    }
+  const dualSkills = getHeroDualSkills(selectedDef.id);
+  const conquestLvs = selectedState.conquestSkillLevels || [1, 1, 1];
+  const expeditionLvs = selectedState.expeditionSkillLevels || [1, 1, 1];
+  const gearSlots = selectedState.gearSlots || createDefaultHeroGearSlots(selectedState.gearLevel || 1);
+  const activeSlotState = gearSlots[selectedGearSlot];
+  const exclusiveWeapon = getHeroExclusiveWeapon(selectedDef.id);
+  const exclusiveLv = selectedState.exclusiveWeaponLevel || 0;
+  const starSeg = selectedState.starSegments || 0;
+  const segShardNeed = Math.max(2, selectedState.stars * 2);
+
+  const triggerPowerPop = (estGain: number) => {
+    setPowerPop({ id: Date.now(), delta: estGain });
+    if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
+    popTimerRef.current = window.setTimeout(() => setPowerPop(null), 1400);
   };
 
   const rarityBadge = (r: string) =>
@@ -79,281 +123,762 @@ export const HeroesView: React.FC<HeroesViewProps> = ({ state, onUpgradeHero, on
       ? 'bg-[#9333ea] text-white border border-[#4c1d95]'
       : 'bg-[#2563eb] text-white border border-[#1e3a8a]';
 
-  const skillItems = [
-    {
-      idx: 0 as const,
-      tag: '정벌',
-      name: selectedDef.conquestSkill.name,
-      desc: selectedDef.conquestSkill.desc,
-      icon: Swords,
-      accent: 'from-[#f5b82e] to-[#b56608]',
-    },
-    {
-      idx: 1 as const,
-      tag: '원정',
-      name: selectedDef.expeditionSkill.name,
-      desc: `${selectedDef.expeditionSkill.bonusText} — ${selectedDef.expeditionSkill.desc}`,
-      icon: Shield,
-      accent: 'from-[#42b3a3] to-[#1a695c]',
-    },
-    {
-      idx: 2 as const,
-      tag: role.label,
-      name: role.traitName,
-      desc: role.traitDesc,
-      icon: BookOpen,
-      accent: 'from-[#a855f7] to-[#6b21a8]',
-    },
-  ];
-  const currentSkill = skillItems[activeSkillIdx];
+  const unlockedHeroes = HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked);
+  const drillCandidates = unlockedHeroes.filter(
+    (h) => !drillInfo.instructors.some((i) => i.id === h.id)
+  );
 
   return (
     <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden">
-      {/* Carved Wood Header */}
-      <div className="px-3 pt-2 pb-1.5 ks-wood-header flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <h2 className="font-serif-kr text-sm font-black text-[#ffe478] game-outline-sm">
-            고려 명장 도감 ({HERO_LIST.length}명)
-          </h2>
-          <p className="text-[10px] font-bold text-[#f5e2bf] truncate">
-            병법 서책 <strong className="text-[#7bf28a]">{state.bag.xp_book || 0}권</strong> · 철광{' '}
-            <strong className="text-[#ffe478]">{formatNum(state.resources.iron)}</strong> · 모집령{' '}
-            <strong className="text-[#ffd95e]">{state.bag.recruit_token || 0}장</strong>
-          </p>
+      {/* Carved Oak Header + Top Sub-tabs: 명장 도감 | 훈련소 (Drill Camp) */}
+      <div className="ks-wood-header px-3 pt-2 pb-2 shrink-0">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="min-w-0">
+            <h2 className="font-serif-kr text-[13.5px] font-black text-[#ffe478] game-outline-sm flex items-center gap-1.5">
+              <span>⚔️</span>
+              <span>고려 명장 · 킹샷 영웅 육성</span>
+            </h2>
+            <p className="text-[9.5px] font-bold text-[#f3dfb8] truncate">
+              정벌/원정 이중 스킬 · 4부위 망치 마스터리 · 훈련소 무료 레벨 동기화
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              sound.tap();
+              onOpenTavern();
+            }}
+            className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>객관 모집</span>
+          </button>
         </div>
-        <button
-          onClick={() => {
-            sound.tap();
-            onOpenTavern();
-          }}
-          className="px-3 py-1.5 rounded-xl ks-btn-gold text-xs flex items-center gap-1 shrink-0 cursor-pointer"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          객관 모집
-        </button>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            onClick={() => {
+              sound.tap();
+              setTopTab('roster');
+            }}
+            data-testid="heroes-tab-roster"
+            className={[
+              'py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all',
+              topTab === 'roster'
+                ? 'ks-btn-gold'
+                : 'bg-[#3e2412]/80 border border-[#8f6439] text-[#f3dfb8]',
+            ].join(' ')}
+          >
+            <Swords className="w-3.5 h-3.5" />
+            <span>명장 도감 ({unlockedHeroes.length}/{HERO_LIST.length})</span>
+          </button>
+          <button
+            onClick={() => {
+              sound.tap();
+              setTopTab('drill');
+            }}
+            data-testid="heroes-tab-drill"
+            className={[
+              'py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all',
+              topTab === 'drill'
+                ? 'ks-btn-celadon'
+                : 'bg-[#3e2412]/80 border border-[#8f6439] text-[#f3dfb8]',
+            ].join(' ')}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>훈련소 · 동기화 Lv.{drillInfo.syncLevel}</span>
+          </button>
+        </div>
       </div>
 
       {/* ============================================================
-          KINGSHOT FULL-BODY KINGDOM RUSH HERO PEDESTAL SHOWCASE
+          TAB 1: 명장 도감 (Hero Roster + Authentic Kingshot 3 Inner Tabs)
          ============================================================ */}
-      <div className="px-2.5 pt-2 pb-1.5 shrink-0">
-        <div className="ks-panel rounded-2xl p-2.5 relative overflow-hidden">
-          {/* Instant +전투력 Floating Feedback Badge */}
-          {powerPop && (
-            <div
-              key={powerPop.id}
-              className="pointer-events-none absolute top-2 right-3 z-30 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ffe785] to-[#e59a0c] border-2 border-[#fff8d6] text-[11px] font-black text-[#361c04] shadow-xl animate-hero-pop"
-            >
-              ⚡ 전투력 +{formatNum(powerPop.delta)}
-            </div>
-          )}
-
-          <div className="flex gap-2.5 items-stretch">
-            {/* Warm Carved-Wood & Stone Pedestal with Full-Body Chibi Battle Sprite */}
-            <div className="relative w-[112px] h-[126px] rounded-2xl shrink-0 overflow-hidden border-[2.5px] border-[#8c5a30] bg-gradient-to-b from-[#4f2e14] via-[#6e421d] to-[#3a1f0b] shadow-[inset_0_3px_10px_rgba(255,224,130,0.22),0_4px_10px_rgba(0,0,0,0.35)] flex flex-col items-center justify-end pb-2">
-              {/* Golden Radial Halo */}
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    selectedDef.rarity === 'SSR'
-                      ? 'radial-gradient(circle at 50% 42%, rgba(255,217,94,0.42) 0%, rgba(255,217,94,0) 68%)'
-                      : 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.35) 0%, rgba(168,85,247,0) 68%)',
-                }}
-              />
-              {/* Rarity Badge Top-Left */}
-              <span className={'absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md text-[8.5px] font-black leading-none shadow ' + rarityBadge(selectedDef.rarity)}>
-                {selectedDef.rarity}
-              </span>
-              {/* Level Badge Top-Right */}
-              <span className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-md bg-[#2b1506]/90 border border-[#e6b85c] text-[#ffe478] text-[8.5px] font-black leading-none">
-                Lv.{selectedState.level}
-              </span>
-
-              {/* Full-Body Kingdom Rush Battle Hero Sprite */}
-              <div className="relative z-10 w-[86px] h-[86px] flex items-center justify-center animate-pedestal-float">
-                <AssetImg
-                  assetKey={battleSpriteKey}
-                  alt={selectedDef.name}
-                  className="w-full h-full object-contain drop-shadow-[0_6px_6px_rgba(0,0,0,0.65)]"
-                />
-              </div>
-
-              {/* Carved Stone & Wood Pedestal Base */}
-              <div className="relative z-0 -mt-3 w-[84px] h-[18px] rounded-[50%] bg-gradient-to-b from-[#d8c7a3] via-[#9e8d6f] to-[#594b35] border-2 border-[#f5e6c4] shadow-[0_4px_0_#2b1506]" />
-              <div className="w-[70px] h-[5px] -mt-0.5 rounded-b-lg bg-[#3e2412] border-x border-b border-[#8c5a30]" />
-            </div>
-
-            {/* Right Column: Name, Role Pill, Gleaming Golden Stars & Stats */}
-            <div className="flex-1 min-w-0 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="font-serif-kr text-base font-black text-[#2d1b0e] leading-none">{selectedDef.name}</h3>
-                  <span className="text-[10px] font-bold text-[#785535]">{selectedDef.hanja}</span>
-                  <span className={'px-1.5 py-0.5 rounded-full border text-[9px] font-black leading-none ' + role.color}>
-                    {role.label}
-                  </span>
-                </div>
-                <div className="text-[10.5px] font-black text-[#1d7366] mt-0.5 truncate">{selectedDef.title}</div>
-
-                {/* Gleaming Golden Star-Tier Badges */}
-                <div className="flex items-center gap-0.5 my-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <span
-                      key={i}
-                      className={
-                        'w-4 h-4 rounded-full flex items-center justify-center ' +
-                        (i < selectedState.stars
-                          ? 'bg-[#4a2b12] border border-[#ffd95e] shadow-[0_0_6px_rgba(255,217,94,0.65)]'
-                          : 'bg-[#e3d1ab] border border-[#c4aa79]')
-                      }
-                    >
-                      <Star
-                        className={'w-2.5 h-2.5 ' + (i < selectedState.stars ? 'text-[#ffd95e] fill-[#ffd95e]' : 'text-[#b59c70]')}
-                      />
-                    </span>
-                  ))}
-                  <span className="ml-1 text-[9.5px] font-black text-[#63452a] tabular-nums">
-                    조각 {selectedState.shards}/{starNeed}
-                  </span>
-                </div>
-              </div>
-
-              {/* Compact 2x2 Stats Grid */}
-              <div className="grid grid-cols-2 gap-1">
-                <div className="ks-card-inset rounded-lg px-2 py-0.5 flex items-center justify-between">
-                  <span className="text-[9px] font-bold text-[#63452a]">공격</span>
-                  <span className="text-[11px] font-black text-[#b52a20] tabular-nums">{formatNum(stats.atk)}</span>
-                </div>
-                <div className="ks-card-inset rounded-lg px-2 py-0.5 flex items-center justify-between">
-                  <span className="text-[9px] font-bold text-[#63452a]">방어</span>
-                  <span className="text-[11px] font-black text-[#1d7366] tabular-nums">{formatNum(stats.def)}</span>
-                </div>
-                <div className="ks-card-inset rounded-lg px-2 py-0.5 flex items-center justify-between">
-                  <span className="text-[9px] font-bold text-[#63452a]">체력</span>
-                  <span className="text-[11px] font-black text-[#248732] tabular-nums">{formatNum(stats.hp)}</span>
-                </div>
-                <div className="ks-card-inset rounded-lg px-2 py-0.5 flex items-center justify-between">
-                  <span className="text-[9px] font-bold text-[#63452a]">전투력</span>
-                  <span className="text-[11px] font-black text-[#8f4c06] tabular-nums">{formatNum(stats.power)}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 3 Clickable Kingshot Skill Badges */}
-          <div className="mt-2 ks-card rounded-xl p-1.5">
-            <div className="grid grid-cols-3 gap-1.5 mb-1.5">
-              {skillItems.map((sk) => {
-                const Icon = sk.icon;
-                const active = activeSkillIdx === sk.idx;
-                return (
-                  <button
-                    key={sk.idx}
-                    onClick={() => {
-                      sound.tap();
-                      setActiveSkillIdx(sk.idx);
-                    }}
-                    className={
-                      'flex items-center gap-1.5 p-1 rounded-lg border-2 text-left transition-all cursor-pointer ' +
-                      (active
-                        ? 'bg-[#fff7e2] border-[#e59a0c] shadow-sm'
-                        : 'bg-[#e7d4ad] border-[#c8a873] opacity-80')
-                    }
-                  >
-                    <div className={'w-6 h-6 rounded-md bg-gradient-to-b border border-[#fff5d1] flex items-center justify-center shrink-0 ' + sk.accent}>
-                      <Icon className="w-3.5 h-3.5 text-white" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[8px] font-black text-[#8f4c06] leading-none">{sk.tag}</div>
-                      <div className="text-[9.5px] font-black text-[#2d1b0e] truncate mt-0.5">{sk.name}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="px-1 text-[10px] font-semibold text-[#4a2e16] leading-snug">
-              <strong className="text-[#8f4c06]">{currentSkill.name}:</strong> {currentSkill.desc}
-            </div>
-          </div>
-
-          {/* Snappy 1-Tap Upgrade Buttons (레벨업 / 승급 / 장비) */}
-          {selectedState.unlocked ? (
-            <div className="grid grid-cols-3 gap-1.5 mt-2">
-              <button
-                onClick={() => handleUpgrade('level')}
-                className="py-1.5 px-2 rounded-xl ks-btn-green text-[10.5px] flex flex-col items-center cursor-pointer"
-              >
-                <span className="flex items-center gap-0.5"><ArrowUp className="w-3 h-3" /> 레벨업</span>
-                <span className="text-[9px] opacity-95">서책 2권</span>
-              </button>
-              <button
-                onClick={() => handleUpgrade('star')}
-                disabled={selectedState.stars >= 5 || selectedState.shards < starNeed}
-                className={'py-1.5 px-2 rounded-xl text-[10.5px] flex flex-col items-center cursor-pointer ' + (selectedState.stars < 5 && selectedState.shards >= starNeed ? 'ks-btn-gold' : 'bg-[#d9c49c] text-[#7a5d3b] border-2 border-[#b59763] opacity-75')}
-              >
-                <span className="flex items-center gap-0.5"><Star className="w-3 h-3" /> 승급</span>
-                <span className="text-[9px]">{selectedState.stars >= 5 ? '최대' : '조각 ' + starNeed}</span>
-              </button>
-              <button
-                onClick={() => handleUpgrade('gear')}
-                className="py-1.5 px-2 rounded-xl ks-btn-celadon text-[10.5px] flex flex-col items-center cursor-pointer"
-              >
-                <span className="flex items-center gap-0.5"><Hammer className="w-3 h-3" /> 장비+{selectedState.gearLevel}</span>
-                <span className="text-[9px]">철광 {formatNum(gearIronCost)}</span>
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => {
-                sound.tap();
-                onOpenTavern();
-              }}
-              className="w-full mt-2 py-2 rounded-xl ks-btn-gold text-xs flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" /> 객관 모집에서 등용하기
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 15-Hero Portrait Roster Grid */}
-      <div className="flex-1 overflow-y-auto no-scrollbar px-2.5 pb-2.5">
-        <div className="rounded-2xl bg-[#6e4523] border-2 border-[#3e2412] p-2 shadow-[inset_0_3px_8px_rgba(25,11,2,0.5)]">
-          <div className="grid grid-cols-4 gap-2">
+      {topTab === 'roster' && (
+        <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 pb-4">
+          {/* Compact Horizontal Hero Selector Ribbon */}
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {HERO_LIST.map((h) => {
               const hs = state.heroes[h.id];
-              const isSelected = h.id === selectedDef.id;
+              const isSel = h.id === selectedDef.id;
+              const hEffLv = getEffectiveHeroLevel(h.id, state);
+              const synced = drillInfo.slots.includes(h.id);
               return (
                 <button
                   key={h.id}
                   onClick={() => {
                     sound.tap();
                     setSelectedId(h.id);
-                    setActiveSkillIdx(0);
                   }}
-                  className={'relative rounded-xl overflow-hidden border-[2.5px] flex flex-col bg-[#f8edd4] transition-transform active:scale-95 cursor-pointer ' + (isSelected ? 'border-[#ffd95e] ring-2 ring-[#ffd95e] scale-[1.03]' : h.rarity === 'SSR' ? 'border-[#d4880c]' : h.rarity === 'SR' ? 'border-[#9333ea]' : 'border-[#3b82f6]') + (!hs.unlocked ? ' opacity-60 grayscale-[45%]' : '')}
+                  className={[
+                    'relative w-[54px] shrink-0 rounded-xl p-1 flex flex-col items-center transition-all cursor-pointer border-2',
+                    isSel
+                      ? 'bg-[#fff6dc] border-[#f5b427] shadow-[0_2px_8px_rgba(245,180,39,0.5)] scale-[1.03]'
+                      : hs.unlocked
+                      ? 'bg-[#f3e3c2] border-[#b98d4b]'
+                      : 'bg-[#d8c49e] border-[#967346] opacity-55',
+                  ].join(' ')}
                 >
-                  <div className="relative aspect-square w-full overflow-hidden">
-                    <AssetImg assetKey={h.assetKey} className="w-full h-full object-cover" />
-                    <span className={'absolute top-0.5 left-0.5 px-1 py-0.2 rounded text-[8px] font-black leading-tight ' + rarityBadge(h.rarity)}>
+                  <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-[#6e4520] bg-[#4a2c14]">
+                    <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
+                    <span
+                      className={[
+                        'absolute top-0 left-0 px-1 text-[7px] font-black leading-tight rounded-br',
+                        rarityBadge(h.rarity),
+                      ].join(' ')}
+                    >
                       {h.rarity}
                     </span>
                     {hs.unlocked && (
-                      <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-[#2e1809]/90 text-[8.5px] font-black text-[#ffe478]">
-                        Lv.{hs.level}
+                      <span
+                        className={[
+                          'absolute bottom-0 right-0 px-1 text-[7.5px] font-black leading-tight rounded-tl',
+                          synced ? 'bg-[#1d7366] text-[#d6fff5]' : 'bg-[#3a1d08]/90 text-[#ffe478]',
+                        ].join(' ')}
+                      >
+                        {synced ? `⚡${hEffLv}` : `Lv.${hEffLv}`}
                       </span>
                     )}
                   </div>
-                  <div className="py-0.5 px-1 text-center bg-[#f4e4c1] border-t border-[#c8a873]">
-                    <div className="text-[10px] font-black text-[#2d1b0e] truncate">{h.name}</div>
-                  </div>
+                  <span className="mt-0.5 text-[9px] font-black text-[#2d1b0e] truncate w-full text-center leading-tight">
+                    {h.name}
+                  </span>
                 </button>
               );
             })}
           </div>
+
+          {/* Hero Showcase Card (Warm Wood + Parchment) */}
+          <div className="relative ks-panel rounded-2xl p-2.5 overflow-hidden">
+            {powerPop && (
+              <div
+                key={powerPop.id}
+                className="pointer-events-none absolute top-2 right-2 z-20 px-2.5 py-1 rounded-full bg-[#248732] border-2 border-[#ffd95e] text-[10.5px] font-black text-[#fff8dc] shadow-lg animate-fade-up"
+              >
+                전투력 +{formatNum(powerPop.delta)}!
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5">
+              {/* Full-body 2D Cartoon Sprite Pedestal */}
+              <div className="relative w-[84px] h-[94px] rounded-xl bg-gradient-to-b from-[#6e4520] via-[#4a2b13] to-[#2e1808] border-2 border-[#d9a441] flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                <AssetImg
+                  assetKey={battleSpriteKey}
+                  alt={selectedDef.name}
+                  className="w-[74px] h-[74px] object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.65)]"
+                />
+                <span
+                  className={[
+                    'absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8.5px] font-black leading-none',
+                    rarityBadge(selectedDef.rarity),
+                  ].join(' ')}
+                >
+                  {selectedDef.rarity}
+                </span>
+                <span
+                  className={[
+                    'absolute bottom-1 right-1 px-1.5 py-0.5 rounded border text-[8.5px] font-black leading-none',
+                    role.color,
+                  ].join(' ')}
+                >
+                  {role.label}
+                </span>
+              </div>
+
+              {/* Hero Core Stats & Quick Level-Up */}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <h3 className="font-serif-kr text-[15px] font-black text-[#2d1b0e] truncate">
+                    {selectedDef.name}{' '}
+                    <span className="text-[11px] font-bold text-[#7d5226]">({selectedDef.hanja})</span>
+                  </h3>
+                  <span
+                    className={[
+                      'px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0',
+                      isSyncedInDrill
+                        ? 'bg-[#1d7366] text-[#d6fff5] border border-[#7bf2d8]'
+                        : 'bg-[#4a2c14] text-[#ffe478] border border-[#b98d4b]',
+                    ].join(' ')}
+                  >
+                    {isSyncedInDrill ? `⚡동기화 Lv.${effLevel}` : `Lv.${effLevel}`}
+                  </span>
+                </div>
+
+                {/* Stars + 6-Segment Mini Bar */}
+                <div className="flex items-center gap-1 mt-0.5">
+                  <div className="flex items-center gap-0.5">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={[
+                          'w-3.5 h-3.5',
+                          i < selectedState.stars
+                            ? 'text-[#e89d0c] fill-[#f5b82e]'
+                            : 'text-[#c4a878] fill-[#e5d4b0]',
+                        ].join(' ')}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[9.5px] font-black text-[#7d4908] ml-1">
+                    {selectedState.stars >= 5 ? 'MAX' : `${starSeg}/6칸`}
+                  </span>
+                  {isInstructor && (
+                    <span className="ml-auto px-1.5 py-0.5 rounded bg-[#f5b82e]/30 border border-[#b87b14] text-[8.5px] font-black text-[#6b3c04]">
+                      훈련 교관
+                    </span>
+                  )}
+                </div>
+
+                {/* Power + ATK/DEF/HP pills */}
+                <div className="mt-1.5 grid grid-cols-3 gap-1 text-center">
+                  <div className="rounded-lg ks-card-inset py-1 px-1">
+                    <div className="text-[8px] font-bold text-[#6e4d2e]">공격력</div>
+                    <div className="text-[10.5px] font-black text-[#8f1d15] tabular-nums">{formatNum(stats.atk)}</div>
+                  </div>
+                  <div className="rounded-lg ks-card-inset py-1 px-1">
+                    <div className="text-[8px] font-bold text-[#6e4d2e]">방어력</div>
+                    <div className="text-[10.5px] font-black text-[#1d5e54] tabular-nums">{formatNum(stats.def)}</div>
+                  </div>
+                  <div className="rounded-lg ks-card-inset py-1 px-1">
+                    <div className="text-[8px] font-bold text-[#6e4d2e]">전투력</div>
+                    <div className="text-[10.5px] font-black text-[#8a4706] tabular-nums">{formatNum(stats.power)}</div>
+                  </div>
+                </div>
+
+                {/* Quick Level Up Row */}
+                {selectedState.unlocked ? (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        onUpgradeHero(selectedDef.id, 'level');
+                        if ((state.bag.xp_book || 0) >= 2) triggerPowerPop(Math.max(110, Math.round(stats.power * 0.08)));
+                      }}
+                      className="flex-1 py-1.5 rounded-xl ks-btn-green text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                      <span>레벨업 (서책 2 / 보유 {state.bag.xp_book || 0})</span>
+                    </button>
+                    {!isInstructor && selectedState.level > 1 && (
+                      <button
+                        onClick={() => onResetHeroLevel(selectedDef.id)}
+                        className="px-2 py-1.5 rounded-xl ks-btn-wood text-[9.5px] font-black flex items-center gap-0.5 cursor-pointer"
+                        title="레벨 초기화 (경험치 100% 반환)"
+                      >
+                        <RotateCcw className="w-3 h-3 text-[#ffe478]" />
+                        <span className="text-[#ffe478]">초기화</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-1.5 px-2.5 py-1 rounded-xl ks-card-inset text-[10px] font-black text-[#7d4908] text-center">
+                    미보유 명장 · 객관 모집으로 영입하세요
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 3 Authentic Kingshot Inner Tabs: 스킬 | 장비 | 승급 */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'skills' as const, label: '스킬 (정벌/원정)', icon: BookOpen },
+                { id: 'gear' as const, label: '장비 · 마스터리', icon: Hammer },
+                { id: 'star' as const, label: '성급 승급 (6칸)', icon: Star },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = innerTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  data-testid={`heroes-inner-${t.id}`}
+                  onClick={() => {
+                    sound.tap();
+                    setInnerTab(t.id);
+                  }}
+                  className={[
+                    'py-2 px-1.5 rounded-xl text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer transition-all',
+                    active
+                      ? 'ks-btn-gold'
+                      : 'ks-card text-[#5c3a1e] border border-[#c8a873]',
+                  ].join(' ')}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* ============================================================
+              INNER TAB 1: 이중 스킬 (정벌 스킬 vs 원정 스킬)
+             ============================================================ */}
+          {innerTab === 'skills' && (
+            <div className="ks-panel rounded-2xl p-2.5 space-y-2">
+              {/* Dual Track Toggle + Manual Currency Ribbon */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex gap-1 bg-[#e5d2aa] p-1 rounded-xl border border-[#b98d4b] flex-1">
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setSkillTrack('conquest');
+                    }}
+                    data-testid="skill-track-conquest"
+                    className={[
+                      'flex-1 py-1.5 rounded-lg text-[10.5px] font-black cursor-pointer transition-all',
+                      skillTrack === 'conquest'
+                        ? 'ks-btn-red'
+                        : 'text-[#5c3a1e]',
+                    ].join(' ')}
+                  >
+                    ⚔️ 정벌 스킬 (5v5)
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      setSkillTrack('expedition');
+                    }}
+                    data-testid="skill-track-expedition"
+                    className={[
+                      'flex-1 py-1.5 rounded-lg text-[10.5px] font-black cursor-pointer transition-all',
+                      skillTrack === 'expedition'
+                        ? 'ks-btn-celadon'
+                        : 'text-[#5c3a1e]',
+                    ].join(' ')}
+                  >
+                    🚩 원정 스킬 (월드·집결)
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl ks-card-inset text-[10.5px] font-black text-[#3b2412]">
+                <span>
+                  {skillTrack === 'conquest'
+                    ? '📖 5v5 정벌·경기장 전용 교본'
+                    : '📜 월드맵·집결·주둔 전용 교본'}
+                </span>
+                <span className="text-[#8a4706] tabular-nums">
+                  {skillTrack === 'conquest'
+                    ? `정벌 교본 ${state.bag.conquest_manual || 0}권`
+                    : `원정 교본 ${state.bag.expedition_manual || 0}권`}
+                </span>
+              </div>
+
+              {/* 3 Skills List */}
+              <div className="space-y-2">
+                {(skillTrack === 'conquest' ? dualSkills.conquest : dualSkills.expedition).map((sk, idx) => {
+                  const sIdx = idx as 0 | 1 | 2;
+                  const lv = skillTrack === 'conquest' ? conquestLvs[sIdx] : expeditionLvs[sIdx];
+                  const cost = lv * 2;
+                  const owned =
+                    skillTrack === 'conquest'
+                      ? state.bag.conquest_manual || 0
+                      : state.bag.expedition_manual || 0;
+                  const isMax = lv >= 5;
+                  return (
+                    <div
+                      key={`${skillTrack}_${idx}`}
+                      className={[
+                        'ks-card rounded-xl p-2.5 border',
+                        sk.isJoiner ? 'border-[#d99b26] ring-1 ring-[#f5b82e]/50' : 'border-[#d6ba86]',
+                      ].join(' ')}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-[#4a2c14] text-[#ffe478] text-[9px] font-black">
+                              {idx + 1}스킬 · Lv.{lv}/5
+                            </span>
+                            <span className="text-[12px] font-black text-[#2d1b0e]">{sk.name}</span>
+                            {sk.isJoiner && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[#b52a20] border border-[#ffd95e] text-[8.5px] font-black text-[#fff5dc]">
+                                ★ 집결 합류 시 적용
+                              </span>
+                            )}
+                          </div>
+                          {sk.joinerBadge && (
+                            <div className="mt-1 inline-block px-2 py-0.5 rounded-md bg-[#1d7366]/15 border border-[#1d7366]/40 text-[9.5px] font-black text-[#14574d]">
+                              합류 효과: {sk.joinerBadge} (현재 +{lv * 5}%)
+                            </div>
+                          )}
+                          <p className="mt-1 text-[10px] font-bold text-[#63452a] leading-snug">{sk.desc}</p>
+                        </div>
+
+                        <button
+                          disabled={!selectedState.unlocked || isMax}
+                          onClick={() => {
+                            onUpgradeHeroSkill(selectedDef.id, skillTrack, sIdx);
+                            if (owned >= cost && !isMax) triggerPowerPop(180);
+                          }}
+                          className={[
+                            'px-2.5 py-2 rounded-xl text-[10px] font-black shrink-0 cursor-pointer',
+                            isMax
+                              ? 'ks-card-inset text-[#248732]'
+                              : owned >= cost && selectedState.unlocked
+                              ? 'ks-btn-green'
+                              : 'bg-[#d8c49e] text-[#7a5b39] border border-[#b98d4b]',
+                          ].join(' ')}
+                        >
+                          {isMax ? 'MAX' : `강화 (${cost}권)`}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================
+              INNER TAB 2: 4부위 영웅 장비 (일반 강화 + 망치 마스터리) + SSR 전용무기
+             ============================================================ */}
+          {innerTab === 'gear' && (
+            <div className="space-y-2">
+              <div className="ks-panel rounded-2xl p-2.5 space-y-2">
+                {/* Troop Gear Priority Tip */}
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#4a2c14] border border-[#b98d4b] text-[10px] font-black text-[#ffe478]">
+                  <span>🛡️ {role.gearTip}</span>
+                  <span className="text-[#f5e2bf] tabular-nums">
+                    ⚙️{state.bag.gear_parts || 0} · 🔨{state.bag.forgehammer || 0}
+                  </span>
+                </div>
+
+                {/* 4 Gear Slots Grid */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {GEAR_SLOTS.map((slot) => {
+                    const meta = HERO_GEAR_SLOT_META[slot];
+                    const st = gearSlots[slot];
+                    const isSel = selectedGearSlot === slot;
+                    return (
+                      <button
+                        key={slot}
+                        onClick={() => {
+                          sound.tap();
+                          setSelectedGearSlot(slot);
+                        }}
+                        className={[
+                          'rounded-xl p-1.5 flex flex-col items-center border-2 cursor-pointer transition-all',
+                          isSel
+                            ? 'bg-[#fff7e0] border-[#f5b427] shadow-md scale-[1.03]'
+                            : 'ks-card border-[#c8a873]',
+                        ].join(' ')}
+                      >
+                        <span className="text-lg leading-none">{meta.icon}</span>
+                        <span className="text-[10px] font-black text-[#2d1b0e] mt-1">{meta.name}</span>
+                        <span className="text-[8.5px] font-black text-[#248732] tabular-nums">
+                          강화 +{st.enhLevel}
+                        </span>
+                        <span className="text-[8.5px] font-black text-[#b52a20] tabular-nums">
+                          🔨 Lv.{st.masteryLevel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Selected Slot Dual Upgrade Tracks */}
+                <div className="ks-card rounded-xl p-2.5 border border-[#c8a873] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-base">{HERO_GEAR_SLOT_META[selectedGearSlot].icon}</span>
+                      <div>
+                        <div className="text-[12px] font-black text-[#2d1b0e]">
+                          {HERO_GEAR_SLOT_META[selectedGearSlot].name} · {HERO_GEAR_SLOT_META[selectedGearSlot].statLabel}
+                        </div>
+                        <div className="text-[9.5px] font-bold text-[#7d4908]">
+                          {HERO_GEAR_SLOT_META[selectedGearSlot].priorityFor}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Track A: 일반 강화 (+0 -> +100) */}
+                  <div className="rounded-xl ks-card-inset p-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-black text-[#2d1b0e]">
+                        ⚙️ 일반 강화 (XP) · +{activeSlotState.enhLevel} / 100
+                      </div>
+                      <div className="text-[9.5px] font-bold text-[#63452a]">
+                        정벌 + 원정 기본 능력치 +{(activeSlotState.enhLevel * 1.5).toFixed(1)}%
+                      </div>
+                    </div>
+                    <button
+                      disabled={!selectedState.unlocked || activeSlotState.enhLevel >= 100}
+                      onClick={() => {
+                        onUpgradeHeroGearSlot(selectedDef.id, selectedGearSlot, 'enhance');
+                        triggerPowerPop(120);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black shrink-0 cursor-pointer"
+                    >
+                      강화 (⚙️{2 + Math.floor(activeSlotState.enhLevel / 10)})
+                    </button>
+                  </div>
+
+                  {/* Track B: 망치 마스터리 (Lv.0 -> Lv.20) */}
+                  <div className="rounded-xl bg-[#fff4d4] border border-[#d99b26] p-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-black text-[#7d2e08] flex items-center gap-1">
+                        <Flame className="w-3.5 h-3.5 text-[#d9382b]" />
+                        <span>망치 마스터리 · Lv.{activeSlotState.masteryLevel} / 20</span>
+                      </div>
+                      <div className="text-[9.5px] font-bold text-[#63452a]">
+                        장비 능력치 배율 증폭: <strong className="text-[#b52a20]">+{activeSlotState.masteryLevel * 10}%</strong>
+                      </div>
+                    </div>
+                    <button
+                      disabled={!selectedState.unlocked || activeSlotState.masteryLevel >= 20}
+                      onClick={() => {
+                        onUpgradeHeroGearSlot(selectedDef.id, selectedGearSlot, 'mastery');
+                        triggerPowerPop(290);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer"
+                    >
+                      단조 (🔨{(activeSlotState.masteryLevel + 1) * 10})
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* SSR Exclusive Weapon (전용 무기 / 위젯) */}
+              {exclusiveWeapon && (
+                <div className="ks-panel rounded-2xl p-2.5 border-2 border-[#d9a441]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-[#b52a20] text-[#fff5dc] text-[8.5px] font-black">
+                          SSR 전용무기
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#1d7366] text-[#d6fff5] text-[8.5px] font-black">
+                          {exclusiveWeapon.mode}
+                        </span>
+                      </div>
+                      <div className="text-[12px] font-black text-[#2d1b0e] mt-1">
+                        💎 {exclusiveWeapon.name} (Lv.{exclusiveLv}/10)
+                      </div>
+                      <div className="text-[10px] font-bold text-[#7d4908]">
+                        {exclusiveWeapon.effectDesc}{' '}
+                        <strong className="text-[#b52a20]">+{exclusiveLv * exclusiveWeapon.perLevelPct}%</strong>{' '}
+                        (보유 💎{state.bag.exclusive_stone || 0})
+                      </div>
+                    </div>
+                    <button
+                      disabled={!selectedState.unlocked || exclusiveLv >= 10}
+                      onClick={() => {
+                        onUpgradeExclusiveWeapon(selectedDef.id);
+                        triggerPowerPop(340);
+                      }}
+                      className="px-3 py-2 rounded-xl ks-btn-red text-[10px] font-black shrink-0 cursor-pointer"
+                    >
+                      {exclusiveLv >= 10 ? 'MAX' : `강화 (💎${exclusiveLv + 2})`}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================
+              INNER TAB 3: 6칸 성급 승급 (★ 1/6 ~ 6/6) + 만능 명장 조각
+             ============================================================ */}
+          {innerTab === 'star' && (
+            <div className="ks-panel rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[12.5px] font-black text-[#2d1b0e]">
+                    성급 승급 · 6단계 조각 돌파 ({selectedState.stars}성 → {Math.min(5, selectedState.stars + 1)}성)
+                  </div>
+                  <div className="text-[10px] font-bold text-[#63452a]">
+                    6칸을 모두 채우면 다음 별 등급으로 승급하며 스킬 상한과 능력치가 대폭 상승합니다.
+                  </div>
+                </div>
+              </div>
+
+              {/* 6-Segment Visual Bar */}
+              <div className="ks-card-inset rounded-xl p-2.5">
+                <div className="flex items-center justify-between text-[10px] font-black text-[#3b2412] mb-1.5">
+                  <span>현재 진행도</span>
+                  <span className="text-[#8a4706]">
+                    {selectedState.stars >= 5 ? '최고 성급 달성 (★★★★★)' : `${starSeg} / 6 칸 완료`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {[0, 1, 2, 3, 4, 5].map((segIdx) => {
+                    const filled = selectedState.stars >= 5 || segIdx < starSeg;
+                    return (
+                      <div
+                        key={segIdx}
+                        className={[
+                          'h-6 rounded-lg border-2 flex items-center justify-center text-[9.5px] font-black transition-all',
+                          filled
+                            ? 'bg-gradient-to-b from-[#ffe270] to-[#d98a0c] border-[#784604] text-[#2e1603] shadow-sm'
+                            : 'bg-[#e5d2aa] border-[#b98d4b] text-[#8c6b45]',
+                        ].join(' ')}
+                      >
+                        {filled ? '★' : `${segIdx + 1}/6`}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Shard Inventory */}
+              <div className="grid grid-cols-2 gap-2 text-[10.5px] font-black">
+                <div className="ks-card rounded-xl p-2 flex items-center justify-between">
+                  <span className="text-[#5c3a1e]">전용 조각</span>
+                  <span className="text-[#8a4706] tabular-nums">{selectedState.shards}개</span>
+                </div>
+                <div className="ks-card rounded-xl p-2 flex items-center justify-between">
+                  <span className="text-[#5c3a1e]">🌟 만능 조각</span>
+                  <span className="text-[#1d7366] tabular-nums">{state.bag.universal_shard || 0}개</span>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  disabled={!selectedState.unlocked || selectedState.stars >= 5}
+                  onClick={() => {
+                    onUpgradeStarSegment(selectedDef.id, false);
+                    triggerPowerPop(240);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl ks-btn-gold text-[11px] font-black cursor-pointer"
+                >
+                  {selectedState.stars >= 5 ? '최고 성급 MAX' : `전용 조각 돌파 (${segShardNeed}개)`}
+                </button>
+                <button
+                  disabled={!selectedState.unlocked || selectedState.stars >= 5}
+                  onClick={() => {
+                    onUpgradeStarSegment(selectedDef.id, true);
+                    triggerPowerPop(240);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl ks-btn-celadon text-[11px] font-black cursor-pointer"
+                >
+                  🌟 만능 조각 합산 돌파
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* ============================================================
+          TAB 2: 훈련소 (DRILL CAMP — Top 5 Instructors + Free Level Sync)
+         ============================================================ */}
+      {topTab === 'drill' && (
+        <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2.5 pb-4">
+          {/* Drill Camp Banner */}
+          <div className="ks-panel rounded-2xl p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div>
+                <h3 className="font-serif-kr text-[13px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                  <Shield className="w-4 h-4 text-[#1d7366]" />
+                  <span>훈련 교관 5인 (상위 레벨 자동 지정)</span>
+                </h3>
+                <p className="text-[10px] font-bold text-[#63452a]">
+                  교관 5명 중 가장 낮은 레벨이 훈련소 동기화 기준 레벨이 됩니다.
+                </p>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-[#1d7366] border-2 border-[#7bf2d8] text-center shrink-0">
+                <div className="text-[8.5px] font-bold text-[#d6fff5]">동기화 기준</div>
+                <div className="text-[14px] font-black text-[#ffe478] leading-tight">
+                  Lv.{drillInfo.syncLevel}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-5 gap-1.5">
+              {drillInfo.instructors.map((inst) => {
+                const def = HEROES[inst.id];
+                if (!def) return null;
+                return (
+                  <div
+                    key={inst.id}
+                    className="ks-card rounded-xl p-1 flex flex-col items-center border border-[#d9a441]"
+                  >
+                    <div className="relative w-11 h-11 rounded-lg overflow-hidden border border-[#6e4520]">
+                      <AssetImg assetKey={def.assetKey} alt={def.name} className="w-full h-full object-cover" />
+                      <span className="absolute bottom-0 right-0 px-1 bg-[#3a1d08]/95 text-[8px] font-black text-[#ffe478] rounded-tl">
+                        Lv.{inst.level}
+                      </span>
+                    </div>
+                    <span className="text-[8.5px] font-black text-[#2d1b0e] truncate w-full text-center mt-0.5">
+                      {def.name}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Trainee Slots (Free Sync) */}
+          <div className="ks-panel rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="font-serif-kr text-[12.5px] font-black text-[#2d1b0e]">
+                훈련생 슬롯 ({drillInfo.slots.length} / {drillInfo.maxSlots}) · 경험치 0 무료 동기화
+              </h4>
+            </div>
+
+            {drillCandidates.length === 0 ? (
+              <div className="ks-card-inset rounded-xl p-3 text-center text-[10.5px] font-bold text-[#63452a]">
+                추가 영웅을 객관에서 모집하면 무료로 Lv.{drillInfo.syncLevel}까지 즉시 동기화할 수 있습니다.
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {drillCandidates.map((h) => {
+                  const hs = state.heroes[h.id];
+                  const inDrill = drillInfo.slots.includes(h.id);
+                  const effLv = getEffectiveHeroLevel(h.id, state);
+                  return (
+                    <div
+                      key={h.id}
+                      className="ks-card rounded-xl p-2 flex items-center justify-between gap-2 border border-[#c8a873]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#6e4520] shrink-0">
+                          <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-black text-[#2d1b0e] flex items-center gap-1">
+                            <span>{h.name}</span>
+                            {inDrill && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#1d7366] text-[#d6fff5] text-[8.5px] font-black">
+                                ⚡ 동기화 Lv.{effLv}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9.5px] font-bold text-[#63452a]">
+                            고유 Lv.{hs.level} → 훈련소 배치 시 무료 Lv.{drillInfo.syncLevel}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {hs.level > 1 && (
+                          <button
+                            onClick={() => onResetHeroLevel(h.id)}
+                            className="px-2 py-1.5 rounded-lg ks-btn-wood text-[9.5px] font-black text-[#ffe478] cursor-pointer"
+                            title="경험치 서책 100% 반환"
+                          >
+                            초기화
+                          </button>
+                        )}
+                        <button
+                          onClick={() => onToggleDrillCamp(h.id)}
+                          className={[
+                            'px-2.5 py-1.5 rounded-lg text-[10px] font-black cursor-pointer',
+                            inDrill ? 'ks-btn-red' : 'ks-btn-green',
+                          ].join(' ')}
+                        >
+                          {inDrill ? '배치 해제' : '무료 동기화'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
