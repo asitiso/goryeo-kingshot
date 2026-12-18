@@ -560,6 +560,68 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               </g>
             );
           })}
+          {/* v29 Active Rally Converging Allied Joiner Arcs (맹약 합류 부대) */}
+          {state.marches
+            .filter((m) => m.isRally || (m.rallyJoiners && m.rallyJoiners.length > 0))
+            .map((m) => {
+              const tile = WORLD_TILES.find((t) => t.id === m.tileId);
+              if (!tile) return null;
+              const total = Math.max(
+                1,
+                m.status === 'marching' ? m.arriveAt - m.startAt : m.returnAt - m.arriveAt
+              );
+              const elapsed = m.status === 'marching' ? nowMs - m.startAt : nowMs - m.arriveAt;
+              const frac = Math.max(0, Math.min(1, elapsed / total));
+              const sx = m.status === 'marching' ? 1000 : tile.x * 20;
+              const sy = m.status === 'marching' ? 1000 : tile.y * 20;
+              const ex = m.status === 'marching' ? tile.x * 20 : 1000;
+              const ey = m.status === 'marching' ? tile.y * 20 : 1000;
+              const mx = sx + (ex - sx) * frac;
+              const my = sy + (ey - sy) * frac;
+              const alliedOrigins = [
+                { id: 'ally-1', x: 790, y: 865, name: '서경 맹약군' },
+                { id: 'ally-2', x: 1215, y: 880, name: '동경 맹약군' },
+                { id: 'ally-3', x: 845, y: 1175, name: '남경 맹약군' },
+              ];
+              const pulseT = ((nowMs % 2400) / 2400);
+              return (
+                <g key={'rally-arcs-' + m.id} data-testid="world-rally-joiner-arcs">
+                  {alliedOrigins.map((orig, idx) => {
+                    const cpx = (orig.x + mx) / 2 + (idx === 1 ? 55 : -55);
+                    const cpy = (orig.y + my) / 2 - 48;
+                    const t = (pulseT + idx * 0.33) % 1;
+                    const inv = 1 - t;
+                    const px = inv * inv * orig.x + 2 * inv * t * cpx + t * t * mx;
+                    const py = inv * inv * orig.y + 2 * inv * t * cpy + t * t * my;
+                    return (
+                      <g key={orig.id}>
+                        <path
+                          d={`M ${orig.x} ${orig.y} Q ${cpx} ${cpy} ${mx} ${my}`}
+                          fill="none"
+                          stroke="rgba(52, 232, 158, 0.32)"
+                          strokeWidth="12"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d={`M ${orig.x} ${orig.y} Q ${cpx} ${cpy} ${mx} ${my}`}
+                          fill="none"
+                          stroke="#4ef2ad"
+                          strokeWidth="5"
+                          strokeDasharray="12 10"
+                          strokeLinecap="round"
+                          className="animate-march-dash"
+                        />
+                        {/* Allied Keep Crest */}
+                        <circle cx={orig.x} cy={orig.y} r="14" fill="#175c42" stroke="#9effd2" strokeWidth="3.5" />
+                        <circle cx={orig.x} cy={orig.y} r="5" fill="#ffe478" />
+                        {/* Converging Allied Joiner Column Dot */}
+                        <circle cx={px} cy={py} r="10" fill="#2bd989" stroke="#ffffff" strokeWidth="3" />
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
           {/* v27 Cyan Dashed Scouting Lines */}
           {activeScouts.map((sc) => (
             <g key={'scout-line-' + sc.id}>
@@ -737,6 +799,21 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
 
               {/* Lead Hero March Medallion */}
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-30 flex flex-col items-center" style={{ left: mx, top: my }}>
+                {(m.isRally || (m.rallyJoiners && m.rallyJoiners.length > 0)) && (
+                  <>
+                    <span
+                      data-testid="world-rally-ripple"
+                      className="absolute left-1/2 top-1/2 w-24 h-24 rounded-full border-4 border-[#4ef2ad] animate-ks-rally-ripple"
+                    />
+                    <span
+                      className="absolute left-1/2 top-1/2 w-24 h-24 rounded-full border-4 border-[#ffd95e] animate-ks-rally-ripple"
+                      style={{ animationDelay: '0.75s' }}
+                    />
+                    <div className="mb-1 px-2.5 py-0.5 rounded-full bg-[#14593f]/95 border-2 border-[#7ff5c2] text-[10px] font-black text-[#e6fff4] shadow-md whitespace-nowrap">
+                      맹약 합류 {Math.max(2, (m.rallyJoiners || []).length)}부대 집결 중
+                    </div>
+                  </>
+                )}
                 <div className="relative flex items-center justify-center animate-ks-march-bob">
                   <div className="w-16 h-16 rounded-full border-4 border-[#ffd95e] bg-[#3e2412] overflow-hidden shadow-[0_6px_16px_rgba(0,0,0,0.6)]">
                     <AssetImg assetKey={marchHero.assetKey} alt={marchHero.name} className="w-full h-full object-cover" />

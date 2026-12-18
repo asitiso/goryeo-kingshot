@@ -356,15 +356,18 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
               const isSel = h.id === selectedDef.id;
               const hEffLv = getEffectiveHeroLevel(h.id, state);
               const synced = drillInfo.slots.includes(h.id);
+              const inConquest = (state.squad || []).includes(h.id);
+              const inGarrison = (state.wallGarrison?.heroes || []).includes(h.id);
               return (
                 <button
                   key={h.id}
+                  data-testid={`hero-roster-card-${h.id}`}
                   onClick={() => {
                     sound.tap();
                     setSelectedId(h.id);
                   }}
                   className={[
-                    'relative w-[54px] shrink-0 rounded-xl p-1 flex flex-col items-center transition-all cursor-pointer border-2',
+                    'relative w-[58px] shrink-0 rounded-xl p-1 flex flex-col items-center transition-all cursor-pointer border-2',
                     isSel
                       ? 'bg-[#fff6dc] border-[#f5b427] shadow-[0_2px_8px_rgba(245,180,39,0.5)] scale-[1.03]'
                       : hs.unlocked
@@ -372,7 +375,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                       : 'bg-[#d8c49e] border-[#967346] opacity-55',
                   ].join(' ')}
                 >
-                  <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-[#6e4520] bg-[#4a2c14]">
+                  <div className="relative w-11 h-11 rounded-lg overflow-hidden border border-[#6e4520] bg-[#4a2c14]">
                     <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
                     <span
                       className={[
@@ -382,6 +385,35 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                     >
                       {h.rarity}
                     </span>
+                    {/* v29 Deployment Status Badges: 정벌 / 주둔 / 동기 */}
+                    {hs.unlocked && (inConquest || inGarrison || synced) && (
+                      <div className="absolute top-0 right-0 flex flex-col items-end gap-[1px]">
+                        {inConquest && (
+                          <span
+                            data-testid={`hero-badge-conquest-${h.id}`}
+                            className="px-1 py-[0.5px] rounded-bl bg-[#d9840c]/95 text-[6.5px] font-black text-[#fff8dc] leading-none shadow"
+                          >
+                            정벌
+                          </span>
+                        )}
+                        {inGarrison && (
+                          <span
+                            data-testid={`hero-badge-garrison-${h.id}`}
+                            className="px-1 py-[0.5px] rounded-bl bg-[#b52a24]/95 text-[6.5px] font-black text-[#fff4e6] leading-none shadow"
+                          >
+                            주둔
+                          </span>
+                        )}
+                        {synced && !inConquest && !inGarrison && (
+                          <span
+                            data-testid={`hero-badge-sync-${h.id}`}
+                            className="px-1 py-[0.5px] rounded-bl bg-[#1d7366]/95 text-[6.5px] font-black text-[#d6fff5] leading-none shadow"
+                          >
+                            동기
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {hs.unlocked && (
                       <span
                         className={[

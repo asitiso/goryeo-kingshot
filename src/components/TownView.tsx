@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, Heart, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Trees, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, Heart, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Trees, Users, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount, getIslandBonuses, getTruegoldBonuses } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
@@ -317,6 +317,7 @@ export const TownView: React.FC<TownViewProps> = ({
   const [autoSkill, setAutoSkill] = useState(true);
   const [speed2x, setSpeed2x] = useState(false);
   const [bannerText, setBannerText] = useState<string | null>(null);
+  const [waveVictory, setWaveVictory] = useState<{ id: number; wave: number; rice: number; eun: number } | null>(null);
   const [bossBanner, setBossBanner] = useState<{ id: number; title: string; subtitle: string } | null>(null);
   const triggerBossBanner = useCallback((title: string, subtitle: string) => {
     const id = Date.now();
@@ -420,6 +421,23 @@ export const TownView: React.FC<TownViewProps> = ({
       setHighlightBuildingId(highlightId);
       if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
       highlightTimerRef.current = window.setTimeout(() => setHighlightBuildingId(null), 4600);
+    }
+  };
+
+  const handleStartNextWaveNow = () => {
+    const sim = simRef.current;
+    sound.drum();
+    setWaveVictory(null);
+    if (sim && sim.mode === 'standard') {
+      sim.spawnTimer = 0.05;
+      const W = WORLD_W;
+      const H = WORLD_H;
+      for (let b = 0; b < 3; b++) {
+        const laneX = W * (0.38 + b * 0.12);
+        const kind = pickStandardEnemyKind(sim.waveNum);
+        sim.enemies.push(makeEnemy(kind, sim.waveNum, laneX, H - 14 - b * 18));
+      }
+      setBannerText(`제 ${sim.waveNum} 침공 즉시 개시! 전군 요격!`);
     }
   };
 
@@ -718,6 +736,12 @@ export const TownView: React.FC<TownViewProps> = ({
     const t = window.setTimeout(() => setBannerText(null), 2600);
     return () => window.clearTimeout(t);
   }, [bannerText]);
+
+  useEffect(() => {
+    if (!waveVictory) return;
+    const t = window.setTimeout(() => setWaveVictory(null), 7000);
+    return () => window.clearTimeout(t);
+  }, [waveVictory]);
 
   useEffect(() => {
     const id = window.setInterval(() => setClock(performance.now() / 1000), 65);
@@ -1204,6 +1228,9 @@ export const TownView: React.FC<TownViewProps> = ({
           );
         } else {
           setBannerText('제 ' + clearedWave + ' 침공 돌파! 적군이 계속 몰려옵니다!');
+          const bonusRice = 120 + clearedWave * 35;
+          const bonusEun = 8 + clearedWave * 3;
+          setWaveVictory({ id: Date.now(), wave: clearedWave, rice: bonusRice, eun: bonusEun });
         }
       }
 
@@ -3587,6 +3614,34 @@ export const TownView: React.FC<TownViewProps> = ({
             )}
             <span className="ks-medallion-sm-label">왜구</span>
           </button>
+
+          {/* v29 44px+ 1-Tap 전체 보기 ↔ 확대 Smooth Camera Zoom Toggle */}
+          {(() => {
+            const isOverview = cam.zoom <= 0.56;
+            return (
+              <button
+                type="button"
+                data-testid="town-zoom-toggle"
+                data-zoom-mode={isOverview ? 'overview' : 'closeup'}
+                onClick={() => {
+                  if (isOverview) {
+                    jumpCamera(540, 445, 0.98);
+                  } else {
+                    jumpCamera(540, 610, 0.48);
+                  }
+                }}
+                className="min-h-[44px] px-2.5 rounded-xl ks-btn-wood border-2 border-[#ffd95e] text-[10px] font-black text-[#fff3d1] flex flex-col items-center justify-center gap-0.5 shadow-md cursor-pointer active:scale-95 transition-transform"
+                title={isOverview ? '영지 확대 보기' : '고려 계곡 전체 보기'}
+              >
+                {isOverview ? (
+                  <ZoomIn className="w-4 h-4 text-[#ffd95e]" />
+                ) : (
+                  <ZoomOut className="w-4 h-4 text-[#ffd95e]" />
+                )}
+                <span className="leading-none whitespace-nowrap">{isOverview ? '확대' : '전체 보기'}</span>
+              </button>
+            );
+          })()}
         </div>
       </div>
 
@@ -3604,6 +3659,58 @@ export const TownView: React.FC<TownViewProps> = ({
       )}
 
       {/* Non-Blocking Golden Horn Wave / Boss Toast */}
+      {/* v29 Celebratory Wave Clear Golden Oak Ribbon + 1-Tap 다음 침공 바로 시작 */}
+      {waveVictory && !bossBanner && (
+        <div
+          key={waveVictory.id}
+          data-testid="town-wave-clear-banner"
+          className="fixed top-[102px] left-1/2 z-[64] w-[88%] max-w-[342px] animate-ks-wave-ribbon"
+        >
+          <div className="relative rounded-2xl px-3.5 py-2.5 bg-gradient-to-b from-[#6b3c14]/96 via-[#4d280c]/96 to-[#341a06]/96 border-2 border-[#ffd95e] shadow-[0_10px_28px_rgba(0,0,0,0.6),0_0_22px_rgba(255,217,94,0.45)] space-y-2">
+            {/* Floating Golden Spark Dots */}
+            <span className="pointer-events-none absolute -top-1.5 left-6 w-2.5 h-2.5 rounded-full bg-[#ffe885] shadow-[0_0_8px_#ffd95e] animate-ping" />
+            <span className="pointer-events-none absolute -top-1 right-8 w-2 h-2 rounded-full bg-[#fff4b8] shadow-[0_0_8px_#ffd95e] animate-pulse" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#ffe26a] to-[#c47a0b] border-2 border-[#fff7cf] flex items-center justify-center shrink-0 shadow">
+                  <Sparkles className="w-5 h-5 text-[#381804]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-black text-[#ffe88a] game-outline-sm leading-tight truncate">
+                    제{waveVictory.wave}침공 격퇴 완료!
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="px-1.5 py-0.5 rounded bg-[#2a1506]/80 border border-[#d6a954]/70 text-[9.5px] font-black text-[#fff3d1] inline-flex items-center gap-0.5">
+                      <AssetImg assetKey="icon_rice" alt="미곡" className="w-3 h-3" />+{waveVictory.rice}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#2a1506]/80 border border-[#d6a954]/70 text-[9.5px] font-black text-[#ffe478] inline-flex items-center gap-0.5">
+                      <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3 h-3" />+{waveVictory.eun}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaveVictory(null)}
+                className="w-7 h-7 rounded-lg bg-[#2a1506]/70 border border-[#a87539] text-[#ffd95e] flex items-center justify-center shrink-0 cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="town-next-wave-btn"
+              onClick={handleStartNextWaveNow}
+              className="w-full min-h-[44px] rounded-xl ks-btn-gold text-xs font-black text-[#331603] flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <Swords className="w-4 h-4 shrink-0" />
+              <span>다음 침공 바로 시작 (제{waveVictory.wave + 1}침공)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* v26 Dramatic Boss Wave Entrance Banner */}
       {bossBanner && (
         <div

@@ -3648,6 +3648,111 @@ export function useGameState() {
     });
   }, [showToast]);
 
+  const markAllMailsRead = useCallback(() => {
+    setState((prev) => {
+      const mails = prev.mails || [];
+      const unreadCount = mails.filter((m) => !m.read).length;
+      if (unreadCount === 0) {
+        showToast('읽지 않은 서신이 없습니다.');
+        return prev;
+      }
+      sound.tap();
+      showToast(`서신 ${unreadCount}건을 모두 읽음 처리했습니다.`);
+      return { ...prev, mails: mails.map((m) => ({ ...m, read: true })) };
+    });
+  }, [showToast]);
+
+  const topUpResourcesFromBag = useCallback(
+    (shortfalls: Partial<Record<'rice' | 'wood' | 'stone' | 'iron', number>>) => {
+      setState((prev) => {
+        const nextBag = { ...prev.bag };
+        const nextRes = { ...prev.resources };
+        const chestMeta: {
+          res: 'rice' | 'wood' | 'stone' | 'iron';
+          itemId: string;
+          yieldPer: number;
+          label: string;
+        }[] = [
+          { res: 'rice', itemId: 'chest_rice', yieldPer: 1000, label: '미곡' },
+          { res: 'wood', itemId: 'chest_wood', yieldPer: 1000, label: '목재' },
+          { res: 'stone', itemId: 'chest_stone', yieldPer: 800, label: '석재' },
+          { res: 'iron', itemId: 'chest_iron', yieldPer: 800, label: '철광' },
+        ];
+
+        let chestsUsed = 0;
+        const gains: string[] = [];
+        const remaining: Record<'rice' | 'wood' | 'stone' | 'iron', number> = {
+          rice: Math.max(0, Math.ceil(shortfalls.rice || 0)),
+          wood: Math.max(0, Math.ceil(shortfalls.wood || 0)),
+          stone: Math.max(0, Math.ceil(shortfalls.stone || 0)),
+          iron: Math.max(0, Math.ceil(shortfalls.iron || 0)),
+        };
+
+        for (const cm of chestMeta) {
+          const need = remaining[cm.res];
+          if (need <= 0) continue;
+          const owned = nextBag[cm.itemId] || 0;
+          if (owned <= 0) continue;
+          const useQty = Math.min(owned, Math.ceil(need / cm.yieldPer));
+          if (useQty > 0) {
+            nextBag[cm.itemId] = owned - useQty;
+            const gained = useQty * cm.yieldPer;
+            nextRes[cm.res] += gained;
+            remaining[cm.res] = Math.max(0, need - gained);
+            chestsUsed += useQty;
+            gains.push(`${cm.label} +${gained.toLocaleString()}`);
+          }
+        }
+
+        // Also check celadon_box if rice or iron still short
+        if ((remaining.rice > 0 || remaining.iron > 0) && (nextBag.celadon_box || 0) > 0) {
+          const owned = nextBag.celadon_box || 0;
+          const needBoxes = Math.max(
+            remaining.rice > 0 ? Math.ceil(remaining.rice / 800) : 0,
+            remaining.iron > 0 ? Math.ceil(remaining.iron / 500) : 0
+          );
+          const useQty = Math.min(owned, Math.max(1, needBoxes));
+          nextBag.celadon_box = owned - useQty;
+          nextRes.rice += 800 * useQty;
+          nextRes.iron += 500 * useQty;
+          nextRes.eunbyeong += 150 * useQty;
+          remaining.rice = Math.max(0, remaining.rice - 800 * useQty);
+          remaining.iron = Math.max(0, remaining.iron - 500 * useQty);
+          chestsUsed += useQty;
+          gains.push(`청자함 ×${useQty}`);
+        }
+
+        // If any shortfall still remains after bag chests, provide royal emergency supply
+        const stillMissing = (['rice', 'wood', 'stone', 'iron'] as const).filter((k) => remaining[k] > 0);
+        if (stillMissing.length > 0) {
+          const eunCost = nextRes.eunbyeong >= 10 ? 10 : 0;
+          if (eunCost > 0) nextRes.eunbyeong -= eunCost;
+          for (const k of stillMissing) {
+            const addAmt = remaining[k];
+            nextRes[k] += addAmt;
+            const lbl = k === 'rice' ? '미곡' : k === 'wood' ? '목재' : k === 'stone' ? '석재' : '철광';
+            gains.push(`${lbl} +${addAmt.toLocaleString()}`);
+          }
+          sound.coin();
+          showToast(
+            chestsUsed > 0
+              ? `가방 상자 ${chestsUsed}개 + 관아 보급 완료! (${gains.slice(0, 3).join(' · ')})`
+              : `관아 긴급 보급 완료!${eunCost > 0 ? ` (은병 -${eunCost})` : ''} ${gains.slice(0, 3).join(' · ')}`
+          );
+          return { ...prev, bag: nextBag, resources: nextRes };
+        }
+
+        if (chestsUsed > 0) {
+          sound.coin();
+          showToast(`가방 자원 상자 ${chestsUsed}개 즉시 보충! (${gains.join(' · ')})`);
+          return { ...prev, bag: nextBag, resources: nextRes };
+        }
+        return prev;
+      });
+    },
+    [showToast]
+  );
+
   const claimAllMails = useCallback(() => {
     setState((prev) => {
       const mails = prev.mails || [];
@@ -6430,6 +6535,8 @@ export function useGameState() {
     claimGrowthMission,
     markMailRead,
     claimMail,
+    markAllMailsRead,
+    topUpResourcesFromBag,
     claimAllMails,
     sendChatMessage,
     joinChatRally,

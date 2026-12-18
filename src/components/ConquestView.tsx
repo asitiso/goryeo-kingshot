@@ -1993,26 +1993,37 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   <div className="flex items-center justify-between text-[10px] font-black text-[#5c3614]">
                     <span className="flex items-center gap-1">
                       <Zap className="w-3 h-3 text-[#d98719]" />
-                      영웅 분노 게이지 (100% 시 정벌 궁극기)
+                      {autoSkill ? '영웅 분노 게이지 (자동 발동)' : '수동 모드 · 빛나는 명장을 눌러 궁극기 발동!'}
                     </span>
                     <span>잔여 적장 {battleSnap.enemiesAlive}/5</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1.5 pt-1.5">
                     {battleSnap.allies.map((u) => {
                       const h = HEROES[u.heroId];
                       const ready = u.rage >= 100 && u.hpPct > 0;
                       return (
                         <button
                           key={u.slot}
+                          type="button"
+                          data-testid={`conquest-ult-btn-${u.slot}`}
+                          data-ult-ready={ready ? 'true' : 'false'}
                           onClick={() => handleManualSkillCast(u.slot)}
                           className={
-                            'rounded-xl p-1 border-2 flex flex-col items-center cursor-pointer transition-transform ' +
+                            'relative min-h-[68px] rounded-xl p-1 border-2 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-95 ' +
                             (ready
-                              ? 'bg-[#fff0a8] border-[#e8940c] scale-105 shadow-md animate-pulse'
+                              ? 'bg-gradient-to-b from-[#fff5ba] to-[#ffd257] border-[#f59e0b] animate-ks-ult-glow z-10'
                               : 'bg-[#fff9eb] border-[#c8a368]')
                           }
                         >
-                          <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#a87c3d] bg-[#e8d5ae] relative">
+                          {ready && (
+                            <span
+                              data-testid={`conquest-ult-badge-${u.slot}`}
+                              className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded-full bg-gradient-to-b from-[#ff5e1a] to-[#c92a0e] border border-[#fff2a6] text-[8px] font-black text-[#fffbe6] whitespace-nowrap shadow-md"
+                            >
+                              궁극기!
+                            </span>
+                          )}
+                          <div className={'w-10 h-10 rounded-lg overflow-hidden border bg-[#e8d5ae] relative ' + (ready ? 'border-[#ffcf33] ring-2 ring-[#ffe478]' : 'border-[#a87c3d]')}>
                             {h && <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />}
                             {u.hpPct <= 0 && <div className="absolute inset-0 bg-black/60" />}
                           </div>
@@ -2020,7 +2031,10 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                             <div className="h-full bg-[#35c458]" style={{ width: u.hpPct + '%' }} />
                           </div>
                           <div className="w-full h-1.5 rounded-full bg-[#361c08] mt-0.5 overflow-hidden">
-                            <div className="h-full bg-[#f5b422]" style={{ width: u.rage + '%' }} />
+                            <div
+                              className={ready ? 'h-full bg-gradient-to-r from-[#ff7a00] via-[#ffd95e] to-[#fff7b2]' : 'h-full bg-[#f5b422]'}
+                              style={{ width: u.rage + '%' }}
+                            />
                           </div>
                           <span className="text-[8px] font-black text-[#4a2b0f] mt-0.5">{SLOT_META[u.slot].shortLabel}</span>
                         </button>

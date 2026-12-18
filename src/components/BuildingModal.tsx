@@ -6,6 +6,7 @@ import {
   Minus,
   Plus,
   ScrollText,
+  Package,
   Shield,
   Sparkles,
   Swords,
@@ -31,6 +32,7 @@ interface BuildingModalProps {
   state: GameState;
   onClose: () => void;
   onUpgrade: (id: BuildingId) => void;
+  onTopUpResources?: (shortfalls: Partial<Record<'rice' | 'wood' | 'stone' | 'iron', number>>) => void;
   onSpeedup: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onAssignWorker: (id: BuildingId, delta: number) => void;
   onTrainTroops: (type: TroopClass, count: number) => void;
@@ -53,6 +55,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
   state,
   onClose,
   onUpgrade,
+  onTopUpResources,
   onSpeedup,
   onAssignWorker,
   onTrainTroops,
@@ -109,9 +112,41 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
     }
   };
 
+  const shortfalls: Partial<Record<'rice' | 'wood' | 'stone' | 'iron', number>> = {};
+  let hasShortfall = false;
+  let matchingChests = 0;
+  const chestKeys: Record<'rice' | 'wood' | 'stone' | 'iron', string> = {
+    rice: 'chest_rice',
+    wood: 'chest_wood',
+    stone: 'chest_stone',
+    iron: 'chest_iron',
+  };
+  (['rice', 'wood', 'stone', 'iron'] as const).forEach((rk) => {
+    if (cost[rk] > state.resources[rk]) {
+      shortfalls[rk] = cost[rk] - state.resources[rk];
+      hasShortfall = true;
+      matchingChests += state.bag[chestKeys[rk]] || 0;
+    }
+  });
+  if ((shortfalls.rice || shortfalls.iron) && (state.bag.celadon_box || 0) > 0) {
+    matchingChests += state.bag.celadon_box || 0;
+  }
+
   return (
-    <div className="absolute inset-0 z-40 bg-[#261408]/70 flex items-end sm:items-center justify-center p-2 sm:p-4 animate-fade-up">
-      <div className="w-full max-w-[430px] max-h-[86dvh] ks-panel rounded-2xl flex flex-col overflow-hidden">
+    <div
+      className="absolute inset-0 z-40 bg-[#261408]/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-4"
+      data-testid="building-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          sound.tap();
+          onClose();
+        }
+      }}
+    >
+      <div
+        className="w-full max-w-[430px] max-h-[86dvh] ks-panel rounded-2xl flex flex-col overflow-hidden animate-ks-sheet-up"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#d6a954]/35 bg-[#ecdbb7]">
           <div className="flex items-center gap-2.5">
@@ -274,19 +309,38 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                     ) : null
                   )}
                 </div>
-                <button
-                  onClick={() => {
-                    onUpgrade(buildingId);
-                    if (bs.level === 0) onClose();
-                  }}
-                  className={`w-full py-2.5 rounded-xl text-xs cursor-pointer ${
-                    bs.level === 0 ? 'ks-btn-green' : 'ks-btn-gold'
-                  }`}
-                >
-                  {bs.level === 0
-                    ? `황무지 개간 · ${def.name} 신축 시작 (${def.initialBuildSec || 4}초)`
-                    : `${def.name} Lv.${bs.level + 1} 증축 시작`}
-                </button>
+                <div className="space-y-2">
+                  {hasShortfall && onTopUpResources && (
+                    <button
+                      type="button"
+                      data-testid="building-topup-btn"
+                      onClick={() => onTopUpResources(shortfalls)}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-gradient-to-b from-[#ffb830] via-[#e88a12] to-[#c46306] border-2 border-[#fff2b2] shadow-[0_3px_0_#7d3902] text-[#2b1202] text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:translate-y-[1px]"
+                    >
+                      <Package className="w-4 h-4 shrink-0" />
+                      <span>
+                        {matchingChests > 0
+                          ? `부족 자원 가방에서 즉시 보충 (상자 ${matchingChests}개 보유)`
+                          : '부족 자원 가방에서 즉시 보충 (관아 긴급 보급)'}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="building-upgrade-btn"
+                    onClick={() => {
+                      onUpgrade(buildingId);
+                      if (bs.level === 0) onClose();
+                    }}
+                    className={`w-full min-h-[44px] py-2.5 rounded-xl text-xs cursor-pointer ${
+                      bs.level === 0 ? 'ks-btn-green' : 'ks-btn-gold'
+                    }`}
+                  >
+                    {bs.level === 0
+                      ? `황무지 개간 · ${def.name} 신축 시작 (${def.initialBuildSec || 4}초)`
+                      : `${def.name} Lv.${bs.level + 1} 증축 시작`}
+                  </button>
+                </div>
               </>
             )}
           </div>

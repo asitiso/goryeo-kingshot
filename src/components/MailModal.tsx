@@ -10,11 +10,13 @@ import {
   ShieldCheck,
   Swords,
   Trophy,
+  Flag,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
 import { HEROES, formatNum } from '../data/gameData';
-import type { GameState, MailCategory, MailEntry, MailReward } from '../types';
+import type { GameState, MailEntry, MailReward } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
@@ -60,21 +62,48 @@ function renderRewardPills(rw?: MailReward) {
   );
 }
 
+type MailFilterTab = 'all' | 'battle' | 'scout' | 'rally';
+
+function matchesMailFilter(m: MailEntry, f: MailFilterTab): boolean {
+  if (f === 'all') return true;
+  if (f === 'scout') return Boolean(m.scout) || m.title.includes('정찰');
+  if (f === 'rally') {
+    return (
+      m.category === 'alliance' ||
+      m.title.includes('집결') ||
+      m.title.includes('연맹') ||
+      m.title.includes('대호')
+    );
+  }
+  return Boolean(m.battle) || m.category === 'battle';
+}
+
 export const MailModal: React.FC<{
   state: GameState;
   onClose: () => void;
   onMarkRead: (mailId: string) => void;
+  onMarkAllRead?: () => void;
   onClaimMail: (mailId: string) => void;
   onClaimAll: () => void;
-}> = ({ state, onClose, onMarkRead, onClaimMail, onClaimAll }) => {
-  const [tab, setTab] = useState<MailCategory>('battle');
+}> = ({ state, onClose, onMarkRead, onMarkAllRead, onClaimMail, onClaimAll }) => {
+  const [tab, setTab] = useState<MailFilterTab>('all');
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [claimSparkle, setClaimSparkle] = useState(false);
   const mails: MailEntry[] = state.mails || [];
 
-  const filtered = mails.filter((m) => m.category === tab);
-  const countUnread = (cat: MailCategory) =>
-    mails.filter((m) => m.category === cat && (!m.read || (!m.claimed && m.rewards))).length;
+  const filtered = mails.filter((m) => matchesMailFilter(m, tab));
+  const countUnread = (f: MailFilterTab) =>
+    mails.filter((m) => matchesMailFilter(m, f) && (!m.read || (!m.claimed && m.rewards))).length;
   const totalClaimable = mails.filter((m) => !m.claimed && m.rewards).length;
+  const totalUnread = mails.filter((m) => !m.read).length;
+
+  const handleClaimAllWithFx = () => {
+    if (totalClaimable > 0) {
+      setClaimSparkle(true);
+      window.setTimeout(() => setClaimSparkle(false), 950);
+    }
+    onClaimAll();
+  };
 
   const selectedReport = selectedReportId
     ? mails.find((m) => m.id === selectedReportId && (m.battle || m.scout)) || null
@@ -402,17 +431,30 @@ export const MailModal: React.FC<{
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-[#1f1006]/75 flex items-center justify-center p-2.5 animate-fade-up"
+      className="absolute inset-0 z-50 bg-[#1f1006]/75 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2"
       data-testid="mail-modal"
-      onClick={() => {
-        sound.tap();
-        onClose();
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          sound.tap();
+          onClose();
+        }
       }}
     >
       <div
-        className="w-full max-w-[376px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[85dvh] border-2 border-[#a87539]"
+        className="relative w-full max-w-[384px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[86dvh] border-2 border-[#a87539] animate-ks-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
+        {claimSparkle && (
+          <div
+            data-testid="mail-claim-sparkle"
+            className="pointer-events-none absolute inset-x-4 top-14 z-30 flex items-center justify-center"
+          >
+            <div className="px-4 py-1.5 rounded-full bg-gradient-to-b from-[#2fa842] to-[#1a6e2a] border-2 border-[#ffe26a] text-[11.5px] font-black text-[#fff8dc] shadow-[0_6px_18px_rgba(255,217,94,0.65)] animate-fade-up inline-flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#ffe478]" />
+              <span>전리품 일괄 수령 완료!</span>
+            </div>
+          </div>
+        )}
         {/* Carved Oak Header */}
         <div className="px-3.5 py-2.5 ks-wood-bar rounded-none border-x-0 border-t-0 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
@@ -459,12 +501,13 @@ export const MailModal: React.FC<{
           selectedReport.scout ? renderScoutReportDetail(selectedReport) : renderBattleReportDetail(selectedReport)
         ) : (
           <>
-            {/* 3 Category Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#ebd6ad] border-b-2 border-[#c8a368]">
+            {/* v29 44px+ Category Filter Pills: 전체 · 전투 · 정찰 · 집결 */}
+            <div className="grid grid-cols-4 gap-1.5 p-2 bg-[#ebd6ad] border-b-2 border-[#c8a368]" data-testid="mail-filter-pills">
               {[
-                { id: 'system' as const, label: '시스템', icon: ShieldCheck },
-                { id: 'battle' as const, label: '전투 보고서', icon: Swords },
-                { id: 'alliance' as const, label: '연맹 서신', icon: Users },
+                { id: 'all' as const, label: '전체', icon: Mail },
+                { id: 'battle' as const, label: '전투', icon: Swords },
+                { id: 'scout' as const, label: '정찰', icon: Eye },
+                { id: 'rally' as const, label: '집결', icon: Flag },
               ].map((t) => {
                 const active = tab === t.id;
                 const badge = countUnread(t.id);
@@ -472,21 +515,22 @@ export const MailModal: React.FC<{
                 return (
                   <button
                     key={t.id}
+                    type="button"
                     onClick={() => {
                       sound.tap();
                       setTab(t.id);
                     }}
                     data-testid={`mail-tab-${t.id}`}
-                    className={`relative py-1.5 px-2 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
+                    className={`relative min-h-[44px] px-1.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
                       active
                         ? 'ks-btn-gold shadow-md text-[#3b1c03]'
-                        : 'bg-[#f6ead0] border border-[#c8a368] text-[#5c3a1e]'
+                        : 'bg-[#f6ead0] border-2 border-[#c8a368] text-[#5c3a1e]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="text-[11px] font-black">{t.label}</span>
+                    <span className="text-[11.5px] font-black">{t.label}</span>
                     {badge > 0 && (
-                      <span className="w-4 h-4 rounded-full bg-[#e53935] border border-white text-[9px] font-black text-white flex items-center justify-center shadow">
+                      <span className="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#e53935] border border-white text-[9px] font-black text-white flex items-center justify-center shadow">
                         {badge}
                       </span>
                     )}
@@ -648,18 +692,34 @@ export const MailModal: React.FC<{
               )}
             </div>
 
-            {/* Footer Bulk Claim Bar */}
-            <div className="p-2.5 bg-[#ebd6ad] border-t-2 border-[#c8a368] flex items-center justify-between gap-2">
-              <span className="text-[10.5px] font-black text-[#5c3614]">
-                미수령 보상 서신 {totalClaimable}건
-              </span>
+            {/* v29 Footer 44px+ 1-Tap War Report QoL Actions */}
+            <div className="p-2.5 bg-[#ebd6ad] border-t-2 border-[#c8a368] grid grid-cols-2 gap-2">
               <button
-                onClick={onClaimAll}
-                data-testid="mail-claim-all-btn"
-                className="px-3.5 py-1.5 rounded-xl ks-btn-green text-[11px] font-black inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  if (onMarkAllRead) {
+                    onMarkAllRead();
+                  } else {
+                    mails.forEach((m) => {
+                      if (!m.read) onMarkRead(m.id);
+                    });
+                  }
+                }}
+                data-testid="mail-mark-all-read-btn"
+                className="min-h-[44px] px-3 rounded-xl ks-btn-wood text-[11.5px] font-black text-[#fff3d1] inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
               >
-                <CheckCheck className="w-3.5 h-3.5" />
-                <span>모두 읽고 일괄 수령</span>
+                <CheckCheck className="w-4 h-4 text-[#ffd95e] shrink-0" />
+                <span>모두 읽음{totalUnread > 0 ? ` (${totalUnread})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleClaimAllWithFx}
+                data-testid="mail-claim-all-btn"
+                className="min-h-[44px] px-3 rounded-xl ks-btn-green text-[11.5px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <Gift className="w-4 h-4 shrink-0" />
+                <span>전리품 일괄 수령{totalClaimable > 0 ? ` (${totalClaimable})` : ''}</span>
               </button>
             </div>
           </>

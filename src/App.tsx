@@ -302,6 +302,7 @@ export default function App() {
                 state={game.state}
                 onClose={() => setSelectedBuilding(null)}
                 onUpgrade={game.startBuildingUpgrade}
+                onTopUpResources={game.topUpResourcesFromBag}
                 onSpeedup={game.speedupBuilding}
                 onAssignWorker={game.assignWorker}
                 onTrainTroops={game.trainTroops}
@@ -421,6 +422,7 @@ export default function App() {
                 onClose={() => setShowMail(false)}
                 onMarkRead={game.markMailRead}
                 onClaimMail={game.claimMail}
+                onMarkAllRead={game.markAllMailsRead}
                 onClaimAll={game.claimAllMails}
               />
             )}
