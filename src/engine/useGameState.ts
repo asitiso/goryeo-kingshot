@@ -838,7 +838,7 @@ export function useGameState() {
     [state, canAfford, showToast]
   );
 
-  const speedupBuilding = useCallback((id: BuildingId, freeOrItem: 'item1m' | 'eunbyeong' | 'alliance') => {
+  const speedupBuilding = useCallback((id: BuildingId, freeOrItem: 'item1m' | 'eunbyeong' | 'alliance' | 'free') => {
     setState((prev) => {
       const bs = prev.buildings[id];
       if (!bs.upgradeEndAt) return prev;
@@ -861,6 +861,13 @@ export function useGameState() {
         }
         nextRes.eunbyeong -= 20;
         reduceMs = 600_000;
+      } else if (freeOrItem === 'free') {
+        const remMs = bs.upgradeEndAt - now;
+        if (remMs > 300_000) {
+          showToast('무료 완료는 남은 시간 5분 이하일 때 사용할 수 있습니다.');
+          return prev;
+        }
+        reduceMs = remMs + 1000;
       } else if (freeOrItem === 'alliance') {
         reduceMs = 30_000;
         nextAlliance = { ...prev.alliance, points: prev.alliance.points + 20 };
@@ -877,7 +884,11 @@ export function useGameState() {
         if (wasUnbuilt && prevBuilt < 6 && nextBuilt >= 6) {
           showToast('고을 번영 달성! 황무지가 번화한 개경 고을로 탈바꿈했습니다!');
         } else {
-          showToast(wasUnbuilt ? `${def.name} 황무지 신축 즉시 완료!` : `${def.name} 증축 즉시 완료!`);
+          showToast(
+            freeOrItem === 'free'
+              ? (wasUnbuilt ? `${def.name} 무료 신축 완료!` : `${def.name} 무료 즉시 완료!`)
+              : (wasUnbuilt ? `${def.name} 황무지 신축 즉시 완료!` : `${def.name} 증축 즉시 완료!`)
+          );
         }
         return {
           ...prev,

@@ -1060,10 +1060,12 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   useEffect(() => {
     if (!activeBattle) {
       modalSimRef.current = null;
+      setUltCutIn(null);
       return;
     }
     arenaSettledRef.current = false;
     setArenaOutcome(null);
+    setUltCutIn(null);
     const sim = createInitialSim(
       state,
       activeBattle.enemyPower,
@@ -1077,7 +1079,9 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
     let uiSync = 0;
 
     const syncSnap = () => {
-      if (sim.lastUlt && sim.lastUlt.id !== lastShownUltIdRef.current) {
+      if (sim.finished !== 'fighting') {
+        setUltCutIn(null);
+      } else if (sim.lastUlt && sim.lastUlt.id !== lastShownUltIdRef.current) {
         lastShownUltIdRef.current = sim.lastUlt.id;
         const captured = sim.lastUlt;
         setUltCutIn(captured);
@@ -1120,6 +1124,11 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
         syncSnap();
       }
       if (sim.finished !== 'fighting') {
+        setUltCutIn(null);
+        if (c) {
+          const ctx = c.getContext('2d');
+          if (ctx) drawBattle5v5Frame(ctx, c.width, c.height, sim, now);
+        }
         settleBattleOutcome(activeBattle, sim);
         return;
       }
@@ -1149,6 +1158,12 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
       const allyHp = sim.allies.reduce((s, u) => s + u.hp, 0);
       const enemyHp = sim.enemies.reduce((s, u) => s + u.hp, 0);
       sim.finished = allyHp >= enemyHp ? 'victory' : 'defeat';
+    }
+    setUltCutIn(null);
+    const c = modalCanvasRef.current;
+    if (c) {
+      const ctx = c.getContext('2d');
+      if (ctx) drawBattle5v5Frame(ctx, c.width, c.height, sim, performance.now());
     }
     setBattleSnap({
       finished: sim.finished,
@@ -1414,6 +1429,77 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               );
             })}
           </div>
+
+          {/* v33 Pre-Battle Ally vs Enemy Combat Power Comparison Gauge & Launch CTA */}
+          {subTab === 'stages' && (() => {
+            const enemyPwr = Math.max(1, nextStage.power);
+            const allyPwr = Math.max(1, squadPower);
+            const ratio = allyPwr / enemyPwr;
+            const allyPct = Math.max(12, Math.min(88, Math.round((allyPwr / (allyPwr + enemyPwr)) * 100)));
+            const verdict =
+              ratio >= 1.25
+                ? { label: '압도적 우세', cls: 'bg-[#196e35] border-[#7bf28a] text-[#ecfff0]' }
+                : ratio >= 1.0
+                ? { label: '승산 높음', cls: 'bg-[#176b63] border-[#6ee7dc] text-[#e6fffc]' }
+                : ratio >= 0.8
+                ? { label: '호각 승부', cls: 'bg-[#9a5508] border-[#ffd95e] text-[#fff6d6]' }
+                : { label: '전력 보강 권장', cls: 'bg-[#991f16] border-[#ff998a] text-[#fff0ed]' };
+            return (
+              <div
+                data-testid="conquest-power-compare"
+                className="rounded-xl p-2.5 bg-[#f2e2be] border-2 border-[#c8a363] space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black text-[#4a2b0f] truncate">
+                    제 {nextStage.id} 관문 · 전투력 비교
+                  </span>
+                  <span
+                    data-testid="conquest-verdict-badge"
+                    className={'px-2 py-0.5 rounded-full border text-[9.5px] font-black shrink-0 shadow-sm ' + verdict.cls}
+                  >
+                    {verdict.label}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[10.5px] font-black tabular-nums leading-none">
+                  <span className="text-[#166630]">아군 {formatNum(allyPwr)}</span>
+                  <span className="text-[9px] text-[#7a5a38]">대비</span>
+                  <span className="text-[#9e2318]">적군 {formatNum(enemyPwr)}</span>
+                </div>
+                <div className="relative h-3 rounded-full bg-[#3a1f0b] border border-[#8f6028] overflow-hidden flex shadow-inner">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#28a84b] to-[#5ee67e] transition-all duration-300"
+                    style={{ width: allyPct + '%' }}
+                  />
+                  <div
+                    className="h-full bg-gradient-to-r from-[#e04a38] to-[#a81c14] flex-1"
+                  />
+                  <div
+                    className="pointer-events-none absolute top-0 bottom-0 w-1 bg-[#fff4bf] shadow-[0_0_8px_#ffd95e]"
+                    style={{ left: `calc(${allyPct}% - 2px)` }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-testid="conquest-launch-battle-btn"
+                  onClick={() => {
+                    sound.drum();
+                    setActiveBattle({
+                      mode: 'stage',
+                      stageNum: nextStage.id,
+                      title: '제 ' + nextStage.id + ' 관문 · ' + nextStage.name,
+                      enemyName: nextStage.enemyName,
+                      enemyPower: nextStage.power,
+                      onWin: () => onStageWin(nextStage.id, nextStage.rewardRice, nextStage.rewardXp, nextStage.rewardEun),
+                    });
+                  }}
+                  className="w-full min-h-[44px] py-2 px-3 rounded-xl ks-btn-red text-[12px] font-black flex items-center justify-center gap-1.5 shadow-md cursor-pointer active:scale-[0.98]"
+                >
+                  <Swords className="w-4 h-4 text-[#ffe478] shrink-0" />
+                  <span>전투 개시 · 제 {nextStage.id} 관문</span>
+                </button>
+              </div>
+            );
+          })()}
 
           {/* Inline Hero Swapper when a slot is tapped */}
           {editingSlot !== null && (
@@ -1986,17 +2072,28 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               </button>
             </div>
 
-            {/* 5v5 Live Canvas with v30 Camera Micro-Shake, Ult Impact Flash & Cut-In Banner */}
+            {/* 5v5 Live Canvas with v33 Preserved Battlefield Backdrop, Micro-Shake & Auto-Cleared Cut-In */}
             <div
-              key={ultCutIn ? 'shake-' + ultCutIn.id : 'shake-idle'}
               className={
                 'relative bg-[#263d1d] border-b-2 border-[#4a2b12] overflow-hidden ' +
-                (ultCutIn ? 'animate-ks-cam-shake' : '')
+                (ultCutIn && battleSnap?.finished === 'fighting' ? 'animate-ks-cam-shake' : '')
               }
             >
               <canvas ref={modalCanvasRef} width={360} height={212} className="w-full h-[204px] object-cover block" />
 
-              {ultCutIn && (
+              {battleSnap && battleSnap.finished !== 'fighting' && (
+                <div
+                  data-testid="conquest-result-backdrop-tint"
+                  className={
+                    'pointer-events-none absolute inset-0 z-10 ' +
+                    (battleSnap.finished === 'victory'
+                      ? 'bg-gradient-to-t from-[#1f1206]/75 via-transparent to-[#ffd95e]/12'
+                      : 'bg-gradient-to-t from-[#240b08]/80 via-transparent to-[#8c1d14]/15')
+                  }
+                />
+              )}
+
+              {ultCutIn && battleSnap?.finished === 'fighting' && (
                 <div
                   key={'flash-' + ultCutIn.id}
                   data-testid="conquest-ult-flash"
@@ -2009,8 +2106,8 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                 />
               )}
 
-              {/* v26 Dramatic Hero Ultimate Cut-In Banner */}
-              {ultCutIn && (
+              {/* v26 Dramatic Hero Ultimate Cut-In Banner (auto-cleared on battle end) */}
+              {ultCutIn && battleSnap?.finished === 'fighting' && (
                 <div
                   key={ultCutIn.id}
                   data-testid="conquest-ult-cutin"

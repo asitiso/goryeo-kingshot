@@ -119,6 +119,8 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   const popTimerRef = useRef<number | null>(null);
   const [forgeFlash, setForgeFlash] = useState<{ id: number; slots: HeroGearSlot[]; powerDelta: number } | null>(null);
   const forgeTimerRef = useRef<number | null>(null);
+  const [skillFlash, setSkillFlash] = useState<{ id: number; indices: number[]; gainedLevels: number; powerDelta: number } | null>(null);
+  const skillFlashTimerRef = useRef<number | null>(null);
 
   const selectedDef = HEROES[selectedId] || HERO_LIST[0];
   const selectedState = state.heroes[selectedDef.id];
@@ -817,41 +819,105 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl ks-card-inset text-[10.5px] font-black text-[#3b2412]">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1">
-                    <BookOpen className="w-3.5 h-3.5 text-[#8a4706] shrink-0" />
-                    <span className="truncate">
-                      {skillTrack === 'conquest'
-                        ? '5v5 정벌·경기장 교본'
-                        : '월드맵·집결·주둔 교본'}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-[#8a4706] tabular-nums mt-0.5">
-                    보유:{' '}
-                    {skillTrack === 'conquest'
-                      ? `정벌 교본 ${state.bag.conquest_manual || 0}권`
-                      : `원정 교본 ${state.bag.expedition_manual || 0}권`}
-                  </div>
-                </div>
-                {onMaxUpgradeSkills && (
-                  <button
-                    type="button"
-                    data-testid="hero-skill-max-btn"
-                    disabled={!selectedState.unlocked}
-                    onClick={() => {
-                      const gained = onMaxUpgradeSkills(selectedDef.id, skillTrack);
-                      if (gained > 0) triggerPowerPop(gained * 180);
-                    }}
-                    className="min-h-[44px] px-3 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
-                  >
-                    <Zap className="w-3.5 h-3.5 text-[#4a2304]" />
-                    <span>최대 강화</span>
-                  </button>
-                )}
-              </div>
+              {/* v33 Skill Currency Ribbon + 1-Tap 44px+ 스킬 일괄 강화 */}
+              {(() => {
+                const ownedManuals =
+                  skillTrack === 'conquest'
+                    ? state.bag.conquest_manual || 0
+                    : state.bag.expedition_manual || 0;
+                const baseLevels = (skillTrack === 'conquest' ? conquestLvs : expeditionLvs).slice() as [number, number, number];
+                let simManuals = ownedManuals;
+                const simLevels = [...baseLevels] as [number, number, number];
+                const touchedSet = new Set<number>();
+                let simGained = 0;
+                for (let iter = 0; iter < 15; iter++) {
+                  let bestIdx = -1;
+                  let bestLv = 99;
+                  for (let i = 0; i < 3; i++) {
+                    const lv = simLevels[i];
+                    if (lv < 5 && lv < bestLv && simManuals >= lv * 2) {
+                      bestLv = lv;
+                      bestIdx = i;
+                    }
+                  }
+                  if (bestIdx === -1) break;
+                  simManuals -= simLevels[bestIdx] * 2;
+                  simLevels[bestIdx] += 1;
+                  touchedSet.add(bestIdx);
+                  simGained += 1;
+                }
+                const estPowerGain = simGained * 180;
+                return (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#4a2c14] border border-[#b98d4b] text-[10px] font-black text-[#ffe478]">
+                      <span className="flex items-center gap-1 min-w-0 truncate">
+                        <BookOpen className="w-3.5 h-3.5 text-[#ffe478] shrink-0" />
+                        <span className="truncate">
+                          {skillTrack === 'conquest'
+                            ? '5v5 정벌·경기장 교본'
+                            : '월드맵·집결·주둔 교본'}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tabular-nums text-[#fff5cc]">
+                        보유 {ownedManuals}권
+                      </span>
+                    </div>
 
-              {/* 3 Skills List */}
+                    {onMaxUpgradeSkills && (
+                      <button
+                        type="button"
+                        data-testid="hero-skill-batch-btn"
+                        disabled={!selectedState.unlocked}
+                        onClick={() => {
+                          const gained = onMaxUpgradeSkills(selectedDef.id, skillTrack);
+                          if (gained > 0) {
+                            const delta = gained * 180;
+                            triggerPowerPop(delta);
+                            setSkillFlash({
+                              id: Date.now(),
+                              indices: Array.from(touchedSet),
+                              gainedLevels: gained,
+                              powerDelta: delta,
+                            });
+                            if (skillFlashTimerRef.current) window.clearTimeout(skillFlashTimerRef.current);
+                            skillFlashTimerRef.current = window.setTimeout(() => setSkillFlash(null), 2800);
+                          }
+                        }}
+                        className={[
+                          'w-full min-h-[44px] py-2 px-3 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all',
+                          simGained > 0 && selectedState.unlocked
+                            ? 'ks-btn-gold text-[#331a04] shadow-md'
+                            : 'bg-[#dfd0b1] text-[#7a5b39] border border-[#bfa06e]',
+                        ].join(' ')}
+                      >
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>
+                          스킬 일괄 강화
+                          {simGained > 0
+                            ? ` (+${simGained}레벨 · 전투력 +${formatNum(estPowerGain)})`
+                            : ` (교본 ${ownedManuals}권 보유)`}
+                        </span>
+                      </button>
+                    )}
+
+                    {skillFlash && (
+                      <div
+                        key={'skill-delta-' + skillFlash.id}
+                        data-testid="hero-skill-power-delta"
+                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#59330b] via-[#7a470e] to-[#59330b] border-2 border-[#ffe270] shadow-md flex items-center justify-between text-[10.5px] font-black text-[#fff5cc] animate-ks-modal-pop"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Zap className="w-3.5 h-3.5 text-[#ffe45e]" />
+                          <span>스킬 일괄 강화 완료! (+{skillFlash.gainedLevels}레벨)</span>
+                        </span>
+                        <span className="text-[#7bf28a] tabular-nums">전투력 +{formatNum(skillFlash.powerDelta)}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* 3 Skills List with v33 Before → After Scaling Preview */}
               <div className="space-y-2">
                 {(skillTrack === 'conquest' ? dualSkills.conquest : dualSkills.expedition).map((sk, idx) => {
                   const sIdx = idx as 0 | 1 | 2;
@@ -862,12 +928,45 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                       ? state.bag.conquest_manual || 0
                       : state.bag.expedition_manual || 0;
                   const isMax = lv >= 5;
+                  const isFlashing = Boolean(skillFlash && skillFlash.indices.includes(idx));
+                  const preview = (() => {
+                    if (skillTrack === 'conquest') {
+                      if (idx === 0) {
+                        const cur = 180 + (lv - 1) * 35;
+                        const nxt = 180 + lv * 35;
+                        return { label: '피해 계수', cur: `${cur}%`, nxt: `${nxt}%`, delta: '+35%' };
+                      }
+                      if (idx === 1) {
+                        const cur = 100 + (lv - 1) * 18;
+                        const nxt = 100 + lv * 18;
+                        return { label: '전술 효과', cur: `${cur}%`, nxt: `${nxt}%`, delta: '+18%' };
+                      }
+                      const cur = 8 + (lv - 1) * 8;
+                      const nxt = 8 + lv * 8;
+                      return { label: '영웅 능력치', cur: `+${cur}%`, nxt: `+${nxt}%`, delta: '+8%' };
+                    } else {
+                      if (idx === 0) {
+                        const cur = lv * 5;
+                        const nxt = (lv + 1) * 5;
+                        return { label: '집결 합류', cur: `+${cur}%`, nxt: `+${nxt}%`, delta: '+5%' };
+                      }
+                      if (idx === 1) {
+                        const cur = 6 + (lv - 1) * 6;
+                        const nxt = 6 + lv * 6;
+                        return { label: '원정 버프', cur: `+${cur}%`, nxt: `+${nxt}%`, delta: '+6%' };
+                      }
+                      const cur = 5 + (lv - 1) * 5;
+                      const nxt = 5 + lv * 5;
+                      return { label: '부대 지휘', cur: `+${cur}%`, nxt: `+${nxt}%`, delta: '+5%' };
+                    }
+                  })();
                   return (
                     <div
-                      key={`${skillTrack}_${idx}`}
+                      key={`${skillTrack}_${idx}_${isFlashing ? skillFlash?.id : 'idle'}`}
                       className={[
-                        'ks-card rounded-xl p-2.5 border',
+                        'ks-card rounded-xl p-2.5 border transition-all',
                         sk.isJoiner ? 'border-[#d99b26] ring-1 ring-[#f5b82e]/50' : 'border-[#d6ba86]',
+                        isFlashing ? 'animate-ks-forge-flash ring-2 ring-[#ffe066]' : '',
                       ].join(' ')}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -888,6 +987,27 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                               합류 효과: {sk.joinerBadge} (현재 +{lv * 5}%)
                             </div>
                           )}
+                          {/* v33 Before → After Skill Effect Preview Pill */}
+                          <div
+                            data-testid={'hero-skill-preview-' + idx}
+                            className="mt-1.5 px-2 py-1 rounded-lg bg-[#f2e2be] border border-[#cfb07a] flex items-center flex-wrap gap-1 text-[9.5px] font-black"
+                          >
+                            {isMax ? (
+                              <span className="text-[#196e35]">
+                                {preview.label} {preview.cur} · 최고 단계 달성 (Lv.5)
+                              </span>
+                            ) : (
+                              <>
+                                <span className="text-[#5a3b1f]">{preview.label}</span>
+                                <span className="text-[#3b2412] tabular-nums">{preview.cur}</span>
+                                <span className="text-[#a86408]">→</span>
+                                <span className="text-[#196e35] tabular-nums">{preview.nxt}</span>
+                                <span className="px-1 py-0.2 rounded bg-[#196e35]/15 text-[#145e2c] tabular-nums">
+                                  ({preview.delta})
+                                </span>
+                              </>
+                            )}
+                          </div>
                           <p className="mt-1 text-[10px] font-bold text-[#63452a] leading-snug">{sk.desc}</p>
                         </div>
 
@@ -895,10 +1015,15 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                           disabled={!selectedState.unlocked || isMax}
                           onClick={() => {
                             onUpgradeHeroSkill(selectedDef.id, skillTrack, sIdx);
-                            if (owned >= cost && !isMax) triggerPowerPop(180);
+                            if (owned >= cost && !isMax) {
+                              triggerPowerPop(180);
+                              setSkillFlash({ id: Date.now(), indices: [idx], gainedLevels: 1, powerDelta: 180 });
+                              if (skillFlashTimerRef.current) window.clearTimeout(skillFlashTimerRef.current);
+                              skillFlashTimerRef.current = window.setTimeout(() => setSkillFlash(null), 1800);
+                            }
                           }}
                           className={[
-                            'px-2.5 py-2 rounded-xl text-[10px] font-black shrink-0 cursor-pointer',
+                            'min-h-[44px] px-3 py-2 rounded-xl text-[10px] font-black shrink-0 cursor-pointer active:scale-95',
                             isMax
                               ? 'ks-card-inset text-[#248732]'
                               : owned >= cost && selectedState.unlocked

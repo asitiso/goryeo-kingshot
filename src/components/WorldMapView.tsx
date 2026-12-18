@@ -129,6 +129,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [marchBoostIds, setMarchBoostIds] = useState<Record<string, number>>({});
   const [revealFlash, setRevealFlash] = useState(false);
   const [clashEffects, setClashEffects] = useState<{ id: string; x: number; y: number; label: string }[]>([]);
+  const [floatingLoots, setFloatingLoots] = useState<{ id: string; x: number; y: number; text: string; sub?: string }[]>([]);
   const [activeScouts, setActiveScouts] = useState<
     { id: number; tile: WorldTile; startAt: number; arriveAt: number }[]
   >([]);
@@ -201,8 +202,18 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
       if (matchedTile) {
         const cid = latest.id;
         setClashEffects((prev) => [...prev, { id: cid, x: matchedTile.x * 20, y: matchedTile.y * 20, label: latest.kind === 'gather' ? '채집 완료!' : '교전 승리!' }]);
+        const lootParts: string[] = [];
+        if (latest.rewards?.rice) lootParts.push(`+미곡 ${formatNum(latest.rewards.rice)}`);
+        if (latest.rewards?.wood) lootParts.push(`+목재 ${formatNum(latest.rewards.wood)}`);
+        if (latest.rewards?.stone) lootParts.push(`+석재 ${formatNum(latest.rewards.stone)}`);
+        if (latest.rewards?.iron) lootParts.push(`+철광 ${formatNum(latest.rewards.iron)}`);
+        if (latest.rewards?.eunbyeong) lootParts.push(`+은병 ${formatNum(latest.rewards.eunbyeong)}`);
+        const lootText = lootParts.length > 0 ? lootParts.slice(0, 2).join(' · ') : (latest.kind === 'gather' ? '자원 수확 완료!' : '토벌 완료!');
+        const lootSub = latest.kind === 'gather' ? '채집 수확' : '토벌 완료!';
+        setFloatingLoots((prev) => [...prev, { id: cid, x: matchedTile.x * 20, y: matchedTile.y * 20, text: lootText, sub: lootSub }]);
         window.setTimeout(() => {
           setClashEffects((prev) => prev.filter((c) => c.id !== cid));
+          setFloatingLoots((prev) => prev.filter((f) => f.id !== cid));
         }, 2800);
       }
     }
@@ -718,6 +729,17 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           const isCapital = tile.type === 'capital';
           const isEnemy = tile.type === 'bandit' || tile.type === 'khitan' || tile.type === 'mongol' || tile.type === 'boss';
           const isPinged = searchPingTileId === tile.id;
+          const isResourceNode = tile.type === 'rice' || tile.type === 'wood' || tile.type === 'stone' || tile.type === 'iron';
+          const activeGatherMarch = isResourceNode ? state.marches.find((m) => m.tileId === tile.id) : undefined;
+          const gatherProgress = activeGatherMarch
+            ? (() => {
+                const totalSpan = Math.max(1, activeGatherMarch.returnAt - activeGatherMarch.startAt);
+                const elapsed = Math.max(0, Math.min(totalSpan, nowMs - activeGatherMarch.startAt));
+                const pct = Math.min(100, Math.max(4, Math.round((elapsed / totalSpan) * 100)));
+                const remSec = Math.max(0, Math.ceil((activeGatherMarch.returnAt - nowMs) / 1000));
+                return { pct, remSec, status: activeGatherMarch.status };
+              })()
+            : null;
           return (
             <button
               key={tile.id}
@@ -751,6 +773,31 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                       <path d="M16 36 V16 H36 M84 16 H104 V36 M104 84 V104 H84 M36 104 H16 V84" fill="none" stroke="#fff2a6" strokeWidth="5" strokeLinecap="round" />
                     </svg>
                     <span className="absolute inset-2 rounded-full border-2 border-[#56e86b]/85 animate-ping" />
+                  </div>
+                )}
+                {/* v33 Celadon Circular Gathering Progress Ring on Active Resource Node */}
+                {gatherProgress && (
+                  <div
+                    data-testid="world-gather-ring"
+                    className="pointer-events-none absolute -inset-3.5 z-30 flex items-center justify-center"
+                  >
+                    <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 drop-shadow-[0_0_8px_rgba(84,224,200,0.85)]">
+                      <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(16, 48, 44, 0.78)" strokeWidth="7" />
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="44"
+                        fill="none"
+                        stroke="#54e0c8"
+                        strokeWidth="7"
+                        strokeLinecap="round"
+                        strokeDasharray={2 * Math.PI * 44}
+                        strokeDashoffset={2 * Math.PI * 44 * (1 - gatherProgress.pct / 100)}
+                      />
+                    </svg>
+                    <span className="absolute -top-4 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#104740]/95 border border-[#7af7e6] text-[10px] font-black text-[#e6fffb] whitespace-nowrap shadow-md tabular-nums">
+                      채집 {gatherProgress.pct}% · {formatSec(gatherProgress.remSec)}
+                    </span>
                   </div>
                 )}
                 <AssetImg assetKey={getTileAsset(tile)} alt={tile.name} className={(isCapital ? 'w-24 h-24' : 'w-14 h-14') + ' object-contain drop-shadow-md'} />
@@ -950,6 +997,25 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
               </div>
             </div>
           )}
+
+          {/* v33 Floating Golden Loot Popups on March Completion */}
+          {floatingLoots.map((fl) => (
+            <div
+              key={'loot-' + fl.id}
+              data-testid="world-float-loot"
+              className="pointer-events-none absolute z-[38] animate-ks-float-loot flex flex-col items-center"
+              style={{ left: fl.x, top: fl.y - 36 }}
+            >
+              {fl.sub && (
+                <span className="px-2 py-0.5 rounded-full bg-[#5a3108]/95 border border-[#ffe478] text-[10px] font-black text-[#ffe999] whitespace-nowrap shadow mb-0.5">
+                  {fl.sub}
+                </span>
+              )}
+              <div className="px-3 py-1 rounded-full bg-gradient-to-b from-[#ffe26b] to-[#d9890d] border-2 border-[#fff7cf] text-[13px] font-black text-[#2e1604] whitespace-nowrap shadow-[0_6px_18px_rgba(0,0,0,0.55)]">
+                {fl.text}
+              </div>
+            </div>
+          ))}
 
           {clashEffects.map((c) => (
           <div

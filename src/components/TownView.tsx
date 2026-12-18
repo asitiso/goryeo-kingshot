@@ -34,7 +34,7 @@ interface TownViewProps {
   onOpenTruegold: () => void;
   onOpenIsland: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
-  onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
+  onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance' | 'free') => void;
   onSwitchTab: (tab: MainTab) => void;
   onWaveVictory: (waveNum: number, kills: number, bonusRice?: number, bonusEun?: number) => void;
   onTigerFinish: (damage: number) => void;
@@ -2448,6 +2448,70 @@ export const TownView: React.FC<TownViewProps> = ({
                       </>
                     )}
 
+                    {/* v33 On-Map Construction/Upgrade Progress Bar + 44px 1-Tap 무료 완료 / 가속 Pill */}
+                    {isUpgrading && (() => {
+                      const canFreeFinish = remSec <= 300;
+                      return (
+                        <div
+                          data-testid={'building-onmap-progress-' + b.id}
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute -top-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 pointer-events-auto"
+                        >
+                          <div className="w-[114px] px-2 py-1 rounded-xl bg-gradient-to-b from-[#5a3519]/95 to-[#3b200c]/95 border-2 border-[#ffd95e] shadow-[0_4px_12px_rgba(0,0,0,0.55)]">
+                            <div className="flex items-center justify-between text-[9.5px] font-black text-[#fff3cc] leading-none mb-1 tabular-nums">
+                              <span className="text-[#ffe478]">{isUnbuilt ? '신축' : '승급'} {pct}%</span>
+                              <span>{formatSec(remSec)}</span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-[#210f04] border border-[#8f5d2b]/70 overflow-hidden">
+                              <div
+                                className={
+                                  'h-full rounded-full transition-all duration-300 ' +
+                                  (canFreeFinish
+                                    ? 'bg-gradient-to-r from-[#27b54c] to-[#74f595]'
+                                    : 'bg-gradient-to-r from-[#f09318] to-[#ffe66d]')
+                                }
+                                style={{ width: pct + '%' }}
+                              />
+                            </div>
+                          </div>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            data-testid={'building-speedup-' + b.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.tap();
+                              if (canFreeFinish) {
+                                onSpeedupBuilding(b.id, 'free');
+                              } else {
+                                onSpeedupBuilding(b.id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.stopPropagation();
+                                sound.tap();
+                                if (canFreeFinish) {
+                                  onSpeedupBuilding(b.id, 'free');
+                                } else {
+                                  onSpeedupBuilding(b.id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
+                                }
+                              }
+                            }}
+                            className={
+                              'min-h-[44px] px-3 rounded-xl text-[10.5px] font-black flex items-center gap-1 whitespace-nowrap shadow-lg cursor-pointer active:scale-95 transition-transform ' +
+                              (canFreeFinish
+                                ? 'ks-btn-green animate-ks-free-glow'
+                                : 'ks-btn-gold text-[#331a04]')
+                            }
+                          >
+                            <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
+                            <span>{canFreeFinish ? '무료 완료' : '가속'}</span>
+                          </span>
+                        </div>
+                      );
+                    })()}
+
                     {/* LIVE CONSTRUCTION JUICE: Wooden Scaffolding + Rising Dust Puffs + Hammering Worker */}
                     {isUpgrading && (
                       <>
@@ -2488,38 +2552,7 @@ export const TownView: React.FC<TownViewProps> = ({
                     </div>
                   ) : null}
 
-                  {isUpgrading && (
-                    <div className="mt-1 flex items-center gap-1">
-                      <div className="w-24 px-1.5 py-0.5 rounded-full ks-wood-bar border-[#ffd95e]">
-                        <div className="flex items-center justify-between text-[9px] font-black text-[#ffe478] mb-0.5">
-                          <span>{isUnbuilt ? '신축' : '증축'}</span><span>{formatSec(remSec)}</span>
-                        </div>
-                        <div className="w-full h-1.5 rounded-full bg-[#241205] overflow-hidden">
-                          <div className="h-full bg-gradient-to-r from-[#ff9e22] to-[#ffe66d]" style={{ width: pct + '%' }} />
-                        </div>
-                      </div>
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        data-testid={'building-speedup-' + b.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          sound.tap();
-                          onSpeedupBuilding(b.id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.stopPropagation();
-                            onSpeedupBuilding(b.id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
-                          }
-                        }}
-                        className="px-2 py-1 rounded-full ks-btn-green text-[9.5px] font-black flex items-center gap-0.5 whitespace-nowrap shadow-md cursor-pointer active:scale-90"
-                      >
-                        <Zap className="w-3 h-3 fill-current" />
-                        <span>가속</span>
-                      </span>
-                    </div>
-                  )}
+
                 </button>
               </div>
             );
