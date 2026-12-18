@@ -4257,6 +4257,27 @@ export const TownView: React.FC<TownViewProps> = ({
           (floatingJoy.active ? 'opacity-35 pointer-events-none' : 'opacity-100')
         }
       >
+        {/* v35 1-Tap 44px+ 전원 필살기 Button when >= 2 garrison heroes have full rage */}
+        {(() => {
+          const readyHeroes = hudSnap.heroRages.filter((h) => h.rage >= 100);
+          if (readyHeroes.length < 2) return null;
+          return (
+            <button
+              type="button"
+              data-testid="town-all-hero-ult-btn"
+              onClick={() => {
+                playFanfare();
+                readyHeroes.forEach((h) => castHeroSkill(h.id));
+              }}
+              className="min-h-[44px] px-3 py-1.5 rounded-full ks-btn-gold border-2 border-[#fff7c2] shadow-[0_0_18px_rgba(255,215,80,0.9)] text-[11px] font-black text-[#3a1c04] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform animate-ks-ult-glow whitespace-nowrap"
+              title="준비된 수성 영웅 필살기 일괄 발동"
+            >
+              <Flame className="w-4 h-4 text-[#b52a20] fill-[#ff6a33] shrink-0" />
+              <span>전원 필살기 ({readyHeroes.length})</span>
+            </button>
+          );
+        })()}
+
         {/* v30 Expandable Vertical 4x 44px Circular Hero Ultimate Tokens with SVG Radial Rage Ring */}
         {skillsOpen && (
           <div className="flex flex-col items-center gap-1.5 pb-0.5 animate-fade-up" data-testid="town-hero-ult-tray">

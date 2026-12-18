@@ -236,6 +236,9 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     return DEFAULT_BOOKMARKS;
   });
   const [showBookmarksModal, setShowBookmarksModal] = useState(false);
+  const [showCoordSheet, setShowCoordSheet] = useState(false);
+  const [coordInputX, setCoordInputX] = useState('420');
+  const [coordInputY, setCoordInputY] = useState('618');
   const [bookmarkFilter, setBookmarkFilter] = useState<'all' | BookmarkTag>('all');
   const [bookmarkPulse, setBookmarkPulse] = useState<{ id: number; x: number; y: number; name: string } | null>(null);
   const [bookmarkSaveTag, setBookmarkSaveTag] = useState<BookmarkTag>('important');
@@ -1246,56 +1249,70 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         return (
           <div
             data-testid="world-live-rally-banner"
-            className="absolute top-[134px] left-2 right-[96px] z-35 ks-wood-bar rounded-2xl p-2 border-2 border-[#ffd95e] shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+            className="absolute top-[134px] left-2 right-[96px] z-35 ks-wood-bar rounded-2xl p-2.5 border-2 border-[#ffd95e] shadow-[0_8px_22px_rgba(0,0,0,0.6)] space-y-2"
           >
-            <div className="flex items-center justify-between gap-1.5">
-              <button
-                type="button"
-                data-testid="world-rally-focus-btn"
-                onClick={focusPrimaryTarget}
-                className="min-w-0 flex-1 text-left cursor-pointer active:scale-[0.98] transition-transform"
-                title="탭하여 행군 목표로 지도 포커스"
-              >
-                <div className="flex items-center gap-1">
-                  <span className="px-1.5 py-0.5 rounded bg-[#b52a20] border border-[#ff9d94] text-[8.5px] font-black text-[#fff5dc] shrink-0">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded bg-[#b52a20] border border-[#ff9d94] text-[9px] font-black text-[#fff5dc] shrink-0">
                     {primary.isRally ? '연맹 집결' : '토벌 출정'}
                   </span>
-                  <span className="text-[10.5px] font-black text-[#ffe478] game-outline-sm truncate">
+                  <span className="text-[11px] font-black text-[#ffe478] game-outline-sm truncate">
                     {primary.tileName} {primary.isRally ? '집결' : ''}
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-1 text-[9px] font-bold text-[#fff3d6]">
-                  <Users className="w-3 h-3 text-[#7bf28a] shrink-0" />
-                  <span className="text-[#7bf28a] font-black tabular-nums shrink-0">
+                <div className="mt-1 flex items-center gap-1.5 text-[9.5px] font-bold text-[#fff3d6]">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#1a4d2c] border border-[#6be078]/70 text-[#88ff9c] font-black tabular-nums shrink-0">
+                    <Users className="w-3 h-3" />
                     {currentMembers}/{maxMembers} 합류
                   </span>
                   <span className="truncate text-[#f5e2bf]">{joinerLine}</span>
                 </div>
-              </button>
-
-              <button
-                data-testid="world-march-speedup-btn"
-                onClick={() => {
-                  playWoodClick();
-                  onSpeedupMarch(primary.id);
-                }}
-                className="min-h-[38px] px-2 py-1.5 rounded-xl ks-btn-gold text-[9.5px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
-              >
-                <Zap className="w-3.5 h-3.5 text-[#361c04] fill-[#361c04]" />
-                <span>즉시 도착</span>
-              </button>
+              </div>
+              <div className="px-2 py-1 rounded-xl bg-[#261306]/90 border border-[#b98a4a] text-right shrink-0">
+                <div className="text-[8px] font-bold text-[#e6c993] leading-none">
+                  {primary.status === 'marching' ? '집결 도착' : '부대 귀환'}
+                </div>
+                <div className="text-[11px] font-black text-[#ffe478] tabular-nums leading-tight mt-0.5">
+                  {formatSec(remSec)}
+                </div>
+              </div>
             </div>
 
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <div className="flex-1 h-2 rounded-full bg-[#241306] border border-[#8f6439] overflow-hidden">
+            <div className="flex items-center gap-1.5">
+              <div className="flex-1 h-2.5 rounded-full bg-[#241306] border border-[#8f6439] overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-[#2ea84e] via-[#6be078] to-[#ffe078] transition-all duration-300"
                   style={{ width: progressPct + '%' }}
                 />
               </div>
-              <span className="text-[9px] font-black text-[#ffe478] tabular-nums shrink-0">
-                {primary.status === 'marching' ? '도착' : '귀환'} {formatSec(remSec)}
+              <span className="text-[9.5px] font-black text-[#ffe478] tabular-nums shrink-0">
+                {progressPct}%
               </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-testid="world-rally-focus-btn"
+                onClick={focusPrimaryTarget}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-xl ks-btn-celadon text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-transform"
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>집결지 이동</span>
+              </button>
+              <button
+                type="button"
+                data-testid="world-march-speedup-btn"
+                onClick={() => {
+                  playWoodClick();
+                  onSpeedupMarch(primary.id);
+                }}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-transform"
+              >
+                <Zap className="w-3.5 h-3.5 text-[#361c04] fill-[#361c04] shrink-0" />
+                <span>즉시 도착</span>
+              </button>
             </div>
           </div>
         );
@@ -1434,21 +1451,177 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         </span>
       </button>
 
-      {/* Bottom-Center: Kingshot Iconic Coordinate Pill (X:420 Y:618 · 개경 외곽) */}
+      {/* Bottom-Center: v35 Tappable 44px+ Coordinate Quick-Jump Pill */}
       <button
+        type="button"
+        data-testid="world-coord-pill"
         onClick={() => {
           sound.tap();
-          panToSmooth(1000, 1000, 0.58);
+          setCoordInputX(String(coordX));
+          setCoordInputY(String(coordY));
+          setShowCoordSheet(true);
         }}
-        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[166px] px-2.5 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] shadow-xl flex items-center gap-1 cursor-pointer active:scale-95 transition-transform whitespace-nowrap overflow-hidden"
-        title="개경 성채로 복귀"
+        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 min-h-[44px] max-w-[180px] px-3 py-1.5 rounded-full ks-wood-bar border-2 border-[#ffd95e] shadow-[0_4px_14px_rgba(0,0,0,0.5)] flex items-center gap-1 cursor-pointer active:scale-95 transition-transform whitespace-nowrap overflow-hidden"
+        title="좌표 이동 · 주요 거점 열기"
       >
         <MapPin className="w-3.5 h-3.5 text-[#ffd95e] shrink-0" />
         <span className="text-[10.5px] font-black text-[#fff5dc] game-outline-sm tabular-nums">
           X:{coordX} Y:{coordY}
         </span>
-        <span className="text-[10px] font-bold text-[#ffe478]">· {regionName}</span>
+        <span className="text-[10px] font-bold text-[#ffe478] truncate">· {regionName}</span>
       </button>
+
+      {/* v35 Coordinate Quick-Jump & Key Landmarks Sheet */}
+      {showCoordSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2.5 animate-fade-in"
+          onClick={() => setShowCoordSheet(false)}
+        >
+          <div
+            data-testid="world-coord-sheet"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[368px] rounded-3xl overflow-hidden border-[3px] border-[#d6a34a] shadow-[0_14px_38px_rgba(0,0,0,0.7)] bg-[#fbf3df] animate-ks-modal-pop"
+          >
+            {/* Warm Oak Header */}
+            <div className="ks-wood-bar px-3.5 py-2.5 border-b-2 border-[#c68f35] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#3c210e] border-2 border-[#ffd95e] flex items-center justify-center shrink-0">
+                  <Compass className="w-5 h-5 text-[#ffd95e]" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-serif-kr text-[14px] font-black text-[#ffe478] game-outline-sm truncate">
+                    좌표 이동 · 주요 거점
+                  </h3>
+                  <p className="text-[10px] font-bold text-[#f5e2bf] truncate">
+                    현재 위치 X:{coordX} Y:{coordY} ({regionName})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  setShowCoordSheet(false);
+                }}
+                className="w-9 h-9 rounded-full ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4 text-[#ffe8a3]" />
+              </button>
+            </div>
+
+            <div className="p-3.5 space-y-3 bg-gradient-to-b from-[#fbf3df] to-[#f1dfba]">
+              {/* Numeric Coordinate Jump Form */}
+              <div className="ks-card rounded-2xl p-3 border-2 border-[#c59a55] space-y-2.5">
+                <div className="text-[11px] font-black text-[#4d2809] flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#b56608]" />
+                  <span>좌표 직접 입력 (X: 170~670 · Y: 368~868)</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex items-center gap-1.5 rounded-xl bg-[#fffaf0] border-2 border-[#b98d4b] px-2.5 min-h-[44px]">
+                    <span className="text-[11px] font-black text-[#7a4b16]">X</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      data-testid="world-coord-input-x"
+                      min={1}
+                      max={999}
+                      value={coordInputX}
+                      onChange={(e) => setCoordInputX(e.target.value)}
+                      className="w-full bg-transparent text-[13px] font-black text-[#2d1b0e] tabular-nums outline-none"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5 rounded-xl bg-[#fffaf0] border-2 border-[#b98d4b] px-2.5 min-h-[44px]">
+                    <span className="text-[11px] font-black text-[#7a4b16]">Y</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      data-testid="world-coord-input-y"
+                      min={1}
+                      max={999}
+                      value={coordInputY}
+                      onChange={(e) => setCoordInputY(e.target.value)}
+                      className="w-full bg-transparent text-[13px] font-black text-[#2d1b0e] tabular-nums outline-none"
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  data-testid="world-coord-go-btn"
+                  onClick={() => {
+                    const nx = Math.max(1, Math.min(999, Number(coordInputX) || 420));
+                    const ny = Math.max(1, Math.min(999, Number(coordInputY) || 618));
+                    const targetMapX = Math.max(80, Math.min(MAP_SIZE - 80, 1000 + (nx - 420) * 4));
+                    const targetMapY = Math.max(80, Math.min(MAP_SIZE - 80, 1000 - (ny - 618) * 4));
+                    sound.tap();
+                    setShowCoordSheet(false);
+                    panToSmooth(targetMapX, targetMapY, 0.68);
+                    setBookmarkPulse({ id: Date.now(), x: targetMapX, y: targetMapY, name: 'X:' + nx + ' Y:' + ny });
+                    if (bmPulseTimerRef.current) window.clearTimeout(bmPulseTimerRef.current);
+                    bmPulseTimerRef.current = window.setTimeout(() => setBookmarkPulse(null), 2600);
+                  }}
+                  className="w-full min-h-[46px] rounded-xl ks-btn-gold text-[12.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  <Navigation className="w-4 h-4 text-[#361c04]" />
+                  <span>좌표로 이동</span>
+                </button>
+              </div>
+
+              {/* 1-Tap Quick-Jump Chips: 내 개경 성채, 만월대 왕성 & 저장된 책갈피 */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-black text-[#4d2809] flex items-center gap-1">
+                    <Bookmark className="w-3.5 h-3.5 text-[#1d7366]" />
+                    주요 거점 · 책갈피 바로가기
+                  </span>
+                  <span className="text-[10px] font-bold text-[#7c532c]">{bookmarks.length}곳 저장됨</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 max-h-[168px] overflow-y-auto no-scrollbar pr-0.5">
+                  {bookmarks.map((bm) => {
+                    const isHome = bm.id === 'bm_own_castle';
+                    const isCapital = bm.id === 'bm_manwoldae';
+                    return (
+                      <button
+                        key={bm.id}
+                        type="button"
+                        data-testid={'world-coord-jump-' + bm.id}
+                        onClick={() => {
+                          setShowCoordSheet(false);
+                          jumpToBookmark(bm);
+                        }}
+                        className={
+                          'min-h-[46px] px-2.5 py-2 rounded-xl border-2 text-left flex items-center gap-2 cursor-pointer active:scale-95 transition-transform ' +
+                          (isHome
+                            ? 'bg-gradient-to-b from-[#e1faf4] to-[#c3f0e5] border-[#2e8b7a] text-[#114a3f]'
+                            : isCapital
+                            ? 'bg-gradient-to-b from-[#fff5cf] to-[#f4d987] border-[#c4831b] text-[#4d2506]'
+                            : 'bg-[#fff9eb] border-[#c7a163] text-[#3a200a]')
+                        }
+                      >
+                        <div className="w-7 h-7 rounded-lg bg-[#3c210e]/10 flex items-center justify-center shrink-0">
+                          {isHome ? (
+                            <Home className="w-4 h-4 text-[#166b5b]" />
+                          ) : isCapital ? (
+                            <Crown className="w-4 h-4 text-[#b56608]" />
+                          ) : (
+                            <MapPin className="w-4 h-4 text-[#8f4c06]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-black truncate leading-tight">{bm.name}</div>
+                          <div className="text-[9.5px] font-bold opacity-80 tabular-nums leading-tight mt-0.5">
+                            X:{bm.coordX} Y:{bm.coordY}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* v28 Bookmark Saved Toast */}
       {bookmarkToast && (

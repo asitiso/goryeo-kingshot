@@ -1777,122 +1777,199 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
         );
       })()}
 
-      {topTab === 'drill' && (
-        <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2.5 pb-4">
-          {/* Drill Camp Banner */}
-          <div className="ks-panel rounded-2xl p-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div>
-                <h3 className="font-serif-kr text-[13px] font-black text-[#2d1b0e] flex items-center gap-1.5">
-                  <Shield className="w-4 h-4 text-[#1d7366]" />
-                  <span>훈련 교관 5인 (상위 레벨 자동 지정)</span>
-                </h3>
-                <p className="text-[10px] font-bold text-[#63452a]">
-                  교관 5명 중 가장 낮은 레벨이 훈련소 동기화 기준 레벨이 됩니다.
-                </p>
-              </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-[#1d7366] border-2 border-[#7bf2d8] text-center shrink-0">
-                <div className="text-[8.5px] font-bold text-[#d6fff5]">동기화 기준</div>
-                <div className="text-[14px] font-black text-[#ffe478] leading-tight">
-                  Lv.{drillInfo.syncLevel}
+      {topTab === 'drill' && (() => {
+        const lowestInstructorIdx = drillInfo.instructors.reduce(
+          (minIdx, cur, idx, arr) => (cur.level <= arr[minIdx].level ? idx : minIdx),
+          0
+        );
+        const unsyncedCandidates = drillCandidates.filter((h) => !drillInfo.slots.includes(h.id));
+        const freeSlotsCount = Math.max(0, drillInfo.maxSlots - drillInfo.slots.length);
+        const canAutoRegister = freeSlotsCount > 0 && unsyncedCandidates.length > 0;
+        const handleAutoRegister = () => {
+          if (!canAutoRegister) return;
+          sound.victory();
+          unsyncedCandidates.slice(0, freeSlotsCount).forEach((h) => {
+            onToggleDrillCamp(h.id);
+          });
+        };
+        return (
+          <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2.5 pb-4" data-testid="hero-drill-camp-view">
+            {/* v35 Warm-Gold 핵심 교관 5인 Showcase */}
+            <div className="ks-panel rounded-2xl p-3 border-2 border-[#d49b38] bg-gradient-to-b from-[#fff7e0] to-[#f4e2bc] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-serif-kr text-[13px] font-black text-[#3a1d06] flex items-center gap-1.5">
+                    <Crown className="w-4 h-4 text-[#c97a0c] shrink-0" />
+                    <span className="truncate">핵심 교관 5인 (최저 교관 = 동기화 기준)</span>
+                  </h3>
+                  <p className="text-[10px] font-bold text-[#6e4924] mt-0.5">
+                    교관 5명 중 가장 낮은 레벨이 모든 슬롯 영웅에게 무료 적용됩니다.
+                  </p>
+                </div>
+                <div
+                  data-testid="drill-sync-benchmark-badge"
+                  className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#1e7c6d] to-[#125248] border-2 border-[#8ef7e1] text-center shrink-0 shadow-md"
+                >
+                  <div className="text-[8.5px] font-bold text-[#d6fff5] leading-none">동기화 기준</div>
+                  <div className="text-[14px] font-black text-[#ffe478] leading-tight mt-0.5 tabular-nums">
+                    Lv.{drillInfo.syncLevel}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-5 gap-1.5">
-              {drillInfo.instructors.map((inst) => {
-                const def = HEROES[inst.id];
-                if (!def) return null;
-                return (
-                  <div
-                    key={inst.id}
-                    className="ks-card rounded-xl p-1 flex flex-col items-center border border-[#d9a441]"
-                  >
-                    <div className="relative w-11 h-11 rounded-lg overflow-hidden border border-[#6e4520]">
-                      <AssetImg assetKey={def.assetKey} alt={def.name} className="w-full h-full object-cover" />
-                      <span className="absolute bottom-0 right-0 px-1 bg-[#3a1d08]/95 text-[8px] font-black text-[#ffe478] rounded-tl">
-                        Lv.{inst.level}
-                      </span>
-                    </div>
-                    <span className="text-[8.5px] font-black text-[#2d1b0e] truncate w-full text-center mt-0.5">
-                      {def.name}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Trainee Slots (Free Sync) */}
-          <div className="ks-panel rounded-2xl p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <h4 className="font-serif-kr text-[12.5px] font-black text-[#2d1b0e]">
-                훈련생 슬롯 ({drillInfo.slots.length} / {drillInfo.maxSlots}) · 경험치 0 무료 동기화
-              </h4>
-            </div>
-
-            {drillCandidates.length === 0 ? (
-              <div className="ks-card-inset rounded-xl p-3 text-center text-[10.5px] font-bold text-[#63452a]">
-                추가 영웅을 객관에서 모집하면 무료로 Lv.{drillInfo.syncLevel}까지 즉시 동기화할 수 있습니다.
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {drillCandidates.map((h) => {
-                  const hs = state.heroes[h.id];
-                  const inDrill = drillInfo.slots.includes(h.id);
-                  const effLv = getEffectiveHeroLevel(h.id, state);
+              <div className="grid grid-cols-5 gap-1.5 pt-1">
+                {drillInfo.instructors.map((inst, idx) => {
+                  const def = HEROES[inst.id];
+                  if (!def) return null;
+                  const isBenchmark = idx === lowestInstructorIdx;
                   return (
                     <div
-                      key={h.id}
-                      className="ks-card rounded-xl p-2 flex items-center justify-between gap-2 border border-[#c8a873]"
+                      key={inst.id}
+                      data-testid={isBenchmark ? 'drill-benchmark-instructor' : undefined}
+                      className={
+                        'relative rounded-xl p-1 pt-2 flex flex-col items-center border-2 transition-all ' +
+                        (isBenchmark
+                          ? 'bg-gradient-to-b from-[#d9fbf2] to-[#b5efe1] border-[#1d8a78] ring-2 ring-[#ffe478] shadow-[0_0_12px_rgba(32,168,145,0.45)]'
+                          : 'bg-gradient-to-b from-[#fff9eb] to-[#efd9ab] border-[#d49b38]')
+                      }
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#6e4520] shrink-0">
-                          <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-[11.5px] font-black text-[#2d1b0e] flex items-center gap-1">
-                            <span>{h.name}</span>
-                            {inDrill && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#1d7366] text-[#d6fff5] text-[8.5px] font-black">
-                                 동기화 Lv.{effLv}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[9.5px] font-bold text-[#63452a]">
-                            고유 Lv.{hs.level} → 훈련소 배치 시 무료 Lv.{drillInfo.syncLevel}
-                          </div>
-                        </div>
+                      <span
+                        className={
+                          'absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-full text-[7.5px] font-black whitespace-nowrap flex items-center gap-0.5 shadow-sm ' +
+                          (isBenchmark
+                            ? 'bg-[#125b4f] text-[#ffe478] border border-[#8ef7e1]'
+                            : 'bg-[#5c300a] text-[#ffe478] border border-[#ffd95e]')
+                        }
+                      >
+                        <Crown className="w-2.5 h-2.5" />
+                        {isBenchmark ? '기준' : `${idx + 1}위`}
+                      </span>
+                      <div className="relative w-11 h-11 rounded-lg overflow-hidden border-2 border-[#6e4520] mt-0.5">
+                        <AssetImg assetKey={def.assetKey} alt={def.name} className="w-full h-full object-cover object-top" />
+                        <span className="absolute bottom-0 right-0 px-1 bg-[#3a1d08]/95 text-[8px] font-black text-[#ffe478] rounded-tl tabular-nums">
+                          Lv.{inst.level}
+                        </span>
                       </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {hs.level > 1 && (
-                          <button
-                            onClick={() => onResetHeroLevel(h.id)}
-                            className="px-2 py-1.5 rounded-lg ks-btn-wood text-[9.5px] font-black text-[#ffe478] cursor-pointer"
-                            title="경험치 서책 100% 반환"
-                          >
-                            초기화
-                          </button>
-                        )}
-                        <button
-                          onClick={() => onToggleDrillCamp(h.id)}
-                          className={[
-                            'px-2.5 py-1.5 rounded-lg text-[10px] font-black cursor-pointer',
-                            inDrill ? 'ks-btn-red' : 'ks-btn-green',
-                          ].join(' ')}
-                        >
-                          {inDrill ? '배치 해제' : '무료 동기화'}
-                        </button>
-                      </div>
+                      <span className="text-[8.5px] font-black text-[#2d1b0e] truncate w-full text-center mt-0.5">
+                        {def.name}
+                      </span>
                     </div>
                   );
                 })}
               </div>
-            )}
+            </div>
+
+            {/* v35 Celadon Synced Slots + 44px+ 1-Tap 자동 등록 / 슬롯 해제 */}
+            <div className="ks-panel rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h4 className="font-serif-kr text-[12.5px] font-black text-[#2d1b0e] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#1d7366] shrink-0" />
+                    <span>동기화 슬롯 ({drillInfo.slots.length} / {drillInfo.maxSlots})</span>
+                  </h4>
+                  <p className="text-[9.5px] font-bold text-[#63452a]">
+                    경험치 0 · 배치 즉시 Lv.{drillInfo.syncLevel} 동기화 적용
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="drill-auto-register-btn"
+                  disabled={!canAutoRegister}
+                  onClick={handleAutoRegister}
+                  className={
+                    'min-h-[44px] px-3 py-1.5 rounded-xl text-[11px] font-black shrink-0 flex items-center gap-1 cursor-pointer active:scale-95 transition-transform ' +
+                    (canAutoRegister ? 'ks-btn-celadon' : 'bg-[#d5c3a1] text-[#7c6343] cursor-not-allowed')
+                  }
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>{canAutoRegister ? '자동 등록' : drillInfo.slots.length >= drillInfo.maxSlots ? '슬롯 만석' : '등록 완료'}</span>
+                </button>
+              </div>
+
+              {drillCandidates.length === 0 ? (
+                <div className="ks-card-inset rounded-xl p-3.5 text-center text-[10.5px] font-bold text-[#63452a]">
+                  추가 영웅을 객관에서 모집하면 무료로 Lv.{drillInfo.syncLevel}까지 즉시 동기화할 수 있습니다.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {drillCandidates.map((h) => {
+                    const hs = state.heroes[h.id];
+                    const inDrill = drillInfo.slots.includes(h.id);
+                    const effLv = getEffectiveHeroLevel(h.id, state);
+                    const levelGain = Math.max(0, drillInfo.syncLevel - hs.level);
+                    return (
+                      <div
+                        key={h.id}
+                        data-testid={'drill-slot-card-' + h.id}
+                        className={
+                          'rounded-2xl p-2.5 flex items-center justify-between gap-2 border-2 transition-all ' +
+                          (inDrill
+                            ? 'bg-gradient-to-r from-[#e3faf4] to-[#f4fdfb] border-[#269381] shadow-[0_0_12px_rgba(38,147,129,0.28)]'
+                            : 'ks-card border-[#c8a873]')
+                        }
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={
+                              'w-11 h-11 rounded-xl overflow-hidden border-2 shrink-0 ' +
+                              (inDrill ? 'border-[#1d8a78]' : 'border-[#6e4520]')
+                            }
+                          >
+                            <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5 flex-wrap">
+                              <span>{h.name}</span>
+                              {inDrill && (
+                                <span
+                                  data-testid={'drill-synced-badge-' + h.id}
+                                  className="px-2 py-0.5 rounded-full bg-[#166e60] border border-[#7bf2d8] text-[#e6fff9] text-[9px] font-black"
+                                >
+                                  Lv.{effLv} 동기화 적용 중
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-bold text-[#63452a] mt-0.5 tabular-nums">
+                              고유 Lv.{hs.level} → Lv.{drillInfo.syncLevel}
+                              {levelGain > 0 && (
+                                <span className="text-[#166e60] font-black ml-1">(+{levelGain} 무료 상승)</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {hs.level > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => onResetHeroLevel(h.id)}
+                              className="min-h-[44px] px-2.5 py-1.5 rounded-xl ks-btn-wood text-[10px] font-black text-[#ffe478] cursor-pointer"
+                              title="경험치 서책 100% 반환"
+                            >
+                              초기화
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-testid={'drill-toggle-btn-' + h.id}
+                            onClick={() => onToggleDrillCamp(h.id)}
+                            className={[
+                              'min-h-[44px] px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer active:scale-95 transition-transform',
+                              inDrill ? 'ks-btn-red' : 'ks-btn-green',
+                            ].join(' ')}
+                          >
+                            {inDrill ? '슬롯 해제' : '자동 등록'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

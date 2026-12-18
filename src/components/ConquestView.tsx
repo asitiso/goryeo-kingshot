@@ -1938,6 +1938,22 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                     <div className="text-[10px] font-bold text-[#6e4d2e] mt-0.5">
                       적장: {st.enemyName} · 권장 전투력 {formatNum(st.power)}
                     </div>
+                    {st.id % 5 === 0 && (
+                      <div
+                        data-testid={'conquest-boss-trait-' + st.id}
+                        className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#8f1d14] to-[#b53a1e] border border-[#ffd966] text-[9px] font-black text-[#fff5dc] shadow-sm"
+                      >
+                        <Flame className="w-3 h-3 text-[#ffd966] shrink-0" />
+                        <span>
+                          보스 특기 ·{' '}
+                          {st.id % 15 === 0
+                            ? '거란 철기 광역 돌격'
+                            : st.id % 10 === 0
+                            ? '화염 폭격 · 방어력 관통'
+                            : '철벽 강타 · 전열 기절'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <button
                     disabled={locked}
@@ -1993,57 +2009,101 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
                   </button>
                 </div>
 
-                {/* 3 Selectable Arena Opponents */}
-                <div className="space-y-2">
-                  {opponents.map((opp, idx) => (
-                    <div key={opp.id} className="ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-[#4a2b12] text-[#ffd966] text-[9px] font-black">
-                            #{opp.rank}위
-                          </span>
-                          <span className="text-[11.5px] font-black text-[#2a1506] truncate">
-                            [{opp.allianceTag}] {opp.name}
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-bold text-[#6e4d2e] mt-0.5">
-                          전투력 {formatNum(opp.power)} · 승리 보상 주화 +{opp.rewardCoins}
-                        </div>
-                        <div className="flex items-center gap-1 mt-1">
-                          {opp.heroes.slice(0, 5).map((hid, i) => {
-                            const h = HEROES[hid];
-                            return h ? (
-                              <div key={hid + i} className="w-6 h-6 rounded-md border border-[#b5853b] overflow-hidden bg-[#ebd3a7]">
-                                <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />
+                {/* v35 Selectable Arena Opponents with Ally vs Enemy Power Comparison Bar */}
+                <div className="space-y-2.5">
+                  {opponents.map((opp, idx) => {
+                    const ratio = squadPower / Math.max(1, opp.power);
+                    const verdict =
+                      ratio >= 1.1
+                        ? { label: '승산 높음', cls: 'bg-[#1c7c3b] border-[#86efac] text-[#ecfdf5]' }
+                        : ratio >= 0.9
+                        ? { label: '호각', cls: 'bg-[#b56608] border-[#fde08d] text-[#fffbeb]' }
+                        : { label: '강적 주의', cls: 'bg-[#a8241c] border-[#fca5a5] text-[#fef2f2]' };
+                    const allyShare = Math.max(18, Math.min(82, Math.round((squadPower / Math.max(1, squadPower + opp.power)) * 100)));
+                    const powerDiff = squadPower - opp.power;
+                    return (
+                      <div
+                        key={opp.id}
+                        data-testid={'arena-opponent-card-' + idx}
+                        className="ks-card rounded-2xl p-3 border-2 border-[#c8a363] space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-[#4a2b12] text-[#ffd966] text-[9.5px] font-black shrink-0">
+                                #{opp.rank}위
+                              </span>
+                              <span className="text-[12px] font-black text-[#2a1506] truncate">
+                                {opp.allianceTag.startsWith('[') ? opp.allianceTag : '[' + opp.allianceTag + ']'} {opp.name}
+                              </span>
+                              <span
+                                data-testid={'arena-verdict-' + idx}
+                                className={'px-2 py-0.5 rounded-full border text-[9px] font-black shrink-0 ' + verdict.cls}
+                              >
+                                {verdict.label}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-1.5">
+                              <div className="flex items-center gap-1">
+                                {opp.heroes.slice(0, 5).map((hid, i) => {
+                                  const h = HEROES[hid];
+                                  return h ? (
+                                    <div key={hid + i} className="w-7 h-7 rounded-lg border border-[#b5853b] overflow-hidden bg-[#ebd3a7]">
+                                      <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />
+                                    </div>
+                                  ) : null;
+                                })}
                               </div>
-                            ) : null;
-                          })}
+                              <span className="text-[9.5px] font-black text-[#8f4c06] ml-1 shrink-0">
+                                주화 +{opp.rewardCoins}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={'arena-challenge-btn-' + idx}
+                            disabled={attemptsLeft <= 0}
+                            onClick={() => {
+                              sound.drum();
+                              setActiveBattle({
+                                mode: 'arena',
+                                arenaOpponent: opp,
+                                title: '경기장 5v5 · ' + opp.name,
+                                enemyName: opp.name,
+                                enemyPower: opp.power,
+                                enemyHeroes: opp.heroes,
+                              });
+                            }}
+                            className={
+                              'min-h-[46px] px-3.5 py-2 rounded-xl text-[12px] font-black shrink-0 cursor-pointer flex items-center gap-1.5 active:scale-95 transition-transform ' +
+                              (attemptsLeft <= 0 ? 'bg-[#d4c2a1] text-[#8c7355] cursor-not-allowed' : 'ks-btn-red')
+                            }
+                          >
+                            <Swords className="w-4 h-4" />
+                            <span>도전</span>
+                          </button>
+                        </div>
+
+                        {/* Ally vs Opponent Power Comparison Bar */}
+                        <div className="rounded-xl bg-[#f5e7c8] border border-[#cfa868] px-2.5 py-1.5 space-y-1">
+                          <div className="flex items-center justify-between text-[9.5px] font-black tabular-nums">
+                            <span className="text-[#166534]">아군 {formatNum(squadPower)}</span>
+                            <span className={powerDiff >= 0 ? 'text-[#166534]' : 'text-[#b91c1c]'}>
+                              {powerDiff >= 0 ? '+' : ''}{formatNum(powerDiff)}
+                            </span>
+                            <span className="text-[#991b1b]">상대 {formatNum(opp.power)}</span>
+                          </div>
+                          <div className="relative h-2.5 rounded-full overflow-hidden bg-[#c93326] border border-[#7c532c]/60 flex">
+                            <div
+                              className="h-full bg-gradient-to-r from-[#1c7c3b] to-[#4ad970] transition-all duration-300"
+                              style={{ width: allyShare + '%' }}
+                            />
+                            <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-[#fff5d6]/90 -translate-x-1/2" />
+                          </div>
                         </div>
                       </div>
-                      <button
-                        data-testid={'arena-challenge-btn-' + idx}
-                        disabled={attemptsLeft <= 0}
-                        onClick={() => {
-                          sound.drum();
-                          setActiveBattle({
-                            mode: 'arena',
-                            arenaOpponent: opp,
-                            title: '경기장 5v5 · ' + opp.name,
-                            enemyName: opp.name,
-                            enemyPower: opp.power,
-                            enemyHeroes: opp.heroes,
-                          });
-                        }}
-                        className={
-                          'px-3 py-2 rounded-xl text-[11px] font-black shrink-0 cursor-pointer flex items-center gap-1 ' +
-                          (attemptsLeft <= 0 ? 'bg-[#d4c2a1] text-[#8c7355] cursor-not-allowed' : 'ks-btn-red')
-                        }
-                      >
-                        <Swords className="w-3.5 h-3.5" />
-                        <span>도전</span>
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Arena Exchange Shop */}

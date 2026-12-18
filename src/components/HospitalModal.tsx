@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HandHelping, HeartPulse, Minus, Plus, X } from 'lucide-react';
+import { Clock, HandHelping, HeartPulse, Minus, Plus, X, Zap } from 'lucide-react';
 import { formatNum, getIslandBonuses, getTruegoldBonuses } from '../data/gameData';
 import type { GameState, TroopClass } from '../types';
 import { AssetImg } from './AssetImg';
@@ -134,13 +134,48 @@ export const HospitalModal: React.FC<HospitalModalProps> = ({
               <span className="text-[#4d2809]">치료 수량 선택</span>
               <span className="text-[#1e6346] tabular-nums">{effectiveQty}명</span>
             </div>
+            {/* v35 44px+ 1-Tap Heal Presets (25% · 50% · 최대) */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: '25', label: '25%', val: totalWounded > 0 ? Math.max(1, Math.floor(totalWounded * 0.25)) : 0 },
+                { id: '50', label: '50%', val: totalWounded > 0 ? Math.max(1, Math.floor(totalWounded * 0.5)) : 0 },
+                { id: 'max', label: '최대', val: totalWounded },
+              ].map((preset) => {
+                const active = totalWounded > 0 && effectiveQty === preset.val;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={'heal-preset-' + preset.id}
+                    disabled={totalWounded === 0}
+                    onClick={() => {
+                      sound.tap();
+                      setHealQty(preset.val);
+                    }}
+                    className={
+                      'min-h-[44px] rounded-xl text-[11.5px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-95 transition-transform ' +
+                      (totalWounded === 0
+                        ? 'bg-[#d5c3a1] text-[#856c4b] cursor-not-allowed'
+                        : active
+                        ? 'ks-btn-gold ring-2 ring-[#7a4105]'
+                        : 'ks-btn-wood text-[#ffe8a3]')
+                    }
+                  >
+                    <span>{preset.label}</span>
+                    <span className="text-[9.5px] opacity-85 tabular-nums">{preset.val}명</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 disabled={totalWounded === 0}
                 onClick={() => setHealQty(Math.max(1, effectiveQty - 5))}
-                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-xl ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <Minus className="w-3.5 h-3.5 text-[#ffe8a3]" />
+                <Minus className="w-4 h-4 text-[#ffe8a3]" />
               </button>
               <input
                 type="range"
@@ -152,38 +187,41 @@ export const HospitalModal: React.FC<HospitalModalProps> = ({
                 className="ks-slider flex-1"
               />
               <button
+                type="button"
                 disabled={totalWounded === 0}
                 onClick={() => setHealQty(Math.min(totalWounded, effectiveQty + 5))}
-                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-xl ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5 text-[#ffe8a3]" />
-              </button>
-              <button
-                disabled={totalWounded === 0}
-                onClick={() => {
-                  sound.tap();
-                  setHealQty(totalWounded);
-                }}
-                className="px-2.5 h-8 rounded-lg ks-btn-gold text-[10.5px] font-black shrink-0 cursor-pointer"
-              >
-                최대
+                <Plus className="w-4 h-4 text-[#ffe8a3]" />
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] font-black px-1">
-              <span className="text-[#6e4924]">필요 군량(미곡)</span>
+            {/* Live Heal Summary Strip: Rice Cost, Instant Duration & Expected Power Recovery */}
+            <div
+              data-testid="heal-summary-strip"
+              className="rounded-xl bg-[#f3e3be] border border-[#c59a55] px-2.5 py-2 flex items-center justify-between gap-2 text-[10.5px] font-black"
+            >
               <span className={`inline-flex items-center gap-1 tabular-nums ${canAfford ? 'text-[#2d1b0e]' : 'text-[#b91c1c]'}`}>
                 <AssetImg assetKey="icon_rice" alt="미곡" className="w-3.5 h-3.5 object-contain" />
                 {formatNum(riceCost)}
+              </span>
+              <span className="text-[#5c3513] inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-[#8a4706]" />
+                즉시 치료
+              </span>
+              <span className="text-[#166534] inline-flex items-center gap-1 tabular-nums">
+                <Zap className="w-3.5 h-3.5 text-[#16a34a]" />
+                전투력 +{formatNum(effectiveQty * 35)}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
                 data-hospital-help="true"
                 disabled={totalWounded === 0}
                 onClick={onRequestAllianceHelp}
-                className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
+                className={`min-h-[46px] py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
                   totalWounded === 0 ? 'bg-[#cbb894] text-[#735c3e]' : 'ks-btn-celadon'
                 }`}
               >
@@ -191,10 +229,11 @@ export const HospitalModal: React.FC<HospitalModalProps> = ({
                 연맹 도움 요청
               </button>
               <button
+                type="button"
                 data-hospital-heal="true"
                 disabled={totalWounded === 0 || !canAfford}
                 onClick={() => onHealTroops(effectiveQty)}
-                className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
+                className={`min-h-[46px] py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
                   totalWounded === 0 || !canAfford ? 'bg-[#cbb894] text-[#735c3e]' : 'ks-btn-green'
                 }`}
               >

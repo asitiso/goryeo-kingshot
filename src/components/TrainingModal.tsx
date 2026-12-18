@@ -301,12 +301,43 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
               </div>
             </div>
 
+            {/* v35 44px+ 1-Tap Quantity Presets (25% · 50% · 최대) */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: '25', label: '25%', val: Math.max(1, Math.floor(maxAffordable * 0.25)) },
+                { id: '50', label: '50%', val: Math.max(1, Math.floor(maxAffordable * 0.5)) },
+                { id: 'max', label: '최대', val: Math.max(1, maxAffordable) },
+              ].map((preset) => {
+                const active = effectiveQty === preset.val;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={'train-preset-' + preset.id}
+                    data-training-max={preset.id === 'max' ? 'true' : undefined}
+                    onClick={() => {
+                      sound.tap();
+                      setQty(preset.val);
+                    }}
+                    className={
+                      'min-h-[44px] rounded-xl text-[11.5px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-95 transition-transform ' +
+                      (active ? 'ks-btn-gold ring-2 ring-[#7a4105]' : 'ks-btn-wood text-[#ffe8a3]')
+                    }
+                  >
+                    <span>{preset.label}</span>
+                    <span className="text-[9.5px] opacity-85 tabular-nums">{preset.val}명</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => setQty(Math.max(1, effectiveQty - 5))}
-                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-xl ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <Minus className="w-3.5 h-3.5 text-[#ffe8a3]" />
+                <Minus className="w-4 h-4 text-[#ffe8a3]" />
               </button>
               <input
                 type="range"
@@ -317,21 +348,27 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
                 className="ks-slider flex-1"
               />
               <button
+                type="button"
                 onClick={() => setQty(Math.min(maxAffordable, effectiveQty + 5))}
-                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-xl ks-btn-wood flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5 text-[#ffe8a3]" />
+                <Plus className="w-4 h-4 text-[#ffe8a3]" />
               </button>
-              <button
-                data-training-max="true"
-                onClick={() => {
-                  sound.tap();
-                  setQty(maxAffordable);
-                }}
-                className="px-2.5 h-8 rounded-lg ks-btn-gold text-[10.5px] font-black shrink-0 cursor-pointer"
-              >
-                최대
-              </button>
+            </div>
+
+            {/* Live Training Summary Strip: Duration & Expected Combat Power Gain */}
+            <div
+              data-testid="train-summary-strip"
+              className="rounded-xl bg-[#f3e3be] border border-[#c59a55] px-2.5 py-2 flex items-center justify-between gap-2 text-[10.5px] font-black"
+            >
+              <span className="text-[#5c3513] inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-[#8a4706]" />
+                소요 {formatSec(estSec)}
+              </span>
+              <span className="text-[#166534] inline-flex items-center gap-1 tabular-nums">
+                <Zap className="w-3.5 h-3.5 text-[#16a34a]" />
+                예상 전투력 +{formatNum(effectiveQty * tierDef.power)}
+              </span>
             </div>
 
             {/* Resource Costs */}
@@ -365,7 +402,7 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
                 data-training-start="true"
                 disabled={isTraining || !canAfford}
                 onClick={() => onTrain(activeClass, effectiveQty, tierDef.tier)}
-                className={`w-full py-2.5 rounded-xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer ${
+                className={`w-full min-h-[46px] py-2.5 rounded-xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer ${
                   isTraining || !canAfford ? 'bg-[#cbb894] text-[#735c3e] border-2 border-[#9e865e]' : 'ks-btn-green'
                 }`}
               >

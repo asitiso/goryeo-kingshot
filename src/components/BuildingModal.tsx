@@ -38,7 +38,7 @@ interface BuildingModalProps {
   onAssignWorker: (id: BuildingId, delta: number) => void;
   onTrainTroops: (type: TroopClass, count: number) => void;
   onPromoteTroop: (type: TroopClass) => void;
-  onHealAll: () => void;
+  onHealAll: (count?: number) => void;
   onStartResearch: (techId: string) => void;
   onIssueEdict: (edictId: string) => void;
   onOpenDecrees?: () => void;
@@ -87,6 +87,8 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
   const [techBranch, setTechBranch] = useState<'economy' | 'growth' | 'military'>('economy');
   const [gachaResults, setGachaResults] = useState<{ heroId: string; isNew: boolean; shards: number }[] | null>(null);
   const [revealKey, setRevealKey] = useState(0);
+  const [trainPresetByClass, setTrainPresetByClass] = useState<Record<string, '25' | '50' | 'max'>>({});
+  const [healPreset, setHealPreset] = useState<'25' | '50' | 'max'>('max');
   const [revealTier, setRevealTier] = useState<'SSR' | 'SR' | 'R'>('R');
 
   const assignedTotal = Object.values(state.buildings).reduce((a, b) => a + b.workers, 0);
@@ -638,22 +640,81 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                         <div className="py-2 text-center rounded-lg bg-[#e7d4ad] text-xs font-bold text-[#1b6e5e]">
                           훈련 중 ({tg.trainingCount}명) · 남은 시간 {formatSec((tg.trainingEndAt - now) / 1000)}
                         </div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            onClick={() => onTrainTroops(tc, 15)}
-                            className="py-2 rounded-lg ks-btn-celadon text-xs cursor-pointer"
-                          >
-                            15명 훈련
-                          </button>
-                          <button
-                            onClick={() => onTrainTroops(tc, 35)}
-                            className="py-2 rounded-lg ks-btn-gold text-xs cursor-pointer"
-                          >
-                            35명 대량 훈련
-                          </button>
-                        </div>
-                      )}
+                      ) : (() => {
+                        const unitRice = 8 + tg.tier * 4;
+                        const unitWood = 5 + tg.tier * 2;
+                        const unitIron = 4 + tg.tier * 3;
+                        const maxBatch = Math.min(
+                          200,
+                          Math.max(
+                            1,
+                            Math.min(
+                              Math.floor(state.resources.rice / unitRice),
+                              Math.floor(state.resources.wood / unitWood),
+                              Math.floor(state.resources.iron / unitIron)
+                            )
+                          )
+                        );
+                        const presetKey = trainPresetByClass[tc] || 'max';
+                        const qty25 = Math.max(1, Math.floor(maxBatch * 0.25));
+                        const qty50 = Math.max(1, Math.floor(maxBatch * 0.5));
+                        const selQty = presetKey === '25' ? qty25 : presetKey === '50' ? qty50 : maxBatch;
+                        const estSec = Math.max(5, Math.round(selQty * 0.6));
+                        const powerGain = selQty * (22 + tg.tier * 14);
+                        const canTrain =
+                          state.resources.rice >= selQty * unitRice &&
+                          state.resources.wood >= selQty * unitWood &&
+                          state.resources.iron >= selQty * unitIron;
+                        return (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {(
+                                [
+                                  { id: '25', label: '25%', qty: qty25 },
+                                  { id: '50', label: '50%', qty: qty50 },
+                                  { id: 'max', label: '최대', qty: maxBatch },
+                                ] as const
+                              ).map((pr) => (
+                                <button
+                                  key={pr.id}
+                                  type="button"
+                                  data-testid={tc === troopClassForBuilding ? 'train-preset-' + pr.id : undefined}
+                                  onClick={() => {
+                                    sound.tap();
+                                    setTrainPresetByClass((prev) => ({ ...prev, [tc]: pr.id }));
+                                  }}
+                                  className={
+                                    'min-h-[44px] rounded-xl text-[11px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-95 transition-transform ' +
+                                    (presetKey === pr.id ? 'ks-btn-gold ring-2 ring-[#7a4105]' : 'ks-btn-wood text-[#ffe8a3]')
+                                  }
+                                >
+                                  <span>{pr.label}</span>
+                                  <span className="text-[9px] opacity-85 tabular-nums">{pr.qty}명</span>
+                                </button>
+                              ))}
+                            </div>
+                            <div className="rounded-xl bg-[#f7ead0] border border-[#c8a363] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px] font-black">
+                              <span className="text-[#5c3513] tabular-nums">
+                                미곡 {formatNum(selQty * unitRice)} · 목재 {formatNum(selQty * unitWood)} · 철 {formatNum(selQty * unitIron)}
+                              </span>
+                              <span className="text-[#166534] shrink-0 tabular-nums">
+                                {formatSec(estSec)} · +{formatNum(powerGain)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canTrain}
+                              onClick={() => onTrainTroops(tc, selQty)}
+                              className={
+                                'w-full min-h-[44px] py-2 rounded-xl text-xs font-black cursor-pointer ' +
+                                (canTrain ? 'ks-btn-green' : 'bg-[#cbb894] text-[#735c3e] cursor-not-allowed')
+                              }
+                            >
+                              {selQty}명 훈련 시작 (전투력 +{formatNum(powerGain)})
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 }
@@ -745,27 +806,72 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             </div>
           )}
 
-          {/* HYEMINGUK: Infirmary Healing */}
-          {bs.level > 0 && buildingId === 'hyeminguk' && (
-            <div className="rounded-xl bg-[#e7d4ad] border border-[#5ca490]/45 p-3 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-black text-[#1b6e5e]">
-                <HeartPulse className="w-4 h-4" />
-                <span>부상병 치료 및 백성 구호</span>
+          {/* HYEMINGUK: Infirmary Healing with v35 44px+ 25% · 50% · 최대 Presets */}
+          {bs.level > 0 && buildingId === 'hyeminguk' && (() => {
+            const totalInjured = Object.values(state.troops).reduce((a, t) => a + t.injured, 0);
+            const q25 = totalInjured > 0 ? Math.max(1, Math.floor(totalInjured * 0.25)) : 0;
+            const q50 = totalInjured > 0 ? Math.max(1, Math.floor(totalInjured * 0.5)) : 0;
+            const selHeal = healPreset === '25' ? q25 : healPreset === '50' ? q50 : totalInjured;
+            const riceNeed = selHeal > 0 ? Math.max(1, Math.round(selHeal * 5)) : 0;
+            const powerBack = selHeal * 35;
+            return (
+              <div className="rounded-xl bg-[#e7d4ad] border-2 border-[#5ca490]/60 p-3 space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-black text-[#1b6e5e]">
+                  <span className="flex items-center gap-1.5">
+                    <HeartPulse className="w-4 h-4" />
+                    <span>부상병 치료 및 백성 구호</span>
+                  </span>
+                  <span className="text-[#b91c1c] tabular-nums">총 부상병 {totalInjured}명</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: '25', label: '25%', qty: q25 },
+                      { id: '50', label: '50%', qty: q50 },
+                      { id: 'max', label: '최대', qty: totalInjured },
+                    ] as const
+                  ).map((pr) => (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      data-testid={'heal-preset-' + pr.id}
+                      disabled={totalInjured === 0}
+                      onClick={() => {
+                        sound.tap();
+                        setHealPreset(pr.id);
+                      }}
+                      className={
+                        'min-h-[44px] rounded-xl text-[11px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-95 transition-transform ' +
+                        (totalInjured === 0
+                          ? 'bg-[#cbb894] text-[#735c3e] cursor-not-allowed'
+                          : healPreset === pr.id
+                          ? 'ks-btn-gold ring-2 ring-[#7a4105]'
+                          : 'ks-btn-wood text-[#ffe8a3]')
+                      }
+                    >
+                      <span>{pr.label}</span>
+                      <span className="text-[9px] opacity-85 tabular-nums">{pr.qty}명</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="rounded-xl bg-[#f7ead0] border border-[#c8a363] px-2.5 py-1.5 flex items-center justify-between text-[10.5px] font-black">
+                  <span className="text-[#5c3513] tabular-nums">미곡 {formatNum(riceNeed)} · 즉시 치료</span>
+                  <span className="text-[#166534] tabular-nums">전투력 +{formatNum(powerBack)}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={totalInjured === 0}
+                  onClick={() => onHealAll(selHeal)}
+                  className={
+                    'w-full min-h-[44px] py-2.5 rounded-xl text-xs font-black cursor-pointer ' +
+                    (totalInjured === 0 ? 'bg-[#cbb894] text-[#735c3e] cursor-not-allowed' : 'ks-btn-celadon')
+                  }
+                >
+                  {selHeal === totalInjured ? '전원 즉시 치료하기' : `${selHeal}명 즉시 치료하기`}
+                </button>
               </div>
-              <div className="text-xs text-[#d6c7ac]">
-                현재 총 부상병:{' '}
-                <strong className="text-[#ff8f8f]">
-                  {Object.values(state.troops).reduce((a, t) => a + t.injured, 0)}명
-                </strong>
-              </div>
-              <button
-                onClick={onHealAll}
-                className="w-full py-2.5 rounded-xl ks-btn-celadon text-xs cursor-pointer"
-              >
-                전원 즉시 치료하기
-              </button>
-            </div>
-          )}
+            );
+          })()}
 
           {/* GAEKGWAN: Tavern Hero Gacha */}
           {bs.level > 0 && buildingId === 'gaekgwan' && (
