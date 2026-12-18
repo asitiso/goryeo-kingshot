@@ -167,13 +167,57 @@ export interface EdictDef {
   id: string;
   name: string;
   hanja: string;
+  subtitle: string;
   desc: string;
+  effectBadge: string;
   moraleDelta: number;
   healthDelta?: number;
   riceCost?: number;
   cooldownSec: number;
   durationSec: number;
   buffType: 'prod_boost' | 'build_speed' | 'atk_boost' | 'instant_tax' | 'relief' | 'wall_fortify';
+}
+
+export type DailyTaskKey = 'collect' | 'recruit' | 'train' | 'research' | 'intel' | 'arena' | 'help';
+
+export interface DailyProgress {
+  collect: number;
+  recruit: number;
+  train: number;
+  research: number;
+  intel: number;
+  arena: number;
+  help: number;
+}
+
+export interface DailyTaskDef {
+  id: string;
+  key: DailyTaskKey;
+  title: string;
+  desc: string;
+  target: number;
+  points: number;
+  reward: Partial<Resources> & { speedups?: number; hammers?: number; recruitTokens?: number; xpBooks?: number };
+  focusBuilding?: BuildingId;
+  focusTab?: MainTab;
+  openModal?: 'tavern' | 'training' | 'academy' | 'intel';
+}
+
+export interface DailyActivityChestDef {
+  points: number;
+  label: string;
+  rewards: Partial<Resources> & { speedups5m?: number; hammers?: number; recruitTokens?: number };
+}
+
+export interface GrowthQuestDef {
+  id: string;
+  title: string;
+  desc: string;
+  check: (s: GameState) => boolean;
+  progress: (s: GameState) => { current: number; target: number };
+  reward: Partial<Resources> & { speedups?: number; hammers?: number; recruitTokens?: number; universalShards?: number };
+  focusBuilding?: BuildingId;
+  focusTab?: MainTab;
 }
 
 export interface QuestDef {
@@ -364,6 +408,13 @@ export interface MailEntry {
     enemiesKilled: number;
     heroes: string[];
     waveOrStage?: string;
+    allyTroops?: number;
+    enemyTroops?: number;
+    allyLightWounded?: number;
+    allyHeavyWounded?: number;
+    enemyLightWounded?: number;
+    enemyHeavyWounded?: number;
+    heroDamages?: Record<string, number>;
   };
 }
 
@@ -415,6 +466,11 @@ export interface GameState {
   edictCooldowns: Record<string, number>; // timestamp ms
   activeBuffs: Record<string, number>; // buffType -> expire timestamp ms
   completedQuests: string[];
+  claimedChapterChests?: number[];
+  dailyProgress?: DailyProgress;
+  dailyActivityPoints?: number;
+  dailyActivityChestsClaimed?: number[];
+  growthQuestsClaimed?: string[];
   defenseWave: number;
   worldUnlockedZone?: number; // 1..5
   conquestStage: number; // highest cleared stage 0..15

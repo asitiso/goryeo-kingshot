@@ -118,14 +118,14 @@ export const EventsModal: React.FC<{
         }
       : tab === 'waegu'
       ? {
-          title: '왜구 토벌 (바이킹 20웨이브)',
+          title: '왜구 토벌 · 20파 방어전',
           subtitle: `현재 격퇴 ${state.events.waeguWaveCleared}/20 웨이브 · 해안 방어전`,
           heroImg: 'ui_event_waegu',
-          badge: `Wave ${state.events.waeguWaveCleared}/20`,
-          accent: 'from-[#1f435a] via-[#173042] to-[#0f1f2b]',
+          badge: `${state.events.waeguWaveCleared}/20 파동`,
+          accent: 'from-[#6b3c17] via-[#4f2b0f] to-[#361c08]',
         }
       : {
-          title: '7일 성장의 길 (Path of Growth)',
+          title: '7일 성장의 길',
           subtitle: '개경 성주 육성 마일스톤 · 매일 대보상',
           heroImg: 'icon_chest',
           badge: `달성 ${(state.events.growthMissionsClaimed || []).length}/${GROWTH_MISSIONS.length}`,
@@ -147,7 +147,7 @@ export const EventsModal: React.FC<{
                 고려 이벤트 센터
               </h2>
               <p className="text-[9.5px] font-bold text-[#ffd95e] leading-none mt-0.5">
-                Kingshot Live-Ops · 기간 한정 보상
+                고려 기간 한정 이벤트 · 특별 보상
               </p>
             </div>
           </div>
@@ -166,7 +166,7 @@ export const EventsModal: React.FC<{
         {/* 3 Event Tabs */}
         <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#ebd6ad] border-b-2 border-[#c8a368]">
           {[
-            { id: 'tiger' as const, label: '대호 사냥', sub: '연맹 곰사냥', icon: 'ui_event_tiger' },
+            { id: 'tiger' as const, label: '대호 사냥', sub: '연맹 대호 토벌', icon: 'ui_event_tiger' },
             { id: 'waegu' as const, label: '왜구 토벌', sub: '20웨이브', icon: 'ui_event_waegu' },
             { id: 'growth' as const, label: '7일 성장의 길', sub: '성주 육성', icon: 'icon_chest' },
           ].map((t) => {

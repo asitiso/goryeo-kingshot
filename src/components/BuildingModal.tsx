@@ -38,6 +38,7 @@ interface BuildingModalProps {
   onHealAll: () => void;
   onStartResearch: (techId: string) => void;
   onIssueEdict: (edictId: string) => void;
+  onOpenDecrees?: () => void;
   onRecruit: (banner: 'normal' | 'advanced', times: 1 | 10, useFree?: boolean) => import('../types').GachaPullResult[];
   onStartDefense: () => void;
   onOpenTraining: (tc: 'infantry' | 'archer' | 'cavalry') => void;
@@ -58,6 +59,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
   onHealAll,
   onStartResearch,
   onIssueEdict,
+  onOpenDecrees,
   onRecruit,
   onStartDefense,
   onOpenTraining,
@@ -317,108 +319,34 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
             </div>
           )}
 
-          {/* GWANA: 6 Governor Edicts (조정 교서) */}
-          {bs.level > 0 && buildingId === 'gwana' && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-black text-[#7d3f04] flex items-center gap-1">
-                  <AssetImg assetKey="icon_scroll" alt="조정 교서" className="w-5 h-5 object-contain shrink-0" />
-                  조정 교서 (6종 발령)
-                </h4>
-                <span className="text-[10px] text-[#1b6e5e]">
-                  민심 {state.morale}% · 건강 {state.health}%
-                </span>
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                {EDICTS.map((ed) => {
-                  const cdEnd = state.edictCooldowns[ed.id] || 0;
-                  const onCd = cdEnd > now;
-                  const activeEnd = state.activeBuffs[ed.buffType] || 0;
-                  const isActive = activeEnd > now;
-                  return (
-                    <div
-                      key={ed.id}
-                      className="rounded-xl bg-[#e7d4ad] border border-[#c8a873] p-2.5 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black text-[#2d1b0e]">{ed.name}</span>
-                          <span className="text-[10px] text-[#b9a585]">{ed.hanja}</span>
-                          {isActive && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#5ca490]/30 text-[#1b6e5e] text-[9px] font-bold">
-                              적용 중
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[10px] text-[#63452a] mt-0.5">{ed.desc}</p>
-                      </div>
-                      <button
-                        onClick={() => onIssueEdict(ed.id)}
-                        disabled={onCd}
-                        className={`px-3 py-2 rounded-lg text-[11px] font-black shrink-0 cursor-pointer ${
-                          onCd
-                            ? 'bg-[#e7d4ad] text-[#7d705c] border border-[#524636]'
-                            : 'ks-btn-celadon'
-                        }`}
-                      >
-                        {onCd ? formatSec((cdEnd - now) / 1000) : '발령'}
-                      </button>
+          {/* GWANA: 5 Governor Decrees Shortcut */}
+          {buildingId === 'gwana' && bs.level > 0 && (
+            <div className="p-3 rounded-xl bg-[#fff8e8] border-2 border-[#c8a368] shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AssetImg assetKey="ui_edict" alt="영지 교서" className="w-8 h-8 object-contain shrink-0 drop-shadow" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-[#3b200a]">영지 교서 · 5대 칙령</div>
+                    <div className="text-[10px] font-bold text-[#6e4c2a] leading-snug">
+                      긴급 동원 · 건설 박차 · 개경 축제 · 풍년 선포 · 별무반 총동원
                     </div>
-                  );
-                })}
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    if (onOpenDecrees) {
+                      onClose();
+                      onOpenDecrees();
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl ks-btn-green text-[11px] font-black shrink-0 cursor-pointer active:scale-95"
+                >
+                  교서 열기
+                </button>
               </div>
             </div>
           )}
 
-          {/* v14 Quick Launch to Dedicated Kingshot Modals */}
-          {(buildingId === 'barracks' || buildingId === 'archery' || buildingId === 'stables') && (
-            <button
-              onClick={() => {
-                sound.tap();
-                onOpenTraining(buildingId === 'barracks' ? 'infantry' : buildingId === 'archery' ? 'archer' : 'cavalry');
-              }}
-              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Swords className="w-4 h-4" />
-              병사 훈련소 입장 (T1 ~ T5)
-            </button>
-          )}
-          {buildingId === 'gukjagam' && (
-            <button
-              onClick={() => {
-                sound.tap();
-                onOpenAcademy();
-              }}
-              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <BookOpen className="w-4 h-4" />
-              국자감 3트리 기술 연구소 입장
-            </button>
-          )}
-          {buildingId === 'hyeminguk' && (
-            <button
-              onClick={() => {
-                sound.tap();
-                onOpenHospital();
-              }}
-              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <HeartPulse className="w-4 h-4" />
-              혜민국 부상병 치료실 입장
-            </button>
-          )}
-          {buildingId === 'gaekgwan' && (
-            <button
-              onClick={() => {
-                sound.tap();
-                onOpenTavern();
-              }}
-              className="w-full py-2.5 rounded-xl ks-btn-gold text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4" />
-              개경 객관 영웅 모집 입장
-            </button>
-          )}
           {/* BARRACKS / ARCHERY / STABLES: Troop Training & Tier Promotion */}
           {bs.level > 0 && troopClassForBuilding && (
             <div className="space-y-2.5">
@@ -462,7 +390,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                         {tg.tier < 10 && (
                           <button
                             onClick={() => onPromoteTroop(tc)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#2f2318] border border-[#e6b85c]/60 text-[10px] font-black text-[#7d3f04] cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#5a3212] border border-[#ffd95e]/70 text-[10px] font-black text-[#7d3f04] cursor-pointer"
                           >
                             T{tg.tier + 1} 승급
                           </button>
@@ -541,7 +469,7 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                         disabled={Boolean(state.activeResearch) || lv >= t.maxLevel}
                         className={`px-3 py-1.5 rounded-lg text-[11px] font-black shrink-0 cursor-pointer ${
                           researchingThis
-                            ? 'bg-[#2a5c4a] text-[#a9eedb]'
+                            ? 'bg-[#2ea84e] text-[#fff8e8]'
                             : state.activeResearch || lv >= t.maxLevel
                             ? 'bg-[#e7d4ad] text-[#6e6251]'
                             : 'ks-btn-gold'
@@ -628,10 +556,10 @@ export const BuildingModal: React.FC<BuildingModalProps> = ({
                   <div className="relative z-10 text-xs font-black text-center mb-2 flex items-center justify-center gap-1.5">
                     <span className={revealTier === 'SSR' ? 'text-[#7d3f04]' : 'text-[#1b6e5e]'}>
                       {revealTier === 'SSR'
-                        ? '👑 황금 대길! 고려 전설 명장 출현!'
+                        ? '황금 대길! 고려 전설 명장 출현!'
                         : revealTier === 'SR'
-                        ? '🏺 비색 청자 광채! 정예 장수 등용!'
-                        : '✨ 객관 모집 결과'}
+                        ? '비색 청자 광채! 정예 장수 등용!'
+                        : '객관 모집 결과'}
                     </span>
                     <span className="text-[10px] text-[#63452a]">({gachaResults.length}명)</span>
                   </div>

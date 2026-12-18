@@ -3,6 +3,9 @@ import {
   BUILDINGS,
   BUILDING_LIST,
   CHAPTER_QUESTS,
+  DAILY_TASKS,
+  DAILY_ACTIVITY_CHESTS,
+  GROWTH_QUESTS,
   EDICTS,
   HERO_LIST,
   ALLIANCE_TECH_DEFS,
@@ -129,6 +132,14 @@ function loadSavedState(): GameState {
       mails: Array.isArray(parsed.mails) && parsed.mails.length > 0 ? parsed.mails : initial.mails,
       chatMessages: Array.isArray(parsed.chatMessages) && parsed.chatMessages.length > 0 ? parsed.chatMessages : initial.chatMessages,
       chatUnread: typeof parsed.chatUnread === 'number' ? parsed.chatUnread : initial.chatUnread ?? 2,
+      claimedChapterChests: Array.isArray(parsed.claimedChapterChests) ? parsed.claimedChapterChests : [],
+      dailyProgress: {
+        ...(initial.dailyProgress || { collect: 1, recruit: 0, train: 1, research: 0, intel: 0, arena: 0, help: 1 }),
+        ...(parsed.dailyProgress || {}),
+      },
+      dailyActivityPoints: typeof parsed.dailyActivityPoints === 'number' ? parsed.dailyActivityPoints : 0,
+      dailyActivityChestsClaimed: Array.isArray(parsed.dailyActivityChestsClaimed) ? parsed.dailyActivityChestsClaimed : [],
+      growthQuestsClaimed: Array.isArray(parsed.growthQuestsClaimed) ? parsed.growthQuestsClaimed : [],
       stats: { ...initial.stats, ...(parsed.stats || {}) },
       marchReports: Array.isArray(parsed.marchReports) ? parsed.marchReports : [],
     };
@@ -191,7 +202,7 @@ export function useGameState() {
         const nextStats = { ...prev.stats };
 
         // Buff multipliers
-        const prodBoost = (prev.activeBuffs.prod_boost || 0) > now ? 1.6 : 1.0;
+        const prodBoost = (prev.activeBuffs.prod_boost || 0) > now ? 2.0 : 1.0;
         const mealMult = MEAL_TIERS[prev.mealTier || 'standard']?.prodMult ?? 1.0;
         const moraleMult = (0.65 + (prev.morale / 100) * 0.55) * mealMult;
         const seoBonus = prev.heroes.seo_hee?.unlocked ? 1.15 : 1.0;
@@ -383,6 +394,10 @@ export function useGameState() {
           ...prev.buildings,
           [id]: { ...bs, pendingCollect: 0 },
         },
+        dailyProgress: {
+          ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }),
+          collect: (prev.dailyProgress?.collect || 0) + 1,
+        },
         stats: {
           ...prev.stats,
           collectionsDone: (prev.stats.collectionsDone || 0) + 1,
@@ -413,17 +428,12 @@ export function useGameState() {
         return;
       }
       const now = Date.now();
-      const speedBuff =
-        (state.activeBuffs.build_speed || 0) > now
-          ? 1.4
-          : (state.activeBuffs.wall_fortify || 0) > now
-          ? 1.25
-          : 1.0;
+      const buildTimeMult = (state.activeBuffs.build_speed || 0) > now ? 0.8 : 1.0;
       const techSpeed = 1 + (state.tech.gro_architecture || 0) * 0.08;
       const sec =
         bs.level === 0
-          ? def.initialBuildSec || 4
-          : Math.max(8, Math.round((def.baseBuildSec * Math.pow(1.28, bs.level - 1)) / (speedBuff * techSpeed)));
+          ? Math.max(3, Math.round((def.initialBuildSec || 4) * buildTimeMult))
+          : Math.max(6, Math.round(((def.baseBuildSec * Math.pow(1.28, bs.level - 1)) / techSpeed) * buildTimeMult));
       sound.upgrade();
       setState((prev) => ({
         ...prev,
@@ -568,8 +578,9 @@ export function useGameState() {
         return prev;
       }
       const logisticsMult = 1 + (prev.tech.gro_logistics || 0) * 0.1;
+      const decreeTrainMult = (prev.activeBuffs.train_speed || 0) > Date.now() || (prev.activeBuffs.atk_boost || 0) > Date.now() ? 1.25 : 1.0;
       const baseSec = tierDef ? safeCount * tierDef.secPerUnit : safeCount * 0.6;
-      const sec = Math.max(6, Math.round(baseSec / logisticsMult));
+      const sec = Math.max(5, Math.round(baseSec / (logisticsMult * decreeTrainMult)));
       const unitLabel = tierDef ? `T${tierDef.tier} ${tierDef.name}` : tg.name;
       sound.drum();
       showToast(`${unitLabel} ${safeCount}명 훈련 시작! (${sec}초)`);
@@ -580,6 +591,10 @@ export function useGameState() {
           rice: prev.resources.rice - riceCost,
           wood: prev.resources.wood - woodCost,
           iron: prev.resources.iron - ironCost,
+        },
+        dailyProgress: {
+          ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }),
+          train: (prev.dailyProgress?.train || 0) + 1,
         },
         troops: {
           ...prev.troops,
@@ -800,6 +815,10 @@ export function useGameState() {
           stone: prev.resources.stone - cost.stone,
           iron: prev.resources.iron - cost.iron,
         },
+        dailyProgress: {
+          ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }),
+          research: (prev.dailyProgress?.research || 0) + 1,
+        },
         activeResearch: { techId, endAt: Date.now() + sec * 1000, totalSec: sec },
       };
     });
@@ -872,17 +891,20 @@ export function useGameState() {
       const nextRes = { ...prev.resources };
       if (ed.riceCost) nextRes.rice -= ed.riceCost;
       if (ed.buffType === 'instant_tax') {
-        nextRes.rice += 800;
-        nextRes.wood += 800;
-        nextRes.stone += 800;
-        nextRes.iron += 800;
+        nextRes.rice += 1200;
+        nextRes.wood += 1000;
+        nextRes.stone += 600;
+        nextRes.iron += 400;
       }
       const nextBuffs = { ...prev.activeBuffs };
       if (ed.durationSec > 0) {
         nextBuffs[ed.buffType] = now + ed.durationSec * 1000;
+        if (ed.buffType === 'atk_boost') {
+          nextBuffs.train_speed = now + ed.durationSec * 1000;
+        }
       }
       sound.skill();
-      showToast(`조정 교서 발령: ${ed.name}!`);
+      showToast(`영지 교서 발포: ${ed.name}!`);
       return {
         ...prev,
         resources: nextRes,
@@ -1025,7 +1047,8 @@ export function useGameState() {
         resources: nextResources,
         heroes: nextHeroes,
         tavern: nextTavern,
-        stats: { ...curr.stats, recruitsDone: curr.stats.recruitsDone + times },
+        dailyProgress: { ...(curr.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }), recruit: (curr.dailyProgress?.recruit || 0) + times },
+          stats: { ...curr.stats, recruitsDone: curr.stats.recruitsDone + times },
       }));
 
       return results;
@@ -1127,6 +1150,164 @@ export function useGameState() {
           speedup_1m: (prev.bag.speedup_1m || 0) + (q.reward.speedups || 0),
           recruit_token: (prev.bag.recruit_token || 0) + (q.reward.recruitTokens || 0),
         },
+      };
+    });
+  }, [showToast]);
+
+  const claimChapterChest = useCallback((chapter: number) => {
+    setState((prev) => {
+      const claimed = prev.claimedChapterChests || [];
+      if (claimed.includes(chapter)) return prev;
+      const chapterQuests = CHAPTER_QUESTS.filter((q) => q.chapter === chapter);
+      if (chapterQuests.length === 0) return prev;
+      const allDone = chapterQuests.every((q) => prev.completedQuests.includes(q.id));
+      if (!allDone) {
+        showToast('해당 챕터의 모든 임무를 먼저 완료해 주세요.');
+        return prev;
+      }
+      sound.victory();
+      showToast(`제${chapter}장 완료 대보상 수령! 황금 모집령 x2 · 만능 명장 조각 x5`);
+      return {
+        ...prev,
+        claimedChapterChests: [...claimed, chapter],
+        bag: {
+          ...prev.bag,
+          recruit_token: (prev.bag.recruit_token || 0) + 2,
+          universal_shard: (prev.bag.universal_shard || 0) + 5,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimDailyTask = useCallback((taskId: string) => {
+    const task = DAILY_TASKS.find((t) => t.id === taskId);
+    if (!task) return;
+    setState((prev) => {
+      const claimed = prev.events.dailyQuestsClaimed || [];
+      if (claimed.includes(taskId)) return prev;
+      const cur = prev.dailyProgress?.[task.key] || 0;
+      if (cur < task.target) {
+        showToast('아직 일일 임무 목표를 달성하지 못했습니다.');
+        return prev;
+      }
+      sound.victory();
+      const nextPts = Math.min(200, (prev.dailyActivityPoints || 0) + task.points);
+      showToast(`일일 임무 완료! 활약도 +${task.points}점 (${nextPts}/200)`);
+      return {
+        ...prev,
+        dailyActivityPoints: nextPts,
+        events: {
+          ...prev.events,
+          dailyQuestsClaimed: [...claimed, taskId],
+        },
+        resources: {
+          rice: prev.resources.rice + (task.reward.rice || 0),
+          wood: prev.resources.wood + (task.reward.wood || 0),
+          stone: prev.resources.stone + (task.reward.stone || 0),
+          iron: prev.resources.iron + (task.reward.iron || 0),
+          eunbyeong: prev.resources.eunbyeong + (task.reward.eunbyeong || 0),
+        },
+        bag: {
+          ...prev.bag,
+          speedup_1m: (prev.bag.speedup_1m || 0) + (task.reward.speedups || 0),
+          forgehammer: (prev.bag.forgehammer || 0) + (task.reward.hammers || 0),
+          recruit_token: (prev.bag.recruit_token || 0) + (task.reward.recruitTokens || 0),
+          xp_book: (prev.bag.xp_book || 0) + (task.reward.xpBooks || 0),
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimDailyActivityChest = useCallback((points: number) => {
+    const chest = DAILY_ACTIVITY_CHESTS.find((c) => c.points === points);
+    if (!chest) return;
+    setState((prev) => {
+      const curPts = prev.dailyActivityPoints || 0;
+      const claimed = prev.dailyActivityChestsClaimed || [];
+      if (claimed.includes(points)) return prev;
+      if (curPts < points) {
+        showToast(`활약도 ${points}점 달성 시 수령할 수 있습니다.`);
+        return prev;
+      }
+      sound.victory();
+      showToast(`일일 활약도 ${points}점 보물상자 수령 완료!`);
+      return {
+        ...prev,
+        dailyActivityChestsClaimed: [...claimed, points],
+        resources: {
+          rice: prev.resources.rice + (chest.rewards.rice || 0),
+          wood: prev.resources.wood + (chest.rewards.wood || 0),
+          stone: prev.resources.stone + (chest.rewards.stone || 0),
+          iron: prev.resources.iron + (chest.rewards.iron || 0),
+          eunbyeong: prev.resources.eunbyeong + (chest.rewards.eunbyeong || 0),
+        },
+        bag: {
+          ...prev.bag,
+          speedup_5m: (prev.bag.speedup_5m || 0) + (chest.rewards.speedups5m || 0),
+          forgehammer: (prev.bag.forgehammer || 0) + (chest.rewards.hammers || 0),
+          recruit_token: (prev.bag.recruit_token || 0) + (chest.rewards.recruitTokens || 0),
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimGrowthQuest = useCallback((questId: string) => {
+    const gq = GROWTH_QUESTS.find((q) => q.id === questId);
+    if (!gq) return;
+    setState((prev) => {
+      const claimed = prev.growthQuestsClaimed || [];
+      if (claimed.includes(questId) || !gq.check(prev)) return prev;
+      sound.victory();
+      showToast(`성장 임무 달성 보상 수령: ${gq.title}`);
+      return {
+        ...prev,
+        growthQuestsClaimed: [...claimed, questId],
+        resources: {
+          rice: prev.resources.rice + (gq.reward.rice || 0),
+          wood: prev.resources.wood + (gq.reward.wood || 0),
+          stone: prev.resources.stone + (gq.reward.stone || 0),
+          iron: prev.resources.iron + (gq.reward.iron || 0),
+          eunbyeong: prev.resources.eunbyeong + (gq.reward.eunbyeong || 0),
+        },
+        bag: {
+          ...prev.bag,
+          speedup_1m: (prev.bag.speedup_1m || 0) + (gq.reward.speedups || 0),
+          forgehammer: (prev.bag.forgehammer || 0) + (gq.reward.hammers || 0),
+          recruit_token: (prev.bag.recruit_token || 0) + (gq.reward.recruitTokens || 0),
+          universal_shard: (prev.bag.universal_shard || 0) + (gq.reward.universalShards || 0),
+        },
+      };
+    });
+  }, [showToast]);
+
+  const claimAllGrowthQuests = useCallback(() => {
+    setState((prev) => {
+      const claimed = prev.growthQuestsClaimed || [];
+      const claimables = GROWTH_QUESTS.filter((q) => !claimed.includes(q.id) && q.check(prev));
+      if (claimables.length === 0) {
+        showToast('수령할 완료된 성장 임무가 없습니다.');
+        return prev;
+      }
+      const nextRes = { ...prev.resources };
+      const nextBag = { ...prev.bag };
+      for (const gq of claimables) {
+        nextRes.rice += gq.reward.rice || 0;
+        nextRes.wood += gq.reward.wood || 0;
+        nextRes.stone += gq.reward.stone || 0;
+        nextRes.iron += gq.reward.iron || 0;
+        nextRes.eunbyeong += gq.reward.eunbyeong || 0;
+        nextBag.speedup_1m = (nextBag.speedup_1m || 0) + (gq.reward.speedups || 0);
+        nextBag.forgehammer = (nextBag.forgehammer || 0) + (gq.reward.hammers || 0);
+        nextBag.recruit_token = (nextBag.recruit_token || 0) + (gq.reward.recruitTokens || 0);
+        nextBag.universal_shard = (nextBag.universal_shard || 0) + (gq.reward.universalShards || 0);
+      }
+      sound.victory();
+      showToast(`성장 임무 ${claimables.length}건 일괄 수령 완료!`);
+      return {
+        ...prev,
+        growthQuestsClaimed: [...claimed, ...claimables.map((q) => q.id)],
+        resources: nextRes,
+        bag: nextBag,
       };
     });
   }, [showToast]);
@@ -1682,7 +1863,8 @@ export function useGameState() {
           showToast(`연맹원 ${count}명 전체 도움 완료! 연맹 주화 +${coinGain.toLocaleString()} · 건설 가속 적용!`);
           return {
             ...prev,
-            resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + eunGain },
+            dailyProgress: { ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }), help: (prev.dailyProgress?.help || 0) + count },
+                        resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + eunGain },
             alliance: {
               ...prev.alliance,
               helpsAvailable: prev.alliance.helpsAvailable - count,
@@ -2746,7 +2928,8 @@ export function useGameState() {
             ...prev,
             stamina: curStam - target.staminaCost,
             staminaUpdatedAt: Date.now(),
-            intelMissions: missions.map((m) => (m.id === missionId ? { ...m, status: 'completed' as const } : m)),
+            dailyProgress: { ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }), intel: (prev.dailyProgress?.intel || 0) + 1 },
+          intelMissions: missions.map((m) => (m.id === missionId ? { ...m, status: 'completed' as const } : m)),
           };
         }
         // Claim completed
@@ -2842,6 +3025,7 @@ export function useGameState() {
         else sound.drum();
         return {
           ...prev,
+          dailyProgress: { ...(prev.dailyProgress || { collect: 0, recruit: 0, train: 0, research: 0, intel: 0, arena: 0, help: 0 }), arena: (prev.dailyProgress?.arena || 0) + 1 },
           arenaAttemptsLeft: attempts - 1,
           arenaRank: newRank,
           arenaPoints: prev.arenaPoints + ptsGain,
@@ -3044,6 +3228,11 @@ export function useGameState() {
     upgradeHero,
     toggleSquadHero,
     claimQuest,
+    claimChapterChest,
+    claimDailyTask,
+    claimDailyActivityChest,
+    claimGrowthQuest,
+    claimAllGrowthQuests,
     recordWaveVictory,
     recordConquestVictory,
     claimConquestIdle,

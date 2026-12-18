@@ -17,6 +17,7 @@ interface TownViewProps {
   onSelectBuilding: (id: BuildingId) => void;
   onCollectBuilding: (id: BuildingId) => void;
   onClaimQuest: (questId: string) => void;
+  onOpenQuests: () => void;
   onOpenEvents: (tab?: 'tiger' | 'waegu' | 'growth') => void;
   onOpenEdicts: () => void;
   onOpenChat: () => void;
@@ -173,7 +174,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenEvents, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenQuests, onOpenEvents, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -1648,19 +1649,8 @@ export const TownView: React.FC<TownViewProps> = ({
   };
 
   const handleMainQuestTap = () => {
-    if (!currentQuest) return;
-    if (questReady) {
-      sound.victory();
-      onClaimQuest(currentQuest.id);
-      setQuestClaimBurst(currentQuest.title + ' 보상 수령!');
-      window.setTimeout(() => setQuestClaimBurst(null), 2000);
-    } else if (currentQuest.focusBuilding) {
-      const pos = TOWN_POSITIONS[currentQuest.focusBuilding];
-      jumpCamera(pos.x, pos.y, 0.80, currentQuest.focusBuilding);
-    } else if (currentQuest.focusTab) {
-      sound.tap();
-      onSwitchTab(currentQuest.focusTab);
-    }
+    sound.tap();
+    onOpenQuests();
   };
 
   const triggerHarvest = (
@@ -2689,6 +2679,7 @@ export const TownView: React.FC<TownViewProps> = ({
               {/* Short 1-line title + progress + tiny emerald/gold pill */}
               <button
                 onClick={handleMainQuestTap}
+                data-testid="town-quest-chip"
                 className="flex-1 min-w-0 flex items-center gap-1 text-left cursor-pointer active:scale-[0.98]"
               >
                 <span className="text-[9.5px] font-black text-[#fff7e2] game-outline-sm truncate">
@@ -2797,10 +2788,40 @@ export const TownView: React.FC<TownViewProps> = ({
             )}
           </button>
 
+          {/* Live Active Decree Buff Pills */}
+          {(() => {
+            const nowMs = Date.now();
+            const pills: { key: string; label: string; leftSec: number }[] = [];
+            if ((state.activeBuffs.build_speed || 0) > nowMs) {
+              pills.push({ key: 'build', label: '건설 -20%', leftSec: Math.ceil((state.activeBuffs.build_speed - nowMs) / 1000) });
+            }
+            if ((state.activeBuffs.prod_boost || 0) > nowMs) {
+              pills.push({ key: 'prod', label: '생산 +100%', leftSec: Math.ceil((state.activeBuffs.prod_boost - nowMs) / 1000) });
+            }
+            if ((state.activeBuffs.atk_boost || 0) > nowMs) {
+              pills.push({ key: 'atk', label: '공격+15%', leftSec: Math.ceil((state.activeBuffs.atk_boost - nowMs) / 1000) });
+            }
+            if (pills.length === 0) return null;
+            return (
+              <button
+                onClick={() => { sound.tap(); onOpenEdicts(); }}
+                data-testid="town-active-decree-pill"
+                className="px-2 py-0.5 rounded-full bg-[#246b37]/95 border border-[#8cf09f] text-[8.5px] font-black text-[#f4ffef] shadow-md flex items-center gap-1 cursor-pointer active:scale-95"
+                title="적용 중인 영지 교서"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7cff95] animate-pulse" />
+                <span>{pills[0].label}</span>
+                <span className="text-[#ffe478] tabular-nums">
+                  {String(Math.floor(pills[0].leftSec / 60)).padStart(2, '0')}:{String(pills[0].leftSec % 60).padStart(2, '0')}
+                </span>
+              </button>
+            );
+          })()}
           <button
             onClick={() => { sound.tap(); onOpenEdicts(); }}
-            className="ks-medallion-sm"
-            title="조정 교서"
+            data-testid="town-edict-btn"
+            className="ks-medallion-sm cursor-pointer active:scale-95"
+            title="영지 교서"
           >
             <AssetImg assetKey="ui_edict" alt="교서" className="w-6 h-6 object-contain drop-shadow" />
             {edictReady && (

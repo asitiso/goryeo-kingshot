@@ -9,6 +9,8 @@ import { HeroesView } from './components/HeroesView';
 import { WorldMapView } from './components/WorldMapView';
 import { EventsModal } from './components/EventsModal';
 import { MailModal } from './components/MailModal';
+import { DecreeModal } from './components/DecreeModal';
+import { QuestModal } from './components/QuestModal';
 import { ChatDrawer } from './components/ChatDrawer';
 import { TavernModal } from './components/TavernModal';
 import { TrainingModal } from './components/TrainingModal';
@@ -44,6 +46,8 @@ export default function App() {
   const [showProfile, setShowProfile] = useState(false);
   const [showVip, setShowVip] = useState(false);
   const [showMail, setShowMail] = useState(false);
+  const [showDecrees, setShowDecrees] = useState(false);
+  const [showQuests, setShowQuests] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showTavern, setShowTavern] = useState(false);
   const [trainingClass, setTrainingClass] = useState<'infantry' | 'archer' | 'cavalry' | null>(null);
@@ -151,8 +155,9 @@ export default function App() {
                   onSelectBuilding={setSelectedBuilding}
                   onCollectBuilding={game.collectBuilding}
                   onClaimQuest={game.claimQuest}
+                  onOpenQuests={() => setShowQuests(true)}
                   onOpenEvents={(t) => setEventsTab(t || 'tiger')}
-                  onOpenEdicts={() => setSelectedBuilding('gwana')}
+                  onOpenEdicts={() => setShowDecrees(true)}
                   onOpenChat={() => { game.markChatRead(); setShowChat(true); }}
                   onUpgradeBuilding={game.startBuildingUpgrade}
                   onSpeedupBuilding={game.speedupBuilding}
@@ -257,6 +262,7 @@ export default function App() {
                 onHealAll={game.healAllTroops}
                 onStartResearch={game.startResearch}
                 onIssueEdict={game.issueEdict}
+                onOpenDecrees={() => setShowDecrees(true)}
                 onRecruit={game.recruitHeroes}
                 onStartDefense={() => launchUnifiedBattle('boss')}
                 onOpenTraining={(tc) => {
@@ -294,6 +300,49 @@ export default function App() {
             )}
 
             {/* v13 Kingshot Mail & Battle Reports Drawer (서신함 · 전투 보고서) */}
+            {/* Kingshot 5 Governor Decrees Modal (영지 교서) */}
+            {showDecrees && (
+              <DecreeModal
+                state={game.state}
+                onClose={() => setShowDecrees(false)}
+                onIssueEdict={game.issueEdict}
+              />
+            )}
+
+            {/* Kingshot 3-Tab Quest Ledger Modal (임무 장부) */}
+            {showQuests && (
+              <QuestModal
+                state={game.state}
+                onClose={() => setShowQuests(false)}
+                onClaimChapterQuest={game.claimQuest}
+                onClaimChapterChest={game.claimChapterChest}
+                onClaimDailyTask={game.claimDailyTask}
+                onClaimDailyActivityChest={game.claimDailyActivityChest}
+                onClaimGrowthQuest={game.claimGrowthQuest}
+                onClaimAllGrowthQuests={game.claimAllGrowthQuests}
+                onNavigate={(target) => {
+                  setShowQuests(false);
+                  if (target.openModal === 'tavern') {
+                    setActiveTab('town');
+                    setShowTavern(true);
+                  } else if (target.openModal === 'training') {
+                    setActiveTab('town');
+                    setTrainingClass('infantry');
+                  } else if (target.openModal === 'academy') {
+                    setActiveTab('town');
+                    setShowAcademy(true);
+                  } else if (target.openModal === 'intel') {
+                    setActiveTab('world');
+                  } else if (target.focusTab) {
+                    setActiveTab(target.focusTab);
+                  } else if (target.focusBuilding) {
+                    setActiveTab('town');
+                    setSelectedBuilding(target.focusBuilding);
+                  }
+                }}
+              />
+            )}
+
             {showMail && (
               <MailModal
                 state={game.state}
@@ -343,7 +392,7 @@ export default function App() {
                 onAssignWorker={game.assignWorker}
                 onAutoAssign={game.autoAssignWorkers}
                 onTreatSick={game.treatSickVillagers}
-                onOpenEdicts={() => setSelectedBuilding('gwana')}
+                onOpenEdicts={() => setShowDecrees(true)}
                 onOpenHospital={() => setShowHospital(true)}
               />
             )}

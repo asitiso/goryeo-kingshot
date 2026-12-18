@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   CheckCheck,
+  ChevronRight,
   Gift,
   Mail,
   MailOpen,
   ShieldCheck,
   Swords,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -22,20 +25,24 @@ function formatRelativeTime(ts: number): string {
   return `${Math.floor(diffHr / 24)}일 전`;
 }
 
-function renderRewardPills(rw?: MailReward) {
-  if (!rw) return null;
-  const items: { key: string; icon?: string; label: string }[] = [];
-  if (rw.eunbyeong) items.push({ key: 'eun', icon: 'icon_eunbyeong', label: `은병 ${formatNum(rw.eunbyeong)}` });
-  if (rw.rice) items.push({ key: 'rice', icon: 'icon_rice', label: `미곡 ${formatNum(rw.rice)}` });
-  if (rw.wood) items.push({ key: 'wood', icon: 'icon_wood', label: `목재 ${formatNum(rw.wood)}` });
-  if (rw.stone) items.push({ key: 'stone', icon: 'icon_stone', label: `석재 ${formatNum(rw.stone)}` });
-  if (rw.iron) items.push({ key: 'iron', icon: 'icon_iron', label: `철광 ${formatNum(rw.iron)}` });
-  if (rw.speedups) items.push({ key: 'spd', label: `⚡가속령 x${rw.speedups}` });
-  if (rw.xpBooks) items.push({ key: 'xp', label: `📜서책 x${rw.xpBooks}` });
-  if (rw.recruitTokens) items.push({ key: 'rec', label: `🎖️모집령 x${rw.recruitTokens}` });
-  if (rw.vipPoints) items.push({ key: 'vip', label: `👑VIP +${rw.vipPoints}` });
-  if (rw.alliancePoints) items.push({ key: 'ally', label: `🛡️연맹주화 +${rw.alliancePoints}` });
+function getRewardEntries(rw?: MailReward): { key: string; icon: string; label: string; amount: string }[] {
+  if (!rw) return [];
+  const items: { key: string; icon: string; label: string; amount: string }[] = [];
+  if (rw.eunbyeong) items.push({ key: 'eun', icon: 'icon_eunbyeong', label: '은병', amount: formatNum(rw.eunbyeong) });
+  if (rw.rice) items.push({ key: 'rice', icon: 'icon_rice', label: '미곡', amount: formatNum(rw.rice) });
+  if (rw.wood) items.push({ key: 'wood', icon: 'icon_wood', label: '목재', amount: formatNum(rw.wood) });
+  if (rw.stone) items.push({ key: 'stone', icon: 'icon_stone', label: '석재', amount: formatNum(rw.stone) });
+  if (rw.iron) items.push({ key: 'iron', icon: 'icon_iron', label: '철광', amount: formatNum(rw.iron) });
+  if (rw.speedups) items.push({ key: 'spd', icon: 'ui_builder_hammer', label: '가속령', amount: `x${rw.speedups}` });
+  if (rw.xpBooks) items.push({ key: 'xp', icon: 'icon_scroll', label: '병법 서책', amount: `x${rw.xpBooks}` });
+  if (rw.recruitTokens) items.push({ key: 'rec', icon: 'icon_chest', label: '모집령', amount: `x${rw.recruitTokens}` });
+  if (rw.vipPoints) items.push({ key: 'vip', icon: 'icon_celadon', label: '귀족 점수', amount: `+${rw.vipPoints}` });
+  if (rw.alliancePoints) items.push({ key: 'ally', icon: 'ui_nav_alliance', label: '연맹 주화', amount: `+${rw.alliancePoints}` });
+  return items;
+}
 
+function renderRewardPills(rw?: MailReward) {
+  const items = getRewardEntries(rw);
   if (items.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-1 mt-1.5">
@@ -44,8 +51,8 @@ function renderRewardPills(rw?: MailReward) {
           key={it.key}
           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#ead6ad] border border-[#c8a368] text-[9.5px] font-black text-[#4a290f]"
         >
-          {it.icon && <AssetImg assetKey={it.icon} alt={it.label} className="w-3 h-3 object-contain" />}
-          <span>{it.label}</span>
+          <AssetImg assetKey={it.icon} alt={it.label} className="w-3 h-3 object-contain" />
+          <span>{it.label} {it.amount}</span>
         </span>
       ))}
     </div>
@@ -60,6 +67,7 @@ export const MailModal: React.FC<{
   onClaimAll: () => void;
 }> = ({ state, onClose, onMarkRead, onClaimMail, onClaimAll }) => {
   const [tab, setTab] = useState<MailCategory>('battle');
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const mails: MailEntry[] = state.mails || [];
 
   const filtered = mails.filter((m) => m.category === tab);
@@ -67,24 +75,240 @@ export const MailModal: React.FC<{
     mails.filter((m) => m.category === cat && (!m.read || (!m.claimed && m.rewards))).length;
   const totalClaimable = mails.filter((m) => !m.claimed && m.rewards).length;
 
+  const selectedReport = selectedReportId
+    ? mails.find((m) => m.id === selectedReportId && m.battle) || null
+    : null;
+
+  // Compute detailed metrics for battle report detail card (with safe fallbacks for legacy saves)
+  const renderBattleReportDetail = (mail: MailEntry) => {
+    const b = mail.battle!;
+    const isVictory = b.result === 'victory';
+    const allyTotal = b.allyTroops ?? 110;
+    const enemyTotal = b.enemyTroops ?? Math.max(40, b.enemiesKilled * 3);
+    const allyKills = b.enemiesKilled;
+    const allyLight = b.allyLightWounded ?? Math.max(4, Math.round(allyTotal * 0.12));
+    const allyHeavy = b.allyHeavyWounded ?? Math.max(1, Math.round(allyTotal * 0.04));
+    const enemyKills = Math.max(3, allyLight + allyHeavy);
+    const enemyLight = b.enemyLightWounded ?? Math.max(8, Math.round(enemyTotal * 0.22));
+    const enemyHeavy = b.enemyHeavyWounded ?? Math.max(10, Math.round(enemyTotal * 0.48));
+
+    const deployedHeroes = (b.heroes || []).slice(0, 3);
+    const heroDmgPairs = deployedHeroes.map((hid, idx) => {
+      const fallbackDmg = Math.max(1200, Math.round((b.enemiesKilled * 210) * (1 - idx * 0.18)));
+      return {
+        heroId: hid,
+        hero: HEROES[hid],
+        dmg: b.heroDamages?.[hid] ?? fallbackDmg,
+      };
+    });
+    const maxDmg = Math.max(1, ...heroDmgPairs.map((h) => h.dmg));
+    const lootItems = getRewardEntries(mail.rewards);
+
+    const compareRows = [
+      { label: '출전 병력', ally: allyTotal, enemy: enemyTotal },
+      { label: '격파 수', ally: allyKills, enemy: enemyKills },
+      { label: '경상', ally: allyLight, enemy: enemyLight },
+      { label: '중상', ally: allyHeavy, enemy: enemyHeavy },
+    ];
+
+    return (
+      <div className="p-2.5 overflow-y-auto space-y-2.5 flex-1 bg-[#f7ebd2]" data-testid="battle-report-detail">
+        {/* Victory / Defeat Ribbon Banner */}
+        <div
+          className={`rounded-2xl p-3 border-2 shadow-md text-center relative overflow-hidden ${
+            isVictory
+              ? 'bg-gradient-to-b from-[#2f8f46] via-[#247337] to-[#1a5729] border-[#ffd95e]'
+              : 'bg-gradient-to-b from-[#b53226] via-[#8f241b] to-[#691811] border-[#f4a28c]'
+          }`}
+        >
+          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/25 border border-white/30 text-[10px] font-black text-[#fff3c4]">
+            <Trophy className="w-3 h-3 text-[#ffd95e]" />
+            <span>{b.location}</span>
+            {b.waveOrStage && <span>· {b.waveOrStage}</span>}
+          </div>
+          <div className="font-serif-kr text-2xl font-black text-[#fff7e2] game-outline mt-1 tracking-wide">
+            {isVictory ? '대승!' : '패배'}
+          </div>
+          <p className="text-[10.5px] font-bold text-[#f6e8c8] mt-1 leading-snug">
+            {mail.body}
+          </p>
+        </div>
+
+        {/* Ally vs Enemy Troop Comparison Card */}
+        <div className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2ea84e] border border-[#145927]" />
+              <span className="text-[11px] font-black text-[#1d5e31]">아군 · {state.lordName}</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#ead6ad] border border-[#c8a368] text-[9.5px] font-black text-[#5c320d]">
+              병력 비교
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-black text-[#9e261c]">적군 부대</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-[#d63e30] border border-[#731810]" />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {compareRows.map((row) => {
+              const total = Math.max(1, row.ally + row.enemy);
+              const allyPct = Math.round((row.ally / total) * 100);
+              return (
+                <div key={row.label}>
+                  <div className="flex items-center justify-between text-[10px] font-black mb-0.5">
+                    <span className="text-[#1d6e3a]">{formatNum(row.ally)}</span>
+                    <span className="text-[#6a4826]">{row.label}</span>
+                    <span className="text-[#a8291e]">{formatNum(row.enemy)}</span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-[#e4d0a8] border border-[#c29b5b] overflow-hidden flex">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#2ea84e] to-[#56c96a]"
+                      style={{ width: `${allyPct}%` }}
+                    />
+                    <div
+                      className="h-full bg-gradient-to-r from-[#e05245] to-[#b52b20]"
+                      style={{ width: `${100 - allyPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 3 Deployed Heroes & Damage Bars */}
+        <div className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-black text-[#3b200a]">출전 영웅 3인 · 피해량 보고</span>
+            <span className="text-[9.5px] font-bold text-[#876442]">총 격파 {b.enemiesKilled}명</span>
+          </div>
+          <div className="space-y-2">
+            {heroDmgPairs.map(({ heroId, hero, dmg }) => {
+              const pct = Math.max(18, Math.round((dmg / maxDmg) * 100));
+              const rarityStyle =
+                hero?.rarity === 'SSR'
+                  ? 'border-[#e69f17] bg-[#fff1c2]'
+                  : hero?.rarity === 'SR'
+                  ? 'border-[#8e54c7] bg-[#f3e8ff]'
+                  : 'border-[#4a89c7] bg-[#e6f2ff]';
+              return (
+                <div key={heroId} className="flex items-center gap-2">
+                  <div className={`w-10 h-10 rounded-xl border-2 overflow-hidden shrink-0 shadow-sm ${rarityStyle}`}>
+                    {hero && (
+                      <AssetImg
+                        assetKey={hero.assetKey}
+                        alt={hero.name}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-1 text-[10.5px] font-black">
+                      <span className="text-[#3b200a] truncate">{hero?.name || heroId}</span>
+                      <span className="text-[#a3570a] shrink-0">피해 {formatNum(dmg)}</span>
+                    </div>
+                    <div className="mt-1 h-2.5 rounded-full bg-[#e8d5ae] border border-[#c8a368] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#e89c1e] to-[#ffd452]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Loot Icon Grid + Claim Button */}
+        <div className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-black text-[#3b200a]">획득 전리품</span>
+            <span className="text-[9.5px] font-bold text-[#876442]">
+              {mail.claimed ? '수령 완료' : '미수령 보상'}
+            </span>
+          </div>
+
+          {lootItems.length > 0 ? (
+            <div className="grid grid-cols-3 gap-1.5">
+              {lootItems.map((it) => (
+                <div
+                  key={it.key}
+                  className="rounded-xl p-2 bg-[#f5e7c8] border border-[#cfa868] flex flex-col items-center text-center"
+                >
+                  <AssetImg assetKey={it.icon} alt={it.label} className="w-7 h-7 object-contain drop-shadow" />
+                  <span className="text-[9.5px] font-black text-[#5c3614] mt-1 leading-tight">{it.label}</span>
+                  <span className="text-[10.5px] font-black text-[#2a1506]">{it.amount}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-[10.5px] font-bold text-[#7c5c39] text-center py-2">
+              첨부된 전리품이 없습니다.
+            </div>
+          )}
+
+          <div className="mt-2.5">
+            {mail.rewards && !mail.claimed ? (
+              <button
+                onClick={() => onClaimMail(mail.id)}
+                data-testid="battle-report-claim-btn"
+                className="w-full py-2 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <Gift className="w-4 h-4" />
+                <span>보상 수령</span>
+              </button>
+            ) : (
+              <div className="w-full py-1.5 rounded-xl bg-[#e3f2de] border border-[#8ac48f] text-[11px] font-black text-[#1d6e3a] text-center">
+                보상 수령 완료
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div
       className="absolute inset-0 z-50 bg-[#1f1006]/75 flex items-center justify-center p-2.5 animate-fade-up"
       data-testid="mail-modal"
+      onClick={() => {
+        sound.tap();
+        onClose();
+      }}
     >
-      <div className="w-full max-w-[376px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[85dvh] border-2 border-[#a87539]">
+      <div
+        className="w-full max-w-[376px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[85dvh] border-2 border-[#a87539]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Carved Oak Header */}
         <div className="px-3.5 py-2.5 ks-wood-bar rounded-none border-x-0 border-t-0 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-[#6b3c14] border border-[#ffd95e] flex items-center justify-center shadow">
-              <Mail className="w-4 h-4 text-[#ffd95e]" />
-            </div>
-            <div>
-              <h2 className="font-serif-kr text-sm font-black text-[#fff3d1] game-outline-sm leading-tight">
-                서신함 · 전투 보고서
+          <div className="flex items-center gap-2 min-w-0">
+            {selectedReport ? (
+              <button
+                onClick={() => {
+                  sound.tap();
+                  setSelectedReportId(null);
+                }}
+                data-testid="battle-report-back-btn"
+                className="px-2 py-1 rounded-lg ks-btn-wood text-[10.5px] font-black text-[#fff3d1] inline-flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>목록</span>
+              </button>
+            ) : (
+              <div className="w-7 h-7 rounded-lg bg-[#6b3c14] border border-[#ffd95e] flex items-center justify-center shadow shrink-0">
+                <Mail className="w-4 h-4 text-[#ffd95e]" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h2 className="font-serif-kr text-sm font-black text-[#fff3d1] game-outline-sm leading-tight truncate">
+                {selectedReport ? '전투 상세 보고서' : '서신함 · 전투 보고서'}
               </h2>
-              <p className="text-[9.5px] font-bold text-[#ffd95e] leading-none mt-0.5">
-                미수령 첨부 보상 {totalClaimable}건
+              <p className="text-[9.5px] font-bold text-[#ffd95e] leading-none mt-0.5 truncate">
+                {selectedReport ? selectedReport.title : '고려 조정 공지 · 전장 기록 · 맹약 서신'}
               </p>
             </div>
           </div>
@@ -94,181 +318,214 @@ export const MailModal: React.FC<{
               onClose();
             }}
             data-testid="mail-close-btn"
-            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center text-[#fff3d1] cursor-pointer active:scale-95"
+            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center text-[#fff3d1] cursor-pointer active:scale-95 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 3 Mail Tabs: 시스템 / 전투 보고서 / 연맹 서신 */}
-        <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#ebd6ad] border-b-2 border-[#c8a368]">
-          {[
-            { id: 'system' as const, label: '시스템', icon: Gift },
-            { id: 'battle' as const, label: '전투 보고서', icon: Swords },
-            { id: 'alliance' as const, label: '연맹 서신', icon: Users },
-          ].map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.id;
-            const badge = countUnread(t.id);
-            return (
-              <button
-                key={t.id}
-                onClick={() => {
-                  sound.tap();
-                  setTab(t.id);
-                }}
-                data-testid={`mail-tab-${t.id}`}
-                className={`relative py-2 px-1.5 rounded-xl flex items-center justify-center gap-1 text-[11px] font-black cursor-pointer transition-all active:scale-95 ${
-                  active
-                    ? 'ks-btn-gold shadow-md'
-                    : 'bg-[#f6ead0] border border-[#c8a368] text-[#5c3a1e]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t.label}</span>
-                {badge > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-[#e0382e] text-white text-[9px] font-black leading-tight">
-                    {badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Mail List */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-2.5 space-y-2 ks-parchment-bg">
-          {filtered.length === 0 ? (
-            <div className="py-12 text-center text-xs font-bold text-[#8c7051]">
-              도착한 서신이 없습니다.
+        {/* Detail View vs List View */}
+        {selectedReport ? (
+          renderBattleReportDetail(selectedReport)
+        ) : (
+          <>
+            {/* 3 Category Tabs */}
+            <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#ebd6ad] border-b-2 border-[#c8a368]">
+              {[
+                { id: 'system' as const, label: '시스템', icon: ShieldCheck },
+                { id: 'battle' as const, label: '전투 보고서', icon: Swords },
+                { id: 'alliance' as const, label: '연맹 서신', icon: Users },
+              ].map((t) => {
+                const active = tab === t.id;
+                const badge = countUnread(t.id);
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      sound.tap();
+                      setTab(t.id);
+                    }}
+                    data-testid={`mail-tab-${t.id}`}
+                    className={`relative py-1.5 px-2 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
+                      active
+                        ? 'ks-btn-gold shadow-md text-[#3b1c03]'
+                        : 'bg-[#f6ead0] border border-[#c8a368] text-[#5c3a1e]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="text-[11px] font-black">{t.label}</span>
+                    {badge > 0 && (
+                      <span className="w-4 h-4 rounded-full bg-[#e53935] border border-white text-[9px] font-black text-white flex items-center justify-center shadow">
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            filtered.map((m) => {
-              const canClaim = !m.claimed && Boolean(m.rewards);
-              return (
-                <div
-                  key={m.id}
-                  onClick={() => !m.read && onMarkRead(m.id)}
-                  className={`rounded-2xl p-2.5 border-2 transition-all ${
-                    !m.read || canClaim
-                      ? 'bg-[#fff7e2] border-[#d49c46] shadow-sm'
-                      : 'bg-[#f2e4c6] border-[#cfb07a] opacity-90'
-                  }`}
-                >
-                  {/* Battle Report Win/Loss Banner */}
-                  {m.battle && (
+
+            {/* Mail List */}
+            <div className="p-2.5 overflow-y-auto space-y-2 flex-1 bg-[#f7ebd2]">
+              {filtered.length === 0 ? (
+                <div className="py-10 text-center text-xs font-bold text-[#8c6b43]">
+                  도착한 서신이 없습니다.
+                </div>
+              ) : (
+                filtered.map((mail) => {
+                  const hasUnclaimed = Boolean(mail.rewards && !mail.claimed);
+                  const isBattle = Boolean(mail.battle);
+                  return (
                     <div
-                      className={`mb-2 px-2.5 py-1.5 rounded-xl flex items-center justify-between border ${
-                        m.battle.result === 'victory'
-                          ? 'bg-gradient-to-r from-[#1d5e31] via-[#277a40] to-[#1a522a] border-[#79e08c] text-white'
-                          : 'bg-gradient-to-r from-[#6e1c1c] to-[#4a1111] border-[#ff867c] text-white'
+                      key={mail.id}
+                      data-testid={`mail-item-${mail.id}`}
+                      onClick={() => {
+                        sound.tap();
+                        if (!mail.read) onMarkRead(mail.id);
+                        if (isBattle) setSelectedReportId(mail.id);
+                      }}
+                      className={`rounded-xl p-2.5 border-2 transition-all cursor-pointer active:scale-[0.99] ${
+                        hasUnclaimed
+                          ? 'bg-[#fff9eb] border-[#d99b38] shadow-sm'
+                          : 'bg-[#f3e5c7] border-[#cbb082]'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-[#ffd95e]" />
-                        <span className="text-[11px] font-black game-outline-sm">
-                          {m.battle.result === 'victory' ? '전투 승리!' : '방어 패배'}
-                        </span>
-                        {m.battle.waveOrStage && (
-                          <span className="px-1.5 py-0.2 rounded bg-black/35 text-[9px] font-bold text-[#ffe699]">
-                            {m.battle.waveOrStage}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
+                              mail.battle
+                                ? mail.battle.result === 'victory'
+                                  ? 'bg-[#e3f5e6] border-[#4ca85a] text-[#1d6e3a]'
+                                  : 'bg-[#fde8e6] border-[#d9534f] text-[#9e261c]'
+                                : hasUnclaimed
+                                ? 'bg-[#fff0c4] border-[#d99b38] text-[#945308]'
+                                : 'bg-[#ead9b7] border-[#c4a472] text-[#7c5c36]'
+                            }`}
+                          >
+                            {mail.battle ? (
+                              <Swords className="w-4 h-4" />
+                            ) : mail.read ? (
+                              <MailOpen className="w-4 h-4" />
+                            ) : (
+                              <Mail className="w-4 h-4" />
+                            )}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {!mail.read && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#e53935] text-[8.5px] font-black text-white">
+                                  신규
+                                </span>
+                              )}
+                              {mail.battle && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[8.5px] font-black text-white ${
+                                    mail.battle.result === 'victory' ? 'bg-[#2ea84e]' : 'bg-[#c93a2b]'
+                                  }`}
+                                >
+                                  {mail.battle.result === 'victory' ? '대승' : '패배'}
+                                </span>
+                              )}
+                              <h3 className="text-xs font-black text-[#3b200a] leading-tight truncate">
+                                {mail.title}
+                              </h3>
+                            </div>
+                            <div className="text-[9.5px] font-bold text-[#8c6b43] mt-0.5">
+                              {mail.sender} · {formatRelativeTime(mail.createdAt)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {isBattle && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-[#ead6ad] border border-[#c8a368] text-[9.5px] font-black text-[#5c320d] shrink-0">
+                            <span>상세</span>
+                            <ChevronRight className="w-3 h-3" />
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] font-black text-[#ffe699]">
-                        적 처치 {m.battle.enemiesKilled}명
-                      </span>
-                    </div>
-                  )}
 
-                  {/* Title & Meta */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0">
-                      <div className="mt-0.5 shrink-0">
-                        {m.read ? (
-                          <MailOpen className="w-4 h-4 text-[#8f6c44]" />
-                        ) : (
-                          <Mail className="w-4 h-4 text-[#c9590e]" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[11.5px] font-black text-[#3b200a] leading-snug">
-                          {m.title}
-                        </div>
-                        <div className="text-[9.5px] font-bold text-[#85623d] mt-0.5">
-                          {m.sender} · {formatRelativeTime(m.createdAt)}
-                        </div>
-                      </div>
-                    </div>
+                      <p className="text-[10.5px] font-bold text-[#5e3d1d] leading-snug mt-1.5">
+                        {mail.body}
+                      </p>
 
-                    {canClaim ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onClaimMail(m.id);
-                        }}
-                        className="px-2.5 py-1 rounded-lg ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer active:scale-95"
-                      >
-                        수령
-                      </button>
-                    ) : m.rewards ? (
-                      <span className="px-2 py-0.5 rounded-md bg-[#dcead1] text-[#287035] text-[9px] font-black shrink-0">
-                        수령 완료
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* Body */}
-                  <p className="text-[10.5px] text-[#593a1e] leading-relaxed mt-1.5">
-                    {m.body}
-                  </p>
-
-                  {/* Participating Hero Portraits for Battle Reports */}
-                  {m.battle && m.battle.heroes.length > 0 && (
-                    <div className="flex items-center gap-1.5 mt-2 pt-1.5 border-t border-[#dec494]">
-                      <span className="text-[9.5px] font-black text-[#7a542e]">출전 영웅:</span>
-                      <div className="flex items-center gap-1">
-                        {m.battle.heroes.slice(0, 4).map((hid) => {
-                          const def = HEROES[hid];
-                          if (!def) return null;
-                          return (
-                            <div
-                              key={hid}
-                              className="w-6 h-6 rounded-full overflow-hidden border border-[#a87539] bg-[#3b200a]"
-                              title={def.name}
-                            >
-                              <AssetImg assetKey={def.assetKey} alt={def.name} className="w-full h-full object-cover" />
+                      {/* Compact Battle Preview */}
+                      {mail.battle && (
+                        <div className="mt-2 p-2 rounded-lg bg-[#efe0be] border border-[#d2b076] flex items-center justify-between gap-2">
+                          <div className="flex items-center -space-x-1.5">
+                            {mail.battle.heroes.slice(0, 3).map((hid) => {
+                              const h = HEROES[hid];
+                              if (!h) return null;
+                              return (
+                                <div
+                                  key={hid}
+                                  className="w-7 h-7 rounded-full border-2 border-[#fff7e2] overflow-hidden bg-[#d8be90] shadow"
+                                >
+                                  <AssetImg
+                                    assetKey={h.assetKey}
+                                    alt={h.name}
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="text-[10px] font-black text-[#4d2c10] text-right">
+                            <div>{mail.battle.location}</div>
+                            <div className="text-[9px] text-[#7c562c]">
+                              적군 {mail.battle.enemiesKilled}명 격파 · 눌러서 상세 보고서 보기
                             </div>
-                          );
-                        })}
-                      </div>
-                      <span className="ml-auto text-[9px] font-bold text-[#85623d]">
-                        {m.battle.location}
-                      </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {renderRewardPills(mail.rewards)}
+
+                      {/* Claim Button */}
+                      {mail.rewards && (
+                        <div className="mt-2 flex justify-end">
+                          {mail.claimed ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-[#e2d1ae] text-[10px] font-black text-[#7d5e37]">
+                              보상 수령 완료
+                            </span>
+                          ) : (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onClaimMail(mail.id);
+                              }}
+                              data-testid={`mail-claim-${mail.id}`}
+                              className="px-3 py-1 rounded-xl ks-btn-green text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                            >
+                              <Gift className="w-3 h-3" />
+                              <span>보상 수령</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  )}
+                  );
+                })
+              )}
+            </div>
 
-                  {/* Reward Pills */}
-                  {renderRewardPills(m.rewards)}
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Bottom Sticky Chunky Emerald Claim-All Bar */}
-        <div className="p-2.5 bg-[#ebd6ad] border-t-2 border-[#c8a368]">
-          <button
-            onClick={onClaimAll}
-            data-testid="mail-claim-all-btn"
-            className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
-          >
-            <CheckCheck className="w-4 h-4" />
-            <span>
-              모두 읽기 · 일괄 수령{totalClaimable > 0 ? ` (${totalClaimable}건)` : ''}
-            </span>
-          </button>
-        </div>
+            {/* Footer Bulk Claim Bar */}
+            <div className="p-2.5 bg-[#ebd6ad] border-t-2 border-[#c8a368] flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-black text-[#5c3614]">
+                미수령 보상 서신 {totalClaimable}건
+              </span>
+              <button
+                onClick={onClaimAll}
+                data-testid="mail-claim-all-btn"
+                className="px-3.5 py-1.5 rounded-xl ks-btn-green text-[11px] font-black inline-flex items-center gap-1 cursor-pointer active:scale-95"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>모두 읽고 일괄 수령</span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

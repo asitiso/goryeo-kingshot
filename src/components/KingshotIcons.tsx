@@ -350,3 +350,157 @@ export const BagItemIcon: React.FC<{ itemId: string; alt: string; className?: st
       );
   }
 };
+
+/** Custom Kingdom Rush-tone vector emblems for the 5 Kingshot Governor Decrees */
+export const DecreeEmblemSvg: React.FC<{ decreeId: string; className?: string }> = ({
+  decreeId,
+  className = 'w-11 h-11',
+}) => {
+  switch (decreeId) {
+    case 'urgent_mobilization':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="dec_gold_bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f5c95c" />
+              <stop offset="100%" stopColor="#b87314" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#dec_gold_bg)" stroke="#5c2f0a" strokeWidth="3.5" />
+          <rect x="8" y="8" width="48" height="48" rx="10" fill="none" stroke="#fff3c4" strokeWidth="1.5" opacity="0.6" />
+          {/* Resource sack & wheat */}
+          <path d="M22 25 C17 31, 15 44, 21 50 C25 53, 39 53, 43 50 C49 44, 47 31, 42 25 Z" fill="#8b5426" stroke="#3b1d07" strokeWidth="2.8" />
+          <path d="M25 18 L39 18 L36 25 L28 25 Z" fill="#c9853b" stroke="#3b1d07" strokeWidth="2.5" strokeLinejoin="round" />
+          <rect x="25" y="23" width="14" height="4" rx="2" fill="#ffd95e" stroke="#3b1d07" strokeWidth="2" />
+          <circle cx="32" cy="39" r="7" fill="#ffd95e" stroke="#5c2f0a" strokeWidth="2.2" />
+          <text x="32" y="42.5" textAnchor="middle" fontSize="10" fontWeight="900" fill="#5c2f0a">稅</text>
+        </svg>
+      );
+    case 'double_time':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="dec_build_bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#6ed4a4" />
+              <stop offset="100%" stopColor="#1e7a52" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#dec_build_bg)" stroke="#144d33" strokeWidth="3.5" />
+          <rect x="8" y="8" width="48" height="48" rx="10" fill="none" stroke="#d1fae5" strokeWidth="1.5" opacity="0.6" />
+          {/* Builder hammer & speed chevron */}
+          <path d="M24 46 L38 28" stroke="#6b3b12" strokeWidth="6" strokeLinecap="round" />
+          <path d="M24 46 L38 28" stroke="#b97535" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="30" y="16" width="18" height="11" rx="3" transform="rotate(35 39 21)" fill="#e2e8f0" stroke="#2d1b0e" strokeWidth="2.5" />
+          <path d="M16 26 L23 19 L30 26" fill="none" stroke="#ffe57f" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M16 34 L23 27 L30 34" fill="none" stroke="#ffe57f" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'festivities':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="dec_fest_bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ff9e66" />
+              <stop offset="100%" stopColor="#c44522" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#dec_fest_bg)" stroke="#611c0a" strokeWidth="3.5" />
+          <rect x="8" y="8" width="48" height="48" rx="10" fill="none" stroke="#ffe4c4" strokeWidth="1.5" opacity="0.6" />
+          {/* Goryeo festival lantern */}
+          <line x1="32" y1="10" x2="32" y2="17" stroke="#ffd95e" strokeWidth="3" strokeLinecap="round" />
+          <rect x="25" y="16" width="14" height="4" rx="1.5" fill="#ffd95e" stroke="#4a1d08" strokeWidth="2" />
+          <ellipse cx="32" cy="33" rx="13" ry="14" fill="#ffdf73" stroke="#591c08" strokeWidth="2.8" />
+          <path d="M32 19 C26 26, 26 40, 32 47 M32 19 C38 26, 38 40, 32 47" fill="none" stroke="#d95b26" strokeWidth="2" />
+          <rect x="25" y="45" width="14" height="4" rx="1.5" fill="#ffd95e" stroke="#4a1d08" strokeWidth="2" />
+          <line x1="32" y1="49" x2="32" y2="55" stroke="#ffd95e" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'productivity_day':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="dec_prod_bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#93d64b" />
+              <stop offset="100%" stopColor="#3e821b" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#dec_prod_bg)" stroke="#244d0e" strokeWidth="3.5" />
+          <rect x="8" y="8" width="48" height="48" rx="10" fill="none" stroke="#ecfccb" strokeWidth="1.5" opacity="0.6" />
+          {/* Golden harvest sheaf + x2 sun */}
+          <circle cx="44" cy="19" r="7" fill="#ffe66d" stroke="#7c4700" strokeWidth="2" />
+          <path d="M26 50 L32 18 L38 50" fill="none" stroke="#ffd24d" strokeWidth="3.5" strokeLinecap="round" />
+          <ellipse cx="26" cy="28" rx="4.5" ry="2.8" transform="rotate(-35 26 28)" fill="#ffe066" stroke="#663c06" strokeWidth="1.8" />
+          <ellipse cx="38" cy="28" rx="4.5" ry="2.8" transform="rotate(35 38 28)" fill="#ffe066" stroke="#663c06" strokeWidth="1.8" />
+          <ellipse cx="24" cy="36" rx="4.5" ry="2.8" transform="rotate(-35 24 36)" fill="#ffe066" stroke="#663c06" strokeWidth="1.8" />
+          <ellipse cx="40" cy="36" rx="4.5" ry="2.8" transform="rotate(35 40 36)" fill="#ffe066" stroke="#663c06" strokeWidth="1.8" />
+          <rect x="23" y="41" width="18" height="5" rx="2" fill="#b85a1c" stroke="#4a2007" strokeWidth="2" />
+        </svg>
+      );
+    case 'military_mobilization':
+    default:
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="dec_mil_bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e86452" />
+              <stop offset="100%" stopColor="#8c1d18" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#dec_mil_bg)" stroke="#4d0d0a" strokeWidth="3.5" />
+          <rect x="8" y="8" width="48" height="48" rx="10" fill="none" stroke="#fecaca" strokeWidth="1.5" opacity="0.6" />
+          {/* Crossed Goryeo sabers & shield */}
+          <path d="M18 46 L46 18" stroke="#f8fafc" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M46 46 L18 18" stroke="#f8fafc" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M32 16 L44 21 L42 36 C41 43, 36 48, 32 50 C28 48, 23 43, 22 36 L20 21 Z" fill="#ffd24d" stroke="#522607" strokeWidth="2.8" strokeLinejoin="round" />
+          <path d="M32 22 L38 25 L37 35 C36 39, 34 42, 32 43 C30 42, 28 39, 27 35 L26 25 Z" fill="#c83728" />
+        </svg>
+      );
+  }
+};
+
+/** Custom Kingshot Activity Treasure Chest SVG (locked / claimable / claimed) */
+export const TreasureChestSvg: React.FC<{
+  state: 'locked' | 'claimable' | 'claimed';
+  className?: string;
+}> = ({ state, className = 'w-9 h-9' }) => {
+  const isClaimable = state === 'claimable';
+  const isClaimed = state === 'claimed';
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+      {isClaimable && (
+        <circle cx="24" cy="24" r="21" fill="#ffe066" opacity="0.38" />
+      )}
+      {/* Chest base */}
+      <rect
+        x="7"
+        y="21"
+        width="34"
+        height="19"
+        rx="4"
+        fill={isClaimed ? '#9b7b58' : isClaimable ? '#b8621b' : '#7b5535'}
+        stroke="#3b1d07"
+        strokeWidth="2.5"
+      />
+      {/* Chest lid */}
+      <path
+        d={isClaimed ? 'M7 18 L11 9 L37 9 L41 18 Z' : 'M7 22 C7 13, 12 10, 24 10 C36 10, 41 13, 41 22 Z'}
+        fill={isClaimed ? '#b8946a' : isClaimable ? '#e68c28' : '#966b43'}
+        stroke="#3b1d07"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {/* Golden metal straps */}
+      <rect x="13" y="11" width="4" height="29" fill={isClaimable ? '#ffe26a' : '#c9a059'} stroke="#3b1d07" strokeWidth="1.4" />
+      <rect x="31" y="11" width="4" height="29" fill={isClaimable ? '#ffe26a' : '#c9a059'} stroke="#3b1d07" strokeWidth="1.4" />
+      {/* Center lock */}
+      <rect x="20" y="19" width="8" height="8" rx="2" fill={isClaimable ? '#fff199' : '#d6b066'} stroke="#3b1d07" strokeWidth="1.8" />
+      <circle cx="24" cy="23" r="1.5" fill="#3b1d07" />
+      {isClaimed && (
+        <g>
+          <circle cx="37" cy="36" r="8" fill="#2ea84e" stroke="#ffffff" strokeWidth="2" />
+          <path d="M33.5 36 L36 38.8 L40.8 33.5" fill="none" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+    </svg>
+  );
+};
