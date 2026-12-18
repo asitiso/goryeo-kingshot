@@ -20,7 +20,7 @@ import { SurvivorsModal } from './components/SurvivorsModal';
 import { AllianceView } from './components/AllianceView';
 import { BackpackView } from './components/BackpackView';
 import { ShopView } from './components/ShopView';
-import { GovernorProfileModal, VipModal } from './components/GovernorVipModals';
+import { GovernorProfileModal, StorehouseSupplyModal, VipModal } from './components/GovernorVipModals';
 import { CastleBattleModal } from './components/CastleBattleModal';
 import { GarrisonModal } from './components/GarrisonModal';
 import { FacilityOverviewModal } from './components/FacilityOverviewModal';
@@ -29,7 +29,7 @@ import { useGameState } from './engine/useGameState';
 import { sound } from './engine/sound';
 import { computeTotalPower, formatNum } from './data/gameData';
 import { AssetImg } from './components/AssetImg';
-import type { BuildingId, EventCenterId, MainTab, RankingTabId } from './types';
+import type { BuildingId, EventsModalTabId, MainTab, RankingTabId } from './types';
 
 export default function App() {
   const game = useGameState();
@@ -44,7 +44,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('town');
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingId | null>(null);
   const [combatMode, setCombatMode] = useState<UnifiedCombatMode>('standard');
-  const [eventsTab, setEventsTab] = useState<EventCenterId | null>(null);
+  const [eventsTab, setEventsTab] = useState<EventsModalTabId | null>(null);
+  const [showSupply, setShowSupply] = useState(false);
   const [showCastleBattle, setShowCastleBattle] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showVip, setShowVip] = useState(false);
@@ -163,6 +164,7 @@ export default function App() {
                   onClaimQuest={game.claimQuest}
                   onOpenQuests={() => setShowQuests(true)}
                   onOpenEvents={(t) => setEventsTab(t || 'tiger')}
+                  onOpenSupply={() => setShowSupply(true)}
                   onOpenEdicts={() => setShowDecrees(true)}
                   onOpenChat={() => { game.markChatRead(); setShowChat(true); }}
                   onUpgradeBuilding={game.startBuildingUpgrade}
@@ -311,6 +313,8 @@ export default function App() {
                 onRecordWaegu={game.recordWaeguVictory}
                 onStartWaeguDefense={() => launchUnifiedBattle('waegu')}
                 onClaimMilestone={game.claimEventMilestone}
+                onSpinRoulette={game.spinHeroRoulette}
+                onClaimRouletteChest={game.claimRouletteBonusChest}
               />
             )}
 
@@ -493,6 +497,14 @@ export default function App() {
             )}
 
             {/* VIP 1~12 Modal */}
+            {showSupply && (
+              <StorehouseSupplyModal
+                state={game.state}
+                onClose={() => setShowSupply(false)}
+                onClaimSupply={game.claimStorehouseSupply}
+              />
+            )}
+
             {showVip && (
               <VipModal
                 state={game.state}

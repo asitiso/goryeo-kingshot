@@ -1713,24 +1713,212 @@ export interface VipTierDef {
   reqPoints: number;
   buildSpeedPct: number;
   prodPct: number;
+  trainSpeedPct: number;
   marchSlots: number;
+  combatAtkPct: number;
   dailySsrShards: number;
   dailyChestDesc: string;
 }
 
 export const VIP_TIERS: VipTierDef[] = [
-  { level: 1, reqPoints: 0, buildSpeedPct: 5, prodPct: 8, marchSlots: 2, dailySsrShards: 0, dailyChestDesc: '은병 ×80 · 가속령 ×1' },
-  { level: 2, reqPoints: 500, buildSpeedPct: 8, prodPct: 12, marchSlots: 2, dailySsrShards: 0, dailyChestDesc: '은병 ×120 · 가속령 ×2 · 서책 ×2' },
-  { level: 3, reqPoints: 1000, buildSpeedPct: 10, prodPct: 15, marchSlots: 3, dailySsrShards: 0, dailyChestDesc: '은병 ×160 · 가속령 ×3 · 서책 ×3' },
-  { level: 4, reqPoints: 1800, buildSpeedPct: 12, prodPct: 18, marchSlots: 3, dailySsrShards: 0, dailyChestDesc: '은병 ×200 · 가속령 ×4 · 서책 ×4' },
-  { level: 5, reqPoints: 3000, buildSpeedPct: 15, prodPct: 22, marchSlots: 3, dailySsrShards: 0, dailyChestDesc: '은병 ×250 · 가속령 ×5 · 모집령 ×1' },
-  { level: 6, reqPoints: 4800, buildSpeedPct: 17, prodPct: 25, marchSlots: 4, dailySsrShards: 0, dailyChestDesc: '은병 ×300 · 가속령 ×6 · 모집령 ×1' },
-  { level: 7, reqPoints: 7200, buildSpeedPct: 20, prodPct: 28, marchSlots: 4, dailySsrShards: 1, dailyChestDesc: '매일 SSR 조각 ×1 · 은병 ×350' },
-  { level: 8, reqPoints: 10500, buildSpeedPct: 22, prodPct: 32, marchSlots: 4, dailySsrShards: 1, dailyChestDesc: '매일 SSR 조각 ×1 · 은병 ×420' },
-  { level: 9, reqPoints: 15000, buildSpeedPct: 24, prodPct: 35, marchSlots: 4, dailySsrShards: 2, dailyChestDesc: '매일 SSR 조각 ×2 · 은병 ×500' },
-  { level: 10, reqPoints: 21000, buildSpeedPct: 26, prodPct: 38, marchSlots: 5, dailySsrShards: 2, dailyChestDesc: '매일 SSR 조각 ×2 · 은병 ×600' },
-  { level: 11, reqPoints: 29000, buildSpeedPct: 28, prodPct: 42, marchSlots: 5, dailySsrShards: 3, dailyChestDesc: '매일 SSR 조각 ×3 · 은병 ×750' },
-  { level: 12, reqPoints: 40000, buildSpeedPct: 30, prodPct: 48, marchSlots: 5, dailySsrShards: 3, dailyChestDesc: '매일 SSR 조각 ×3 · 은병 ×900' },
+  { level: 1, reqPoints: 0, buildSpeedPct: 5, prodPct: 8, trainSpeedPct: 5, marchSlots: 2, combatAtkPct: 2, dailySsrShards: 0, dailyChestDesc: '황금 모집령 ×1 · 5분 가속 ×1 · 망치 ×2 · 은병 ×100' },
+  { level: 2, reqPoints: 500, buildSpeedPct: 8, prodPct: 12, trainSpeedPct: 8, marchSlots: 2, combatAtkPct: 4, dailySsrShards: 0, dailyChestDesc: '황금 모집령 ×1 · 5분 가속 ×2 · 망치 ×3 · 은병 ×140' },
+  { level: 3, reqPoints: 1000, buildSpeedPct: 10, prodPct: 15, trainSpeedPct: 10, marchSlots: 3, combatAtkPct: 6, dailySsrShards: 0, dailyChestDesc: '황금 모집령 ×1 · 5분 가속 ×2 · 망치 ×4 · 은병 ×180' },
+  { level: 4, reqPoints: 1800, buildSpeedPct: 12, prodPct: 18, trainSpeedPct: 12, marchSlots: 3, combatAtkPct: 8, dailySsrShards: 0, dailyChestDesc: '황금 모집령 ×1 · 5분 가속 ×3 · 망치 ×5 · 은병 ×220' },
+  { level: 5, reqPoints: 3000, buildSpeedPct: 15, prodPct: 22, trainSpeedPct: 15, marchSlots: 3, combatAtkPct: 10, dailySsrShards: 0, dailyChestDesc: '황금 모집령 ×1 · 5분 가속 ×3 · 망치 ×6 · 은병 ×260' },
+  { level: 6, reqPoints: 4800, buildSpeedPct: 17, prodPct: 25, trainSpeedPct: 17, marchSlots: 4, combatAtkPct: 12, dailySsrShards: 0, dailyChestDesc: '황금 모집령 ×2 · 5분 가속 ×4 · 망치 ×7 · 은병 ×320' },
+  { level: 7, reqPoints: 7200, buildSpeedPct: 20, prodPct: 28, trainSpeedPct: 20, marchSlots: 4, combatAtkPct: 14, dailySsrShards: 1, dailyChestDesc: 'SSR 조각 ×1 · 모집령 ×2 · 5분 가속 ×4 · 망치 ×8' },
+  { level: 8, reqPoints: 10500, buildSpeedPct: 22, prodPct: 32, trainSpeedPct: 22, marchSlots: 4, combatAtkPct: 16, dailySsrShards: 1, dailyChestDesc: 'SSR 조각 ×1 · 모집령 ×2 · 5분 가속 ×5 · 망치 ×9' },
+  { level: 9, reqPoints: 15000, buildSpeedPct: 24, prodPct: 35, trainSpeedPct: 24, marchSlots: 4, combatAtkPct: 18, dailySsrShards: 2, dailyChestDesc: 'SSR 조각 ×2 · 모집령 ×2 · 5분 가속 ×5 · 망치 ×10' },
+  { level: 10, reqPoints: 21000, buildSpeedPct: 26, prodPct: 38, trainSpeedPct: 26, marchSlots: 5, combatAtkPct: 20, dailySsrShards: 2, dailyChestDesc: 'SSR 조각 ×2 · 모집령 ×2 · 5분 가속 ×6 · 망치 ×12' },
+  { level: 11, reqPoints: 29000, buildSpeedPct: 28, prodPct: 42, trainSpeedPct: 28, marchSlots: 5, combatAtkPct: 22, dailySsrShards: 3, dailyChestDesc: 'SSR 조각 ×3 · 모집령 ×3 · 5분 가속 ×6 · 망치 ×14' },
+  { level: 12, reqPoints: 40000, buildSpeedPct: 30, prodPct: 48, trainSpeedPct: 30, marchSlots: 5, combatAtkPct: 25, dailySsrShards: 3, dailyChestDesc: 'SSR 조각 ×3 · 모집령 ×3 · 5분 가속 ×8 · 망치 ×16' },
+];
+
+export function getVipTier(vipLevel: number): VipTierDef {
+  return VIP_TIERS.find((t) => t.level === vipLevel) || VIP_TIERS[0];
+}
+
+export interface StorehouseSupplyMilestone {
+  index: number;
+  label: string;
+  delaySec: number;
+  title: string;
+  rewardText: string;
+  rewards: {
+    stamina?: number;
+    chest_rice?: number;
+    chest_wood?: number;
+    speedup_5m?: number;
+    silver_key?: number;
+    eunbyeong?: number;
+  };
+}
+
+export const STOREHOUSE_SUPPLY_MILESTONES: StorehouseSupplyMilestone[] = [
+  {
+    index: 0,
+    label: '즉시',
+    delaySec: 0,
+    title: '개경 개문 보급',
+    rewardText: '성주 체력 +30 · 미곡 상자 ×1',
+    rewards: { stamina: 30, chest_rice: 1 },
+  },
+  {
+    index: 1,
+    label: '1분',
+    delaySec: 60,
+    title: '군량·목재 보급',
+    rewardText: '미곡 상자 ×2 · 목재 상자 ×2',
+    rewards: { chest_rice: 2, chest_wood: 2 },
+  },
+  {
+    index: 2,
+    label: '3분',
+    delaySec: 180,
+    title: '행군 가속 보급',
+    rewardText: '5분 가속령 ×2 · 은병 +60',
+    rewards: { speedup_5m: 2, eunbyeong: 60 },
+  },
+  {
+    index: 3,
+    label: '5분',
+    delaySec: 300,
+    title: '객관 열쇠 보급',
+    rewardText: '은열쇠 ×2 · 성주 체력 +30',
+    rewards: { silver_key: 2, stamina: 30 },
+  },
+  {
+    index: 4,
+    label: '10분',
+    delaySec: 600,
+    title: '왕실 특급 보급',
+    rewardText: '은병 +150 · 5분 가속령 ×3',
+    rewards: { eunbyeong: 150, speedup_5m: 3 },
+  },
+];
+
+export interface HeroRouletteSector {
+  index: number;
+  shortLabel: string;
+  fullLabel: string;
+  badge?: string;
+  rarity: 'SSR' | 'SR' | 'R';
+  color: string;
+  accent: string;
+  weight: number;
+  reward: {
+    heroId?: string;
+    heroShards?: number;
+    universal_shard?: number;
+    recruit_token?: number;
+    forgehammer?: number;
+    speedup_15m?: number;
+    expedition_manual?: number;
+    eunbyeong?: number;
+    resourceBoxes?: number;
+  };
+}
+
+export const HERO_ROULETTE_SECTORS: HeroRouletteSector[] = [
+  {
+    index: 0,
+    shortLabel: '왕건 조각×5',
+    fullLabel: '태조 왕건 조각 ×5',
+    badge: '대박!',
+    rarity: 'SSR',
+    color: '#d98c16',
+    accent: '#fff1b8',
+    weight: 6,
+    reward: { heroId: 'wang_geon', heroShards: 5 },
+  },
+  {
+    index: 1,
+    shortLabel: '만능 조각×2',
+    fullLabel: '만능 SSR 조각 ×2',
+    rarity: 'SSR',
+    color: '#b83227',
+    accent: '#ffd8d0',
+    weight: 9,
+    reward: { universal_shard: 2 },
+  },
+  {
+    index: 2,
+    shortLabel: '모집령 ×1',
+    fullLabel: '황금 모집령 ×1',
+    rarity: 'SSR',
+    color: '#2c689e',
+    accent: '#d6ecff',
+    weight: 10,
+    reward: { recruit_token: 1 },
+  },
+  {
+    index: 3,
+    shortLabel: '단조 망치×5',
+    fullLabel: '단조 망치 ×5',
+    rarity: 'SR',
+    color: '#9c5a1e',
+    accent: '#ffe3bf',
+    weight: 14,
+    reward: { forgehammer: 5 },
+  },
+  {
+    index: 4,
+    shortLabel: '15분 가속×2',
+    fullLabel: '15분 가속령 ×2',
+    rarity: 'SR',
+    color: '#278243',
+    accent: '#d2f7db',
+    weight: 15,
+    reward: { speedup_15m: 2 },
+  },
+  {
+    index: 5,
+    shortLabel: '원정 교본×4',
+    fullLabel: '원정 교본 ×4',
+    rarity: 'SR',
+    color: '#247378',
+    accent: '#ccf3f5',
+    weight: 14,
+    reward: { expedition_manual: 4 },
+  },
+  {
+    index: 6,
+    shortLabel: '은병 120',
+    fullLabel: '고려 은병 ×120',
+    rarity: 'R',
+    color: '#c48f21',
+    accent: '#fff3c4',
+    weight: 16,
+    reward: { eunbyeong: 120 },
+  },
+  {
+    index: 7,
+    shortLabel: '자원 상자×3',
+    fullLabel: '개경 자원 상자 ×3',
+    rarity: 'R',
+    color: '#4b7a2c',
+    accent: '#e0f5cc',
+    weight: 16,
+    reward: { resourceBoxes: 3 },
+  },
+];
+
+export interface HeroRouletteBonusChest {
+  spins: number;
+  label: string;
+  desc: string;
+  wangGeonShards: number;
+  hammers?: number;
+  recruitTokens?: number;
+  universalShards?: number;
+  eunbyeong?: number;
+}
+
+export const HERO_ROULETTE_BONUS_CHESTS: HeroRouletteBonusChest[] = [
+  { spins: 5, label: '5회', desc: '태조 왕건 조각 ×5 · 단조 망치 ×6', wangGeonShards: 5, hammers: 6 },
+  { spins: 10, label: '10회', desc: '태조 왕건 조각 ×10 · 황금 모집령 ×2', wangGeonShards: 10, recruitTokens: 2 },
+  { spins: 20, label: '20회', desc: '태조 왕건 조각 ×15 · 만능 조각 ×5 · 은병 ×300', wangGeonShards: 15, universalShards: 5, eunbyeong: 300 },
 ];
 
 export function createInitialGameState(): GameState {
@@ -1946,6 +2134,15 @@ export function createInitialGameState(): GameState {
       bearDamageChestsClaimed: [],
       bearRallyHeroes: ['yang_gyu', 'gang_gamchan', 'cheok_jungyeong'],
       hallOfGovernors: createInitialHallOfGovernors(),
+      heroRoulette: {
+        freeSpinUsed: false,
+        totalSpins: 0,
+        claimedBonusChests: [],
+      },
+    },
+    storehouseSupply: {
+      sessionStartedAt: Date.now(),
+      claimedIndices: [],
     },
     wallGarrison: createInitialWallGarrison(),
     tavern: {
@@ -2222,6 +2419,9 @@ export function computePowerBreakdown(state: GameState) {
       }
     }
   }
+  const vipAtkMult = 1 + getVipTier(state.vipLevel).combatAtkPct / 100;
+  heroes *= vipAtkMult;
+  troops *= vipAtkMult;
   const total = Math.round(buildings + heroes + troops + tech + gear);
   return { buildings: Math.round(buildings), heroes: Math.round(heroes), troops: Math.round(troops), tech: Math.round(tech), gear: Math.round(gear), total };
 }

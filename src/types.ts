@@ -375,6 +375,18 @@ export interface CastleBattleState {
 }
 
 export type EventCenterId = 'tiger' | 'waegu' | 'growth';
+export type EventsModalTabId = 'tiger' | 'growth' | 'waegu' | 'roulette';
+
+export interface StorehouseSupplyState {
+  sessionStartedAt: number;
+  claimedIndices: number[];
+}
+
+export interface HeroRouletteState {
+  freeSpinUsed: boolean;
+  totalSpins: number;
+  claimedBonusChests: number[];
+}
 
 export type GarrisonFormation = 'iron_wall' | 'firepower';
 
@@ -531,7 +543,9 @@ export interface GameState {
     bearDamageChestsClaimed?: number[];
     bearRallyHeroes?: string[];
     hallOfGovernors?: HallOfGovernorsState;
+    heroRoulette?: HeroRouletteState;
   };
+  storehouseSupply?: StorehouseSupplyState;
   wallGarrison?: WallGarrisonState;
   tavern?: TavernState;
   hospitalHelpUsedAt?: number;

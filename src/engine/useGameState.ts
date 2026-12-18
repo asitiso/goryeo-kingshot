@@ -12,6 +12,10 @@ import {
   GOVERNOR_GEAR_DEFS,
   KVK_REWARD_MILESTONES,
   VIP_TIERS,
+  getVipTier,
+  STOREHOUSE_SUPPLY_MILESTONES,
+  HERO_ROULETTE_SECTORS,
+  HERO_ROULETTE_BONUS_CHESTS,
   computeTotalPower,
   TECH_TREE,
   TROOP_TIERS,
@@ -153,7 +157,27 @@ function loadSavedState(): GameState {
               },
             }
           : createInitialHallOfGovernors(),
+        heroRoulette: parsed.events?.heroRoulette
+          ? {
+              freeSpinUsed: Boolean(parsed.events.heroRoulette.freeSpinUsed),
+              totalSpins: typeof parsed.events.heroRoulette.totalSpins === 'number' ? parsed.events.heroRoulette.totalSpins : 0,
+              claimedBonusChests: Array.isArray(parsed.events.heroRoulette.claimedBonusChests)
+                ? parsed.events.heroRoulette.claimedBonusChests
+                : [],
+            }
+          : { freeSpinUsed: false, totalSpins: 0, claimedBonusChests: [] },
       },
+      storehouseSupply: parsed.storehouseSupply
+        ? {
+            sessionStartedAt:
+              typeof parsed.storehouseSupply.sessionStartedAt === 'number'
+                ? parsed.storehouseSupply.sessionStartedAt
+                : Date.now(),
+            claimedIndices: Array.isArray(parsed.storehouseSupply.claimedIndices)
+              ? parsed.storehouseSupply.claimedIndices
+              : [],
+          }
+        : { sessionStartedAt: Date.now(), claimedIndices: [] },
       wallGarrison: parsed.wallGarrison
         ? {
             ...createInitialWallGarrison(),
@@ -261,6 +285,7 @@ export function useGameState() {
         const mealMult = MEAL_TIERS[prev.mealTier || 'standard']?.prodMult ?? 1.0;
         const moraleMult = (0.65 + (prev.morale / 100) * 0.55) * mealMult;
         const seoBonus = prev.heroes.seo_hee?.unlocked ? 1.15 : 1.0;
+        const vipProdMult = 1 + getVipTier(prev.vipLevel).prodPct / 100;
 
         // 1. Resource production & building upgrade completion
         const prevBuiltCount = BUILDING_LIST.filter((b) => nextBuildings[b.id].level > 0).length;
@@ -278,7 +303,7 @@ export function useGameState() {
                 : 'eco_smelting';
             const techMult = 1 + (prev.tech[techId] || 0) * 0.12 + (prev.tech.eco_commerce || 0) * 0.1;
             const workerMult = 0.5 + bs.workers * 0.35;
-            const rate = def.baseProdPerSec * (1 + (bs.level - 1) * 0.45) * workerMult * prodBoost * moraleMult * techMult * seoBonus;
+            const rate = def.baseProdPerSec * (1 + (bs.level - 1) * 0.45) * workerMult * prodBoost * moraleMult * techMult * seoBonus * vipProdMult;
             nextResources[def.produces] += rate;
             nextBuildings[def.id] = {
               ...bs,
@@ -484,7 +509,8 @@ export function useGameState() {
       }
       const now = Date.now();
       const buildTimeMult = (state.activeBuffs.build_speed || 0) > now ? 0.8 : 1.0;
-      const techSpeed = 1 + (state.tech.gro_architecture || 0) * 0.08;
+      const vipBuildMult = 1 + getVipTier(state.vipLevel).buildSpeedPct / 100;
+      const techSpeed = (1 + (state.tech.gro_architecture || 0) * 0.08) * vipBuildMult;
       const sec =
         bs.level === 0
           ? Math.max(3, Math.round((def.initialBuildSec || 4) * buildTimeMult))
@@ -633,7 +659,8 @@ export function useGameState() {
         showToast('훈련 자원이 부족합니다!');
         return prev;
       }
-      const logisticsMult = 1 + (prev.tech.gro_logistics || 0) * 0.1;
+      const vipTrainMult = 1 + getVipTier(prev.vipLevel).trainSpeedPct / 100;
+      const logisticsMult = (1 + (prev.tech.gro_logistics || 0) * 0.1) * vipTrainMult;
       const decreeTrainMult = (prev.activeBuffs.train_speed || 0) > Date.now() || (prev.activeBuffs.atk_boost || 0) > Date.now() ? 1.25 : 1.0;
       const baseSec = tierDef ? safeCount * tierDef.secPerUnit : safeCount * 0.6;
       const sec = Math.max(5, Math.round(baseSec / (logisticsMult * decreeTrainMult)));
@@ -1858,8 +1885,9 @@ export function useGameState() {
       }
     ) => {
       setState((prev) => {
-        if (prev.marches.length >= 4) {
-          showToast('동시 행군 대열은 최대 4부대입니다.');
+        const maxMarches = getVipTier(prev.vipLevel).marchSlots;
+        if (prev.marches.length >= maxMarches) {
+          showToast(`현재 VIP ${prev.vipLevel} 최대 행군 대열은 ${maxMarches}부대입니다.`);
           return prev;
         }
         const curStamina = typeof prev.stamina === 'number' ? prev.stamina : 120;
@@ -2118,17 +2146,18 @@ export function useGameState() {
   const claimVipDailyChest = useCallback(() => {
     setState((prev) => {
       if (prev.vipDailyChestClaimed) {
-        showToast('오늘 VIP 일일 보물상자를 이미 수령했습니다.');
+        showToast('오늘 VIP 일일 특전 상자를 이미 수령했습니다.');
         return prev;
       }
-      const tier = VIP_TIERS.find((t) => t.level === prev.vipLevel) || VIP_TIERS[0];
-      const eunGain = 80 + prev.vipLevel * 35;
-      const speedupGain = Math.min(6, prev.vipLevel);
-      const bookGain = Math.min(6, prev.vipLevel + 1);
+      const tier = getVipTier(prev.vipLevel);
+      const eunGain = 60 + prev.vipLevel * 40;
+      const speedup5mGain = Math.max(1, Math.min(8, Math.ceil(prev.vipLevel * 0.65)));
+      const hammerGain = Math.min(16, prev.vipLevel + 1);
+      const recruitGain = prev.vipLevel >= 11 ? 3 : prev.vipLevel >= 6 ? 2 : 1;
       const ssrShards = tier.dailySsrShards;
       sound.victory();
       showToast(
-        `VIP ${prev.vipLevel} 일일 보물상자 수령! 은병 +${eunGain} · 가속령 ×${speedupGain}${
+        `VIP ${prev.vipLevel} 일일 특전 상자 수령! 황금 모집령 ×${recruitGain} · 5분 가속 ×${speedup5mGain} · 망치 ×${hammerGain} · 은병 +${eunGain}${
           ssrShards > 0 ? ` · SSR 조각 ×${ssrShards}` : ''
         }`
       );
@@ -2145,8 +2174,9 @@ export function useGameState() {
         resources: { ...prev.resources, eunbyeong: prev.resources.eunbyeong + eunGain },
         bag: {
           ...prev.bag,
-          speedup_1m: (prev.bag.speedup_1m || 0) + speedupGain,
-          xp_book: (prev.bag.xp_book || 0) + bookGain,
+          recruit_token: (prev.bag.recruit_token || 0) + recruitGain,
+          speedup_5m: (prev.bag.speedup_5m || 0) + speedup5mGain,
+          forgehammer: (prev.bag.forgehammer || 0) + hammerGain,
         },
         heroes: nextHeroes,
       };
@@ -2157,25 +2187,26 @@ export function useGameState() {
     (mode: 'free' | 'eunbyeong') => {
       setState((prev) => {
         if (mode === 'free' && prev.vipDailyPointsClaimed) {
-          showToast('오늘 무료 VIP 포인트를 이미 수령했습니다.');
+          showToast('오늘 일일 VIP 점수를 이미 수령했습니다.');
           return prev;
         }
         if (mode === 'eunbyeong' && prev.resources.eunbyeong < 150) {
-          showToast('VIP 포인트 구매에 은병 150이 필요합니다.');
+          showToast('VIP 점수 구매에 은병 150이 필요합니다.');
           return prev;
         }
+        const gain = mode === 'free' ? 100 : 200;
         const curPts = prev.vipPoints ?? 650;
-        const nextPts = curPts + 200;
+        const nextPts = curPts + gain;
         let nextVip = prev.vipLevel;
         for (const t of VIP_TIERS) {
           if (nextPts >= t.reqPoints) nextVip = Math.max(nextVip, t.level);
         }
         if (nextVip > prev.vipLevel) {
           sound.victory();
-          showToast(`👑 VIP ${nextVip} 승급 달성! (+200 VIP 포인트)`);
+          showToast(`VIP ${nextVip} 승급 달성! (+${gain} VIP 점수)`);
         } else {
           sound.coin();
-          showToast(`VIP 포인트 +200 획득! (누적 ${nextPts.toLocaleString()})`);
+          showToast(`일일 VIP 점수 +${gain} 획득! (누적 ${nextPts.toLocaleString()})`);
         }
         return {
           ...prev,
@@ -2186,6 +2217,183 @@ export function useGameState() {
             mode === 'eunbyeong'
               ? { ...prev.resources, eunbyeong: prev.resources.eunbyeong - 150 }
               : prev.resources,
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimStorehouseSupply = useCallback(
+    (index: number) => {
+      const milestone = STOREHOUSE_SUPPLY_MILESTONES.find((m) => m.index === index);
+      if (!milestone) return;
+      setState((prev) => {
+        const sup = prev.storehouseSupply || { sessionStartedAt: Date.now(), claimedIndices: [] };
+        if (sup.claimedIndices.includes(index)) {
+          showToast('이미 수령한 창고 보급입니다.');
+          return prev;
+        }
+        const elapsedSec = Math.floor((Date.now() - sup.sessionStartedAt) / 1000);
+        if (elapsedSec < milestone.delaySec) {
+          showToast(`${milestone.delaySec - elapsedSec}초 후 수령할 수 있습니다.`);
+          return prev;
+        }
+        const rw = milestone.rewards;
+        sound.victory();
+        showToast(`창고 접속 보급 수령! ${milestone.rewardText}`);
+        return {
+          ...prev,
+          stamina: (prev.stamina ?? 120) + (rw.stamina || 0),
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + (rw.eunbyeong || 0),
+          },
+          bag: {
+            ...prev.bag,
+            chest_rice: (prev.bag.chest_rice || 0) + (rw.chest_rice || 0),
+            chest_wood: (prev.bag.chest_wood || 0) + (rw.chest_wood || 0),
+            speedup_5m: (prev.bag.speedup_5m || 0) + (rw.speedup_5m || 0),
+            silver_key: (prev.bag.silver_key || 0) + (rw.silver_key || 0),
+          },
+          storehouseSupply: {
+            ...sup,
+            claimedIndices: [...sup.claimedIndices, index],
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const spinHeroRoulette = useCallback(
+    (mode: 'free' | 'single' | 'five'): number[] | null => {
+      const curRoulette = state.events.heroRoulette || { freeSpinUsed: false, totalSpins: 0, claimedBonusChests: [] };
+      if (mode === 'free' && curRoulette.freeSpinUsed) {
+        showToast('오늘 무료 룰렛을 이미 사용했습니다.');
+        return null;
+      }
+      const cost = mode === 'free' ? 0 : mode === 'single' ? 60 : 270;
+      if (cost > 0 && state.resources.eunbyeong < cost) {
+        showToast(`은병 ${cost}이 필요합니다.`);
+        return null;
+      }
+      const spinCount = mode === 'five' ? 5 : 1;
+      const totalWeight = HERO_ROULETTE_SECTORS.reduce((a, s) => a + s.weight, 0);
+      const rolled: number[] = [];
+      for (let i = 0; i < spinCount; i++) {
+        let r = Math.random() * totalWeight;
+        let picked = 0;
+        for (const s of HERO_ROULETTE_SECTORS) {
+          r -= s.weight;
+          if (r <= 0) {
+            picked = s.index;
+            break;
+          }
+        }
+        rolled.push(picked);
+      }
+
+      sound.tap();
+      setState((prev) => {
+        const rl = prev.events.heroRoulette || { freeSpinUsed: false, totalSpins: 0, claimedBonusChests: [] };
+        if (mode === 'free' && rl.freeSpinUsed) return prev;
+        if (cost > 0 && prev.resources.eunbyeong < cost) return prev;
+
+        const nextBag = { ...prev.bag };
+        const nextHeroes = { ...prev.heroes };
+        let eunDelta = -cost;
+
+        for (const idx of rolled) {
+          const sec = HERO_ROULETTE_SECTORS[idx];
+          const rw = sec.reward;
+          if (rw.heroId && rw.heroShards && nextHeroes[rw.heroId]) {
+            const h = nextHeroes[rw.heroId];
+            const nextShards = h.shards + rw.heroShards;
+            nextHeroes[rw.heroId] = {
+              ...h,
+              shards: nextShards,
+              unlocked: h.unlocked || nextShards >= 10,
+            };
+          }
+          if (rw.universal_shard) nextBag.universal_shard = (nextBag.universal_shard || 0) + rw.universal_shard;
+          if (rw.recruit_token) nextBag.recruit_token = (nextBag.recruit_token || 0) + rw.recruit_token;
+          if (rw.forgehammer) nextBag.forgehammer = (nextBag.forgehammer || 0) + rw.forgehammer;
+          if (rw.speedup_15m) nextBag.speedup_15m = (nextBag.speedup_15m || 0) + rw.speedup_15m;
+          if (rw.expedition_manual) nextBag.expedition_manual = (nextBag.expedition_manual || 0) + rw.expedition_manual;
+          if (rw.eunbyeong) eunDelta += rw.eunbyeong;
+          if (rw.resourceBoxes) {
+            nextBag.chest_rice = (nextBag.chest_rice || 0) + 1;
+            nextBag.chest_wood = (nextBag.chest_wood || 0) + 1;
+            nextBag.chest_iron = (nextBag.chest_iron || 0) + 1;
+          }
+        }
+
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: Math.max(0, prev.resources.eunbyeong + eunDelta),
+          },
+          bag: nextBag,
+          heroes: nextHeroes,
+          events: {
+            ...withHogPoints(prev, 1, spinCount * 120),
+            heroRoulette: {
+              ...rl,
+              freeSpinUsed: mode === 'free' ? true : rl.freeSpinUsed,
+              totalSpins: rl.totalSpins + spinCount,
+            },
+          },
+        };
+      });
+
+      return rolled;
+    },
+    [state.events.heroRoulette, state.resources.eunbyeong, showToast]
+  );
+
+  const claimRouletteBonusChest = useCallback(
+    (spins: number) => {
+      const chest = HERO_ROULETTE_BONUS_CHESTS.find((c) => c.spins === spins);
+      if (!chest) return;
+      setState((prev) => {
+        const rl = prev.events.heroRoulette || { freeSpinUsed: false, totalSpins: 0, claimedBonusChests: [] };
+        if (rl.totalSpins < spins) {
+          showToast(`누적 ${spins}회 회전 시 수령 가능합니다.`);
+          return prev;
+        }
+        if (rl.claimedBonusChests.includes(spins)) {
+          showToast('이미 수령한 누적 회전 보너스입니다.');
+          return prev;
+        }
+        const nextHeroes = { ...prev.heroes };
+        if (nextHeroes.wang_geon) {
+          const wg = nextHeroes.wang_geon;
+          const nextShards = wg.shards + chest.wangGeonShards;
+          nextHeroes.wang_geon = { ...wg, shards: nextShards, unlocked: wg.unlocked || nextShards >= 10 };
+        }
+        sound.victory();
+        showToast(`명장 룰렛 ${spins}회 누적 보너스 수령! ${chest.desc}`);
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + (chest.eunbyeong || 0),
+          },
+          heroes: nextHeroes,
+          bag: {
+            ...prev.bag,
+            forgehammer: (prev.bag.forgehammer || 0) + (chest.hammers || 0),
+            recruit_token: (prev.bag.recruit_token || 0) + (chest.recruitTokens || 0),
+            universal_shard: (prev.bag.universal_shard || 0) + (chest.universalShards || 0),
+          },
+          events: {
+            ...prev.events,
+            heroRoulette: {
+              ...rl,
+              claimedBonusChests: [...rl.claimedBonusChests, spins],
+            },
+          },
         };
       });
     },
@@ -3534,6 +3742,9 @@ export function useGameState() {
     spendMysteryRefresh,
     claimVipDailyChest,
     claimVipPoints,
+    claimStorehouseSupply,
+    spinHeroRoulette,
+    claimRouletteBonusChest,
     attackTigerBoss,
     recordWaeguVictory,
     markMarchReportsRead,

@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
 } from 'lucide-react';
-import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
+import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
-import type { BuildingId, GameState, MainTab, ResourceType } from '../types';
+import type { BuildingId, EventsModalTabId, GameState, MainTab, ResourceType } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
@@ -18,7 +18,8 @@ interface TownViewProps {
   onCollectBuilding: (id: BuildingId) => void;
   onClaimQuest: (questId: string) => void;
   onOpenQuests: () => void;
-  onOpenEvents: (tab?: 'tiger' | 'waegu' | 'growth') => void;
+  onOpenEvents: (tab?: EventsModalTabId) => void;
+  onOpenSupply: () => void;
   onOpenEdicts: () => void;
   onOpenChat: () => void;
   onOpenTraining: (tc: 'infantry' | 'archer' | 'cavalry') => void;
@@ -96,14 +97,75 @@ const HERO_QUOTES = [
   '한 놈도 들여보내지 마라!',
 ];
 
-interface VillagerRoute { id: number; speed: number; phase: number; points: [number, number][]; }
+type VillagerCarry = 'grain' | 'wood' | 'stone' | 'iron' | 'herb' | 'none';
+interface VillagerRoute {
+  id: number;
+  speed: number;
+  phase: number;
+  carry: VillagerCarry;
+  points: [number, number][];
+}
 const VILLAGER_ROUTES: VillagerRoute[] = [
-  { id: 1, speed: 0.055, phase: 0.0, points: [[200, 420], [380, 410], [540, 390], [340, 560]] },
-  { id: 2, speed: 0.048, phase: 0.25, points: [[540, 220], [690, 260], [790, 430], [540, 480]] },
-  { id: 3, speed: 0.052, phase: 0.52, points: [[880, 650], [700, 620], [540, 560], [740, 420]] },
-  { id: 4, speed: 0.050, phase: 0.78, points: [[190, 650], [360, 690], [540, 740], [320, 570]] },
-  { id: 5, speed: 0.045, phase: 0.38, points: [[310, 240], [540, 200], [760, 240], [540, 360]] },
+  // 1. 취사장·방앗간(farm) <-> 관아(gwana): 미곡 다발 운반
+  { id: 1, speed: 0.056, phase: 0.0, carry: 'grain', points: [[195, 425], [365, 410], [535, 395], [360, 445]] },
+  // 2. 제재소(sawmill) <-> 관아(gwana): 통나무 묶음 운반
+  { id: 2, speed: 0.049, phase: 0.18, carry: 'wood', points: [[175, 655], [355, 595], [520, 435], [335, 535]] },
+  // 3. 채석장(quarry) <-> 관아(gwana): 화강암 석재 운반
+  { id: 3, speed: 0.051, phase: 0.42, carry: 'stone', points: [[900, 655], [735, 580], [565, 435], [755, 515]] },
+  // 4. 철광산(mine) <-> 병영/관아: 철광석 바구니 운반
+  { id: 4, speed: 0.053, phase: 0.66, carry: 'iron', points: [[680, 725], [540, 610], [415, 565], [560, 655]] },
+  // 5. 혜민국(hyeminguk) <-> 민가(houses) <-> 관아(gwana): 약초 꾸러미 운반
+  { id: 5, speed: 0.046, phase: 0.31, carry: 'herb', points: [[305, 240], [535, 195], [540, 365], [395, 315]] },
+  // 6. 객관(gaekgwan) <-> 국자감 <-> 관아: 개경 순찰 백성
+  { id: 6, speed: 0.048, phase: 0.55, carry: 'grain', points: [[775, 235], [845, 395], [565, 400], [670, 300]] },
+  // 7. 민가 <-> 관아 <-> 방벽 보급로: 보급 백성
+  { id: 7, speed: 0.044, phase: 0.84, carry: 'wood', points: [[540, 205], [440, 385], [540, 755], [640, 425]] },
 ];
+
+const VillagerBundleSvg: React.FC<{ carry: VillagerCarry }> = ({ carry }) => {
+  if (carry === 'none') return null;
+  if (carry === 'grain') {
+    return (
+      <svg width="16" height="14" viewBox="0 0 16 14" fill="none">
+        <path d="M2 10C4 5 11 4 14 7C12 11 5 12 2 10Z" fill="#f3c542" stroke="#4a2608" strokeWidth="1.5" />
+        <path d="M6 5.5L8 11" stroke="#b83824" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M9 5.5L10.5 10.5" stroke="#b83824" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (carry === 'wood') {
+    return (
+      <svg width="16" height="14" viewBox="0 0 16 14" fill="none">
+        <rect x="2" y="5" width="12" height="4" rx="2" fill="#9c5a24" stroke="#3a1c06" strokeWidth="1.4" />
+        <rect x="3" y="2.5" width="10" height="3.5" rx="1.7" fill="#ba7334" stroke="#3a1c06" strokeWidth="1.3" />
+        <circle cx="13" cy="7" r="1.4" fill="#e8c38e" />
+      </svg>
+    );
+  }
+  if (carry === 'stone') {
+    return (
+      <svg width="15" height="13" viewBox="0 0 15 13" fill="none">
+        <path d="M2.5 9.5L4.5 3.5L10.5 3L13 8.5L9.5 11H4L2.5 9.5Z" fill="#aeb6bd" stroke="#363c42" strokeWidth="1.5" />
+        <path d="M5 5L9.5 4.8L11 7.8" stroke="#e2e8ed" strokeWidth="1.1" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (carry === 'iron') {
+    return (
+      <svg width="15" height="13" viewBox="0 0 15 13" fill="none">
+        <path d="M2 7H13L11.5 11.5H3.5L2 7Z" fill="#7c4a1d" stroke="#331a06" strokeWidth="1.4" />
+        <circle cx="6" cy="5.5" r="2.2" fill="#5e7285" stroke="#222d38" strokeWidth="1.2" />
+        <circle cx="9.5" cy="5.8" r="2" fill="#8299ad" stroke="#222d38" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="15" height="13" viewBox="0 0 15 13" fill="none">
+      <circle cx="7.5" cy="8" r="4" fill="#e6cfa0" stroke="#4a2b10" strokeWidth="1.4" />
+      <path d="M5.5 4.5C6.5 2 8.5 2 9.5 4.5" stroke="#2e8b46" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+};
 
 function sampleRoute(points: [number, number][], t: number): { x: number; y: number; facingLeft: boolean } {
   const n = points.length;
@@ -176,7 +238,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenQuests, onOpenEvents, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -186,30 +248,40 @@ export const TownView: React.FC<TownViewProps> = ({
   const [highlightBuildingId, setHighlightBuildingId] = useState<BuildingId | null>(null);
   const [clock, setClock] = useState(() => performance.now() / 1000);
   const [harvestEffects, setHarvestEffects] = useState<HarvestEffect[]>([]);
-  const [buildBursts, setBuildBursts] = useState<{ id: number; x: number; y: number; name: string }[]>([]);
+  const [buildBursts, setBuildBursts] = useState<
+    { id: number; x: number; y: number; name: string; level: number; isNew: boolean; powerGain: number }[]
+  >([]);
   const [questClaimBurst, setQuestClaimBurst] = useState<string | null>(null);
   const prevLevelsRef = useRef<Record<string, number>>(
     Object.fromEntries(BUILDING_LIST.map((b) => [b.id, state.buildings[b.id]?.level ?? 0]))
   );
 
   useEffect(() => {
-    const newlyBuilt: { id: number; x: number; y: number; name: string }[] = [];
+    const completed: { id: number; x: number; y: number; name: string; level: number; isNew: boolean; powerGain: number }[] = [];
     for (const b of BUILDING_LIST) {
       const prevLv = prevLevelsRef.current[b.id] ?? 0;
       const curLv = state.buildings[b.id]?.level ?? 0;
-      if (prevLv === 0 && curLv >= 1) {
+      if (curLv > prevLv) {
         const pos = TOWN_POSITIONS[b.id];
-        newlyBuilt.push({ id: Date.now() + Math.random(), x: pos.x, y: pos.y, name: b.name });
+        completed.push({
+          id: Date.now() + Math.random(),
+          x: pos.x,
+          y: pos.y,
+          name: b.name,
+          level: curLv,
+          isNew: prevLv === 0,
+          powerGain: Math.round(120 + curLv * 95),
+        });
       }
       prevLevelsRef.current[b.id] = curLv;
     }
-    if (newlyBuilt.length > 0) {
+    if (completed.length > 0) {
       sound.victory();
-      setBuildBursts((prev) => [...prev, ...newlyBuilt]);
+      setBuildBursts((prev) => [...prev, ...completed]);
       setTimeout(() => {
-        const ids = new Set(newlyBuilt.map((nb) => nb.id));
+        const ids = new Set(completed.map((nb) => nb.id));
         setBuildBursts((prev) => prev.filter((item) => !ids.has(item.id)));
-      }, 1300);
+      }, 1650);
     }
   }, [state.buildings]);
 
@@ -1735,6 +1807,14 @@ export const TownView: React.FC<TownViewProps> = ({
   const wallLabel = wallLv >= 3 ? '석축 성벽' : wallLv >= 1 ? '목책 방벽' : '본진 방어';
   const builtCount = getBuiltCount(state);
   const edictReady = Object.values(state.edictCooldowns).every((cd) => cd <= now);
+  const supplyState = state.storehouseSupply || { sessionStartedAt: now, claimedIndices: [] };
+  const supplyElapsedSec = Math.max(0, Math.floor((now - supplyState.sessionStartedAt) / 1000));
+  const supplyReadyCount = STOREHOUSE_SUPPLY_MILESTONES.filter(
+    (m) => !supplyState.claimedIndices.includes(m.index) && supplyElapsedSec >= m.delaySec
+  ).length;
+  const nextSupplyMilestone = STOREHOUSE_SUPPLY_MILESTONES.find(
+    (m) => !supplyState.claimedIndices.includes(m.index)
+  );
 
   return (
     <div
@@ -1792,6 +1872,11 @@ export const TownView: React.FC<TownViewProps> = ({
                       alt="고려 백성"
                       className="w-11 h-11 object-contain drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]"
                     />
+                    {v.carry !== 'none' && (
+                      <div className="absolute -right-1.5 bottom-2.5 drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]">
+                        <VillagerBundleSvg carry={v.carry} />
+                      </div>
+                    )}
                   </div>
                   <div className="-mt-1.5 w-6 h-2 rounded-full bg-black/30" />
                 </div>
@@ -1904,13 +1989,35 @@ export const TownView: React.FC<TownViewProps> = ({
                   ) : null}
 
                   {isUpgrading && (
-                    <div className="mt-1 w-28 px-1.5 py-0.5 rounded-full ks-wood-bar border-[#ffd95e]">
-                      <div className="flex items-center justify-between text-[9.5px] font-black text-[#ffe478] mb-0.5">
-                        <span>{isUnbuilt ? '개척중' : '증축중'}</span><span>{formatSec(remSec)}</span>
+                    <div className="mt-1 flex items-center gap-1">
+                      <div className="w-24 px-1.5 py-0.5 rounded-full ks-wood-bar border-[#ffd95e]">
+                        <div className="flex items-center justify-between text-[9px] font-black text-[#ffe478] mb-0.5">
+                          <span>{isUnbuilt ? '신축' : '증축'}</span><span>{formatSec(remSec)}</span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-[#241205] overflow-hidden">
+                          <div className="h-full bg-gradient-to-r from-[#ff9e22] to-[#ffe66d]" style={{ width: pct + '%' }} />
+                        </div>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-[#241205] overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-[#ff9e22] to-[#ffe66d]" style={{ width: pct + '%' }} />
-                      </div>
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        data-testid={'building-speedup-' + b.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          sound.tap();
+                          onSpeedupBuilding(b.id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                            onSpeedupBuilding(b.id, (state.bag.speedup_1m || 0) > 0 ? 'item1m' : 'alliance');
+                          }
+                        }}
+                        className="px-2 py-1 rounded-full ks-btn-green text-[9.5px] font-black flex items-center gap-0.5 whitespace-nowrap shadow-md cursor-pointer active:scale-90"
+                      >
+                        <Zap className="w-3 h-3 fill-current" />
+                        <span>가속</span>
+                      </span>
                     </div>
                   )}
                 </button>
@@ -2265,13 +2372,32 @@ export const TownView: React.FC<TownViewProps> = ({
             );
           })()}
 
-          {/* Golden Dust & Sparkle Burst on New Construction Completion */}
+          {/* Golden Celebratory Starburst + +전투력 Floating Text on Construction/Upgrade Completion */}
           {buildBursts.map((bb) => (
             <div key={bb.id} className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-1/2" style={{ left: bb.x, top: bb.y }}>
-              <div className="w-36 h-36 rounded-full bg-radial from-[#ffe787]/85 via-[#88e882]/40 to-transparent animate-ping" />
-              <div className="absolute inset-0 flex items-center justify-center animate-harvest-float">
-                <div className="px-3.5 py-1 rounded-full ks-btn-gold text-xs font-black whitespace-nowrap shadow-xl border-2 border-[#fff5d6]">
-                  ✨ {bb.name} 신축 완료!
+              <div className="w-40 h-40 rounded-full bg-radial from-[#ffe787]/90 via-[#ffd042]/45 to-transparent animate-ping" />
+              <svg
+                viewBox="0 0 120 120"
+                className="absolute inset-0 w-40 h-40 animate-spin"
+                style={{ animationDuration: '4s' }}
+              >
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <polygon
+                    key={i}
+                    points="60,4 64,44 60,52 56,44"
+                    fill="#ffe675"
+                    opacity={i % 2 === 0 ? '0.92' : '0.62'}
+                    transform={`rotate(${i * 30} 60 60)`}
+                  />
+                ))}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 animate-harvest-float">
+                <div className="px-3.5 py-1 rounded-full ks-btn-gold text-xs font-black whitespace-nowrap shadow-xl border-2 border-[#fff5d6] flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#5c2c04]" />
+                  <span>{bb.name} {bb.isNew ? '신축 완료!' : 'Lv.' + bb.level + ' 증축 완료!'}</span>
+                </div>
+                <div className="px-2.5 py-0.5 rounded-full bg-[#248732] border border-[#c7ffd0] text-[10.5px] font-black text-[#fffbe6] shadow-lg whitespace-nowrap">
+                  +전투력 {bb.powerGain.toLocaleString()}
                 </div>
               </div>
             </div>
@@ -2401,6 +2527,12 @@ export const TownView: React.FC<TownViewProps> = ({
             <span className="text-[9px] font-black text-[#ffe478] tabular-nums game-outline-sm">
               {activeUpgrades.length}/2
             </span>
+            {supplyReadyCount > 0 && (
+              <span className="relative flex items-center justify-center ml-0.5">
+                <AssetImg assetKey="icon_chest" alt="창고 보급" className="w-3.5 h-3.5 object-contain animate-pulse drop-shadow" />
+                <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#ffe478] border border-[#3a1c06]" />
+              </span>
+            )}
             <ChevronRight className="w-3.5 h-3.5 text-[#ffd95e] -ml-0.5" />
           </button>
         ) : (
@@ -2419,6 +2551,41 @@ export const TownView: React.FC<TownViewProps> = ({
                   개척 {builtCount}/{BUILDING_LIST.length}
                 </span>
               </div>
+
+              {/* Shortcut 0: 창고 접속 보급 (Online Supply Chest) */}
+              <button
+                data-drawer-supply="true"
+                onClick={() => {
+                  sound.tap();
+                  setLeftDrawerOpen(false);
+                  onOpenSupply();
+                }}
+                className={[
+                  'w-full px-2 py-1.5 rounded-xl border-2 flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all',
+                  supplyReadyCount > 0
+                    ? 'bg-gradient-to-r from-[#6e3d12] via-[#8c5218] to-[#5a2f0b] border-[#ffd95e] shadow-[0_0_10px_rgba(255,217,94,0.45)] animate-pulse'
+                    : 'bg-[#3c220f]/92 border-[#a87540] hover:border-[#ffd95e]',
+                ].join(' ')}
+              >
+                <div className="relative w-7 h-7 rounded-lg bg-[#2a1608] border border-[#ffd95e]/90 flex items-center justify-center shrink-0">
+                  <AssetImg assetKey="icon_chest" alt="창고 보급" className="w-5 h-5 object-contain" />
+                  {supplyReadyCount > 0 && (
+                    <span className="absolute -top-1 -right-1 px-1 rounded-full bg-[#e03e32] border border-[#fff5dc] text-[7.5px] font-black text-white leading-tight">
+                      {supplyReadyCount}
+                    </span>
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#ffe478] leading-tight">창고 접속 보급</div>
+                  <div className="text-[8.5px] font-bold text-[#fff5dc] truncate tabular-nums">
+                    {supplyReadyCount > 0
+                      ? '보급 상자 수령 가능!'
+                      : nextSupplyMilestone
+                      ? formatSec(Math.max(0, nextSupplyMilestone.delaySec - supplyElapsedSec)) + ' 후 보급'
+                      : '오늘 보급 모두 완료'}
+                  </div>
+                </div>
+              </button>
 
               {/* Shortcut 1: 건설 대기열 */}
               <div

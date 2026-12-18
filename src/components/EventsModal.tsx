@@ -21,12 +21,14 @@ import {
   HERO_LIST,
   HOG_RANK_REWARDS,
   HOG_STAGES,
+  HERO_ROULETTE_SECTORS,
+  HERO_ROULETTE_BONUS_CHESTS,
   computeTotalPower,
   createInitialHallOfGovernors,
   formatNum,
   getHeroStats,
 } from '../data/gameData';
-import type { EventCenterId, GameState } from '../types';
+import type { EventCenterId, EventsModalTabId, GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
 
@@ -55,8 +57,10 @@ function formatCountdown(sec: number) {
 
 export const EventsModal: React.FC<{
   state: GameState;
-  initialTab: EventCenterId;
+  initialTab: EventsModalTabId;
   onClose: () => void;
+  onSpinRoulette: (mode: 'free' | 'single' | 'five') => number[] | null;
+  onClaimRouletteChest: (spins: number) => void;
   onLaunchBearRally: (heroIds: string[]) => { damage: number; crit: boolean; archerBonusPct: number } | null;
   onClaimBearChest: (threshold: number) => void;
   onSetHogStage: (stage: number) => void;
@@ -69,6 +73,8 @@ export const EventsModal: React.FC<{
   state,
   initialTab,
   onClose,
+  onSpinRoulette,
+  onClaimRouletteChest,
   onLaunchBearRally,
   onClaimBearChest,
   onSetHogStage,
@@ -78,7 +84,10 @@ export const EventsModal: React.FC<{
   onStartWaeguDefense,
   onClaimMilestone,
 }) => {
-  const [tab, setTab] = useState<EventCenterId>(initialTab);
+  const [tab, setTab] = useState<EventsModalTabId>(initialTab);
+  const [wheelRotation, setWheelRotation] = useState(0);
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [rouletteResult, setRouletteResult] = useState<number[] | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(2 * 86400 + 14 * 3600 + 23 * 60 + 18);
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
   const [hitBurst, setHitBurst] = useState<{ id: number; damage: number; crit: boolean; bonusPct: number } | null>(null);
@@ -172,6 +181,36 @@ export const EventsModal: React.FC<{
     setEditingSlot(null);
   };
 
+  const rouletteState = state.events.heroRoulette || {
+    freeSpinUsed: false,
+    totalSpins: 0,
+    claimedBonusChests: [],
+  };
+  const rouletteHasClaimable =
+    !rouletteState.freeSpinUsed ||
+    HERO_ROULETTE_BONUS_CHESTS.some(
+      (c) => rouletteState.totalSpins >= c.spins && !rouletteState.claimedBonusChests.includes(c.spins)
+    );
+
+  const handleSpinWheel = (mode: 'free' | 'single' | 'five') => {
+    if (isSpinning) return;
+    const rolled = onSpinRoulette(mode);
+    if (!rolled || rolled.length === 0) return;
+    const landingIdx = rolled[rolled.length - 1];
+    const desiredMod = (360 - landingIdx * 45) % 360;
+    const currentMod = ((wheelRotation % 360) + 360) % 360;
+    const delta = ((desiredMod - currentMod) + 360) % 360;
+    const nextRot = wheelRotation + 5 * 360 + delta;
+    setIsSpinning(true);
+    setRouletteResult(null);
+    setWheelRotation(nextRot);
+    window.setTimeout(() => {
+      setIsSpinning(false);
+      setRouletteResult(rolled);
+      sound.victory();
+    }, 1480);
+  };
+
   const archerCount = state.troops.archer?.count || 0;
 
   return (
@@ -212,13 +251,14 @@ export const EventsModal: React.FC<{
           </button>
         </div>
 
-        {/* 3 Real Kingshot Event Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 px-3 pt-2.5 pb-1.5 bg-[#e6d0a6] border-b-2 border-[#c69f63] shrink-0">
+        {/* 4 Real Kingshot Event Tabs */}
+        <div className="grid grid-cols-4 gap-1 px-2.5 pt-2.5 pb-1.5 bg-[#e6d0a6] border-b-2 border-[#c69f63] shrink-0">
           {(
             [
               { id: 'tiger' as const, label: '대호 사냥', dot: bearHasClaimable },
               { id: 'growth' as const, label: '최강 성주', dot: hogHasClaimable },
               { id: 'waegu' as const, label: '왜구 토벌', dot: waeguHasClaimable },
+              { id: 'roulette' as const, label: '명장 룰렛', dot: rouletteHasClaimable },
             ] as const
           ).map((t) => {
             const active = tab === t.id;
@@ -232,7 +272,7 @@ export const EventsModal: React.FC<{
                   setEditingSlot(null);
                 }}
                 className={
-                  'relative py-1.5 px-2 rounded-xl text-[11px] font-black transition-all cursor-pointer ' +
+                  'relative py-1.5 px-1 rounded-xl text-[10.5px] font-black transition-all cursor-pointer whitespace-nowrap ' +
                   (active
                     ? 'ks-btn-gold text-[#2b1504] shadow-md'
                     : 'bg-[#f4e5c3] text-[#6a4420] border border-[#b58d52]')
@@ -805,6 +845,346 @@ export const EventsModal: React.FC<{
                   })}
                 </div>
               </div>
+            </>
+          )}
+
+          {/* =====================================================
+              TAB 4: 명장 룰렛 (행운의 돌림판 · 8칸 SVG Wheel)
+             ===================================================== */}
+          {tab === 'roulette' && (
+            <>
+              {/* Featured SSR Hero Banner */}
+              <div className="rounded-2xl overflow-hidden border-2 border-[#8a5218] bg-gradient-to-br from-[#522b0e] via-[#6e3a14] to-[#3a1d07] p-2.5 flex items-center justify-between gap-2 shadow-md">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#b56a0e] border-2 border-[#fff4c4] overflow-hidden shrink-0 flex items-center justify-center shadow">
+                    <AssetImg assetKey="hero_wang_geon" alt="태조 왕건" className="w-11 h-11 object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <span className="px-1.5 py-0.5 rounded bg-[#d9382b] text-[8.5px] font-black text-[#fff6df]">
+                        SSR 대박
+                      </span>
+                      <span className="text-[12.5px] font-black text-[#ffe478] game-outline-sm truncate">
+                        행운의 돌림판 · 태조 왕건
+                      </span>
+                    </div>
+                    <div className="text-[9.5px] font-bold text-[#f3dfb8] mt-0.5">
+                      보유 태조 왕건 조각: {state.heroes.wang_geon?.shards ?? 0}개 · 보유 은병: {state.resources.eunbyeong.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 8-Sector Animated Wooden-Gold SVG Wheel */}
+              <div className="ks-card rounded-2xl p-3 flex flex-col items-center relative">
+                <div className="relative w-[248px] h-[248px] flex items-center justify-center my-1">
+                  {/* Top Crimson-Gold Pointer Arrow (12 o'clock) */}
+                  <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 drop-shadow-[0_3px_4px_rgba(0,0,0,0.55)]">
+                    <svg width="30" height="34" viewBox="0 0 30 34" fill="none">
+                      <path
+                        d="M15 32L3 9C1.8 6.8 3.4 4 6 4H24C26.6 4 28.2 6.8 27 9L15 32Z"
+                        fill="url(#ptrGrad)"
+                        stroke="#3a1c06"
+                        strokeWidth="2.5"
+                      />
+                      <circle cx="15" cy="11" r="4" fill="#fff2b2" stroke="#5a2e0b" strokeWidth="1.5" />
+                      <defs>
+                        <linearGradient id="ptrGrad" x1="15" y1="4" x2="15" y2="32" gradientUnits="userSpaceOnUse">
+                          <stop stopColor="#ff6554" />
+                          <stop offset="1" stopColor="#a81d14" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  </div>
+
+                  {/* Rotating 8-Sector Wooden-Gold Wheel */}
+                  <div
+                    data-testid="hero-roulette-wheel"
+                    className="w-[242px] h-[242px] rounded-full drop-shadow-[0_8px_14px_rgba(45,22,6,0.45)]"
+                    style={{
+                      transform: 'rotate(' + wheelRotation + 'deg)',
+                      transition: isSpinning
+                        ? 'transform 1.45s cubic-bezier(0.16, 0.88, 0.22, 1)'
+                        : 'none',
+                    }}
+                  >
+                    <svg viewBox="0 0 260 260" className="w-full h-full">
+                      {/* Carved Dark Oak Outer Rim */}
+                      <circle cx="130" cy="130" r="126" fill="#4f2a0f" stroke="#2c1405" strokeWidth="4" />
+                      <circle cx="130" cy="130" r="118" fill="#7a441a" stroke="#ffd95e" strokeWidth="3" />
+
+                      {/* 8 Sectors (Sector i centered at i*45 deg clockwise from 12 o'clock) */}
+                      {HERO_ROULETTE_SECTORS.map((sec, i) => {
+                        const startDeg = i * 45 - 22.5 - 90;
+                        const endDeg = i * 45 + 22.5 - 90;
+                        const rad1 = (startDeg * Math.PI) / 180;
+                        const rad2 = (endDeg * Math.PI) / 180;
+                        const r = 113;
+                        const x1 = 130 + r * Math.cos(rad1);
+                        const y1 = 130 + r * Math.sin(rad1);
+                        const x2 = 130 + r * Math.cos(rad2);
+                        const y2 = 130 + r * Math.sin(rad2);
+                        const midDeg = i * 45;
+                        return (
+                          <g key={sec.index}>
+                            <path
+                              d={`M 130 130 L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`}
+                              fill={sec.color}
+                              stroke="#ffe28a"
+                              strokeWidth="2"
+                            />
+                            <g transform={`rotate(${midDeg} 130 130)`}>
+                              {sec.badge && (
+                                <rect
+                                  x="108"
+                                  y="24"
+                                  width="44"
+                                  height="14"
+                                  rx="7"
+                                  fill="#d9382b"
+                                  stroke="#fff2b2"
+                                  strokeWidth="1.2"
+                                />
+                              )}
+                              {sec.badge && (
+                                <text
+                                  x="130"
+                                  y="34"
+                                  textAnchor="middle"
+                                  fill="#fff6df"
+                                  fontSize="8.5"
+                                  fontWeight="900"
+                                >
+                                  {sec.badge}
+                                </text>
+                              )}
+                              <text
+                                x="130"
+                                y={sec.badge ? '54' : '46'}
+                                textAnchor="middle"
+                                fill="#fffaf0"
+                                stroke="#2d1504"
+                                strokeWidth="2.4"
+                                paintOrder="stroke"
+                                fontSize="10.2"
+                                fontWeight="900"
+                              >
+                                {sec.shortLabel}
+                              </text>
+                              <circle cx="130" cy="68" r="3" fill={sec.accent} />
+                            </g>
+                          </g>
+                        );
+                      })}
+
+                      {/* 16 Gold Rim Studs */}
+                      {Array.from({ length: 16 }).map((_, idx) => {
+                        const a = ((idx * 22.5 - 90) * Math.PI) / 180;
+                        const sx = 130 + 121 * Math.cos(a);
+                        const sy = 130 + 121 * Math.sin(a);
+                        return (
+                          <circle
+                            key={idx}
+                            cx={sx}
+                            cy={sy}
+                            r="2.8"
+                            fill={idx % 2 === 0 ? '#ffe478' : '#fff7d6'}
+                            stroke="#4a2408"
+                            strokeWidth="1"
+                          />
+                        );
+                      })}
+
+                      {/* Center Gold Medallion */}
+                      <circle cx="130" cy="130" r="27" fill="#5e3210" stroke="#ffd95e" strokeWidth="3.5" />
+                      <circle cx="130" cy="130" r="20" fill="#e6a11c" stroke="#fff3c4" strokeWidth="1.5" />
+                      <text
+                        x="130"
+                        y="134"
+                        textAnchor="middle"
+                        fill="#3a1c05"
+                        fontSize="12"
+                        fontWeight="900"
+                      >
+                        행운
+                      </text>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Spin Buttons: Daily Free + 1x (60) + 5x (270 -10%) */}
+                <div className="w-full mt-2 space-y-1.5">
+                  {!rouletteState.freeSpinUsed && (
+                    <button
+                      data-testid="roulette-spin-free"
+                      disabled={isSpinning}
+                      onClick={() => handleSpinWheel('free')}
+                      className="w-full py-2.5 rounded-xl ks-btn-gold text-[12.5px] font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>{isSpinning ? '돌림판 회전 중...' : '무료 돌리기 (오늘 1회)'}</span>
+                    </button>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      data-testid="roulette-spin-1"
+                      disabled={isSpinning}
+                      onClick={() => handleSpinWheel('single')}
+                      className="py-2 px-2 rounded-xl ks-btn-green text-[11px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer disabled:opacity-60"
+                    >
+                      <span>1회 돌리기</span>
+                      <span className="text-[9.5px] text-[#eaffea] flex items-center gap-0.5 mt-0.5">
+                        <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3 h-3 object-contain" />
+                        은병 60
+                      </span>
+                    </button>
+                    <button
+                      data-testid="roulette-spin-5"
+                      disabled={isSpinning}
+                      onClick={() => handleSpinWheel('five')}
+                      className="relative py-2 px-2 rounded-xl ks-btn-gold text-[11px] font-black flex flex-col items-center justify-center leading-tight cursor-pointer disabled:opacity-60"
+                    >
+                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full bg-[#d9382b] border border-[#fff2c4] text-[8px] font-black text-white">
+                        -10%
+                      </span>
+                      <span>5회 연속</span>
+                      <span className="text-[9.5px] text-[#4a2305] flex items-center gap-0.5 mt-0.5">
+                        <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3 h-3 object-contain" />
+                        은병 270
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Cumulative Spin Bonus Chests (5 / 10 / 20 spins) */}
+              <div className="ks-card rounded-2xl p-2.5">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-black text-[#5c3615] flex items-center gap-1">
+                    <Gift className="w-3.5 h-3.5 text-[#c93424]" />
+                    <span>누적 회전 보너스 상자</span>
+                  </span>
+                  <span className="text-[10.5px] font-black text-[#8f5212] tabular-nums">
+                    누적 {rouletteState.totalSpins}회 / 20회
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full bg-[#d9be8e] border border-[#a87c43] overflow-hidden mb-2">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#e69a28] to-[#ffd95e] transition-all duration-300"
+                    style={{ width: Math.min(100, Math.round((rouletteState.totalSpins / 20) * 100)) + '%' }}
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {HERO_ROULETTE_BONUS_CHESTS.map((chest) => {
+                    const reached = rouletteState.totalSpins >= chest.spins;
+                    const claimed = rouletteState.claimedBonusChests.includes(chest.spins);
+                    return (
+                      <button
+                        key={chest.spins}
+                        data-testid={'roulette-bonus-' + chest.spins}
+                        onClick={() => onClaimRouletteChest(chest.spins)}
+                        className={[
+                          'rounded-xl p-2 border-2 flex flex-col items-center text-center cursor-pointer transition-all',
+                          claimed
+                            ? 'bg-[#e2d4b7] border-[#b79d70] opacity-75'
+                            : reached
+                            ? 'bg-gradient-to-b from-[#fff3b0] to-[#f4be44] border-[#b56a0e] shadow-sm animate-pulse'
+                            : 'bg-[#f8ecd4] border-[#cfb280]',
+                        ].join(' ')}
+                      >
+                        <AssetImg assetKey="icon_chest" alt={chest.label} className="w-7 h-7 object-contain" />
+                        <span className="text-[10.5px] font-black text-[#2d1b0e] mt-0.5">{chest.label} 달성</span>
+                        <span className="text-[8.5px] font-bold text-[#6e4720] leading-tight mt-0.5 line-clamp-2">
+                          왕건 조각 ×{chest.wangGeonShards}
+                        </span>
+                        {claimed && (
+                          <span className="mt-0.5 text-[8.5px] font-black text-[#248732] flex items-center gap-0.5">
+                            <Check className="w-2.5 h-2.5" /> 완료
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Crisp Parchment 룰렛 당첨 결과 Popup */}
+              {rouletteResult && (
+                <div
+                  data-testid="roulette-result-popup"
+                  className="fixed inset-0 z-[105] bg-[#1e0f04]/72 flex items-center justify-center p-4 animate-fade-up"
+                  onClick={() => setRouletteResult(null)}
+                >
+                  <div
+                    className="w-full max-w-[320px] ks-panel rounded-2xl overflow-hidden shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="ks-wood-header px-3.5 py-2.5 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <Crown className="w-4 h-4 text-[#ffd95e]" />
+                        <span className="font-serif-kr text-[13.5px] font-black text-[#fff6df] game-outline-sm">
+                          룰렛 당첨 결과
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => setRouletteResult(null)}
+                        className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5 text-[#fff5dc]" />
+                      </button>
+                    </div>
+                    <div className="p-3.5 space-y-2.5 bg-[#f7ebd1]">
+                      <div className="space-y-1.5 max-h-[210px] overflow-y-auto no-scrollbar">
+                        {rouletteResult.map((secIdx, i) => {
+                          const sec = HERO_ROULETTE_SECTORS[secIdx];
+                          return (
+                            <div
+                              key={i}
+                              className={[
+                                'rounded-xl px-3 py-2 border-2 flex items-center justify-between',
+                                sec.rarity === 'SSR'
+                                  ? 'bg-gradient-to-r from-[#fff3c4] to-[#fde082] border-[#d4890d]'
+                                  : sec.rarity === 'SR'
+                                  ? 'bg-[#fff9e8] border-[#c49654]'
+                                  : 'bg-[#f4e4c2] border-[#c4a472]',
+                              ].join(' ')}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={[
+                                    'px-1.5 py-0.5 rounded text-[8.5px] font-black text-white',
+                                    sec.rarity === 'SSR'
+                                      ? 'bg-[#d9382b]'
+                                      : sec.rarity === 'SR'
+                                      ? 'bg-[#9c5a1e]'
+                                      : 'bg-[#4b7a2c]',
+                                  ].join(' ')}
+                                >
+                                  {sec.rarity}
+                                </span>
+                                <span className="text-[12px] font-black text-[#2d1b0e]">{sec.fullLabel}</span>
+                              </div>
+                              {sec.badge && (
+                                <span className="text-[10px] font-black text-[#b52a20]">{sec.badge}</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <button
+                        data-testid="roulette-result-confirm"
+                        onClick={() => {
+                          sound.tap();
+                          setRouletteResult(null);
+                        }}
+                        className="w-full py-2 rounded-xl ks-btn-green text-[12px] font-black cursor-pointer"
+                      >
+                        보상 확인
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

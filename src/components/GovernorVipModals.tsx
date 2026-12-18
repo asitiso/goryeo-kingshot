@@ -1,18 +1,10 @@
 import React, { useState } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Crown,
-  Gift,
-  Shield,
-  Sparkles,
-  Swords,
-  Trophy,
-  X,
-} from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Crown, Gift, HeartPulse, KeyRound, Package, Shield, Sparkles, Swords, Trophy, X, Zap } from 'lucide-react';
 import {
   GOVERNOR_GEAR_DEFS,
   VIP_TIERS,
+  STOREHOUSE_SUPPLY_MILESTONES,
+  formatSec,
   computePowerBreakdown,
   formatNum,
   getBuiltCount,
@@ -369,32 +361,45 @@ export const GovernorProfileModal: React.FC<{
   );
 };
 /* ================= VIP 1~12 MODAL ================= */
-export const VipModal: React.FC<{
+interface VipModalProps {
   state: GameState;
   onClose: () => void;
   onClaimDailyChest: () => void;
   onClaimVipPoints: (mode: 'free' | 'eunbyeong') => void;
-}> = ({ state, onClose, onClaimDailyChest, onClaimVipPoints }) => {
-  const [viewLevel, setViewLevel] = useState<number>(state.vipLevel);
-  const vipPts = state.vipPoints ?? 650;
+}
+
+export const VipModal: React.FC<VipModalProps> = ({
+  state,
+  onClose,
+  onClaimDailyChest,
+  onClaimVipPoints,
+}) => {
+  const [viewLevel, setViewLevel] = useState(state.vipLevel);
   const curTier = VIP_TIERS.find((t) => t.level === state.vipLevel) || VIP_TIERS[0];
   const nextTier = VIP_TIERS.find((t) => t.level === state.vipLevel + 1);
-  const viewTier = VIP_TIERS.find((t) => t.level === viewLevel) || curTier;
-
+  const viewTier = VIP_TIERS.find((t) => t.level === viewLevel) || VIP_TIERS[0];
+  const vipPts = state.vipPoints ?? 650;
   const nextReq = nextTier ? nextTier.reqPoints : curTier.reqPoints;
+  const curReq = curTier.reqPoints;
   const pct = nextTier
-    ? Math.min(100, Math.round(((vipPts - curTier.reqPoints) / Math.max(1, nextReq - curTier.reqPoints)) * 100))
+    ? Math.min(100, Math.max(0, Math.round(((vipPts - curReq) / Math.max(1, nextReq - curReq)) * 100)))
     : 100;
 
   return (
-    <div className="absolute inset-0 z-50 bg-[#261408]/75 flex items-center justify-center p-2.5 animate-fade-up">
-      <div className="w-full max-w-[380px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[86dvh]">
+    <div
+      className="absolute inset-0 z-50 bg-[#261408]/75 flex items-center justify-center p-2.5 animate-fade-up"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[380px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[86dvh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Carved Oak & Royal Gold Header */}
         <div className="ks-wood-header px-3.5 py-2.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <Crown className="w-5 h-5 text-[#ffd95e]" />
             <span className="font-serif-kr text-[14.5px] font-black text-[#fff6df] game-outline-sm">
-              왕실 VIP 특권 (1~12)
+              왕실 VIP 특전 (1~12)
             </span>
           </div>
           <button
@@ -408,7 +413,7 @@ export const VipModal: React.FC<{
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2.5">
           {/* Current VIP Crest & Progress Bar */}
           <div className="ks-card rounded-2xl p-3">
             <div className="flex items-center justify-between gap-2">
@@ -421,12 +426,12 @@ export const VipModal: React.FC<{
                   <div className="text-[12.5px] font-black text-[#2d1b0e]">현재 등급: VIP {state.vipLevel}</div>
                   <div className="text-[10px] font-bold text-[#63452a] tabular-nums">
                     {nextTier
-                      ? '다음 VIP ' + nextTier.level + '까지 ' + Math.max(0, nextReq - vipPts).toLocaleString() + ' 포인트'
+                      ? '다음 VIP ' + nextTier.level + '까지 ' + Math.max(0, nextReq - vipPts).toLocaleString() + '점'
                       : '최고 VIP 등급 달성!'}
                   </div>
                 </div>
               </div>
-              <span className="text-[11px] font-black text-[#944d06] tabular-nums">
+              <span className="text-[10.5px] font-black text-[#944d06] tabular-nums">
                 {vipPts.toLocaleString()} / {nextReq.toLocaleString()}
               </span>
             </div>
@@ -438,79 +443,109 @@ export const VipModal: React.FC<{
               />
             </div>
 
-            {/* VIP Points +200 Claimable Bonus */}
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            {/* Daily Free VIP Points (+100) + Eunbyeong Boost */}
+            <div className="mt-2.5 grid grid-cols-1 gap-1.5">
               <button
+                data-testid="vip-claim-free-points"
                 disabled={!!state.vipDailyPointsClaimed}
                 onClick={() => onClaimVipPoints('free')}
                 className={[
-                  'py-2 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 cursor-pointer',
+                  'w-full py-2 px-2.5 rounded-xl text-[11.5px] flex items-center justify-center gap-1.5 cursor-pointer',
                   state.vipDailyPointsClaimed ? 'ks-card-inset text-[#8c7253] font-bold' : 'ks-btn-gold',
                 ].join(' ')}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{state.vipDailyPointsClaimed ? '오늘 수령 완료' : 'VIP 포인트 +200'}</span>
+                {state.vipDailyPointsClaimed ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>일일 VIP 점수 수령 완료</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>일일 VIP 점수 무료 수령 (+100)</span>
+                  </>
+                )}
               </button>
               <button
+                data-testid="vip-buy-points"
                 onClick={() => onClaimVipPoints('eunbyeong')}
-                className="py-2 px-2 rounded-xl ks-btn-wood text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                className="w-full py-1.5 px-2.5 rounded-xl ks-btn-wood text-[10.5px] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <AssetImg assetKey="icon_eunbyeong" alt="은병" className="w-3.5 h-3.5 object-contain" />
-                <span>+200P (은병 150)</span>
+                <span>VIP 점수 +200 추가 구매 (은병 150)</span>
               </button>
             </div>
           </div>
 
-          {/* Daily Free VIP Treasure Chest */}
-          <div className="ks-card rounded-2xl p-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-11 h-11 rounded-xl ks-card-inset flex items-center justify-center shrink-0">
-                <AssetImg assetKey="icon_chest" alt="VIP 보물상자" className="w-8 h-8 object-contain" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[12px] font-black text-[#2d1b0e] flex items-center gap-1">
-                  <Gift className="w-3.5 h-3.5 text-[#d9382b]" />
-                  <span>VIP 일일 보물상자</span>
+          {/* Daily Free VIP Perk Chest */}
+          <div className="ks-card rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-11 h-11 rounded-xl ks-card-inset flex items-center justify-center shrink-0">
+                  <AssetImg assetKey="icon_chest" alt="VIP 특전 상자" className="w-8 h-8 object-contain" />
                 </div>
-                <div className="text-[10px] font-bold text-[#63452a] truncate">{curTier.dailyChestDesc}</div>
+                <div className="min-w-0">
+                  <div className="text-[12px] font-black text-[#2d1b0e] flex items-center gap-1">
+                    <Gift className="w-3.5 h-3.5 text-[#d9382b]" />
+                    <span>VIP {state.vipLevel} 일일 특전 상자</span>
+                  </div>
+                  <div className="text-[9.5px] font-bold text-[#63452a] leading-snug">{curTier.dailyChestDesc}</div>
+                </div>
               </div>
             </div>
             <button
+              data-testid="vip-claim-daily-chest"
               disabled={!!state.vipDailyChestClaimed}
               onClick={onClaimDailyChest}
               className={[
-                'px-3.5 py-2 rounded-xl text-[11.5px] shrink-0 cursor-pointer',
+                'w-full py-2 rounded-xl text-[11.5px] flex items-center justify-center gap-1.5 cursor-pointer',
                 state.vipDailyChestClaimed ? 'ks-card-inset text-[#8c7253] font-bold' : 'ks-btn-green',
               ].join(' ')}
             >
-              {state.vipDailyChestClaimed ? '수령 완료' : '수령'}
+              {state.vipDailyChestClaimed ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>오늘 특전 상자 수령 완료</span>
+                </>
+              ) : (
+                <>
+                  <Gift className="w-3.5 h-3.5" />
+                  <span>VIP 일일 특전 상자 수령</span>
+                </>
+              )}
             </button>
           </div>
 
-          {/* VIP 1~12 Tier Buff Preview Table */}
+          {/* VIP 1~12 Tier Buff Preview Table (< VIP X >) */}
           <div className="ks-card rounded-2xl p-3">
             <div className="flex items-center justify-between mb-2">
               <button
+                data-testid="vip-prev-tier"
                 onClick={() => {
                   sound.tap();
                   setViewLevel((v) => Math.max(1, v - 1));
                 }}
-                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+                disabled={viewLevel <= 1}
+                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer disabled:opacity-45"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div className="text-center">
-                <div className="text-[13px] font-black text-[#7d3f04]">VIP {viewTier.level} 특권 버프</div>
+                <div className="text-[13px] font-black text-[#7d3f04]">VIP {viewTier.level} 특전 버프</div>
                 <div className="text-[9.5px] font-bold text-[#63452a]">
-                  {viewTier.level <= state.vipLevel ? '활성화됨' : '누적 ' + viewTier.reqPoints.toLocaleString() + 'P 해금'}
+                  {viewTier.level <= state.vipLevel
+                    ? '현재 영지에 실시간 적용 중'
+                    : '누적 ' + viewTier.reqPoints.toLocaleString() + '점 달성 시 해금'}
                 </div>
               </div>
               <button
+                data-testid="vip-next-tier"
                 onClick={() => {
                   sound.tap();
                   setViewLevel((v) => Math.min(12, v + 1));
                 }}
-                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+                disabled={viewLevel >= 12}
+                className="w-8 h-8 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer disabled:opacity-45"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -518,11 +553,17 @@ export const VipModal: React.FC<{
 
             <div className="space-y-1.5">
               {[
-                { label: '건설 속도 가속', val: '+' + viewTier.buildSpeedPct + '%', highlight: false },
-                { label: '영지 자원 생산량', val: '+' + viewTier.prodPct + '%', highlight: false },
-                { label: '최대 행군 대열', val: viewTier.marchSlots + '부대', highlight: false },
+                { label: '건설 속도', val: '+' + viewTier.buildSpeedPct + '%', highlight: false },
+                { label: '자원 생산', val: '+' + viewTier.prodPct + '%', highlight: false },
+                { label: '훈련 속도', val: '+' + viewTier.trainSpeedPct + '%', highlight: false },
                 {
-                  label: '매일 SSR 영웅 조각',
+                  label: '행군 대열',
+                  val: viewTier.marchSlots > 2 ? viewTier.marchSlots + '부대 (+' + (viewTier.marchSlots - 2) + ')' : viewTier.marchSlots + '부대',
+                  highlight: viewTier.marchSlots >= 3,
+                },
+                { label: '전투 공격력', val: '+' + viewTier.combatAtkPct + '%', highlight: false },
+                {
+                  label: '매일 SSR 명장 조각',
                   val: viewTier.dailySsrShards > 0 ? '매일 ×' + viewTier.dailySsrShards + ' 지급!' : 'VIP 7부터 해금',
                   highlight: viewTier.dailySsrShards > 0,
                 },
@@ -537,12 +578,150 @@ export const VipModal: React.FC<{
                   ].join(' ')}
                 >
                   <span>{b.label}</span>
-                  <span className={b.highlight ? "text-[#b52a20] font-black" : "text-[#248732] font-black"}>
+                  <span className={b.highlight ? 'text-[#b52a20] font-black' : 'text-[#248732] font-black'}>
                     {b.val}
                   </span>
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface StorehouseSupplyModalProps {
+  state: GameState;
+  onClose: () => void;
+  onClaimSupply: (index: number) => void;
+}
+
+export const StorehouseSupplyModal: React.FC<StorehouseSupplyModalProps> = ({
+  state,
+  onClose,
+  onClaimSupply,
+}) => {
+  const [now, setNow] = useState(() => Date.now());
+  React.useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const sup = state.storehouseSupply || { sessionStartedAt: now, claimedIndices: [] };
+  const elapsedSec = Math.max(0, Math.floor((now - sup.sessionStartedAt) / 1000));
+  const claimedCount = sup.claimedIndices.length;
+
+  return (
+    <div
+      className="fixed inset-0 z-[95] bg-[#261408]/75 backdrop-blur-[2px] flex items-center justify-center p-2.5 animate-fade-up"
+      onClick={onClose}
+    >
+      <div
+        data-testid="storehouse-supply-modal"
+        className="w-full max-w-[370px] ks-panel rounded-2xl overflow-hidden flex flex-col max-h-[84dvh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ks-wood-header px-3.5 py-2.5 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <Package className="w-5 h-5 text-[#ffd95e]" />
+            <span className="font-serif-kr text-[14.5px] font-black text-[#fff6df] game-outline-sm">
+              개경 창고 보급
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              sound.tap();
+              onClose();
+            }}
+            className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4 text-[#fff5dc]" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2.5">
+          {/* Online Timer Banner */}
+          <div className="ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#d4890d] border-2 border-[#fff4c4] flex items-center justify-center shadow">
+                <AssetImg assetKey="icon_chest" alt="창고 보급" className="w-7 h-7 object-contain" />
+              </div>
+              <div>
+                <div className="text-[12px] font-black text-[#2d1b0e]">접속 보급 상자 ({claimedCount}/5)</div>
+                <div className="text-[10px] font-bold text-[#63452a] flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-[#944d06]" />
+                  <span>현재 접속 시간: {formatSec(elapsedSec)}</span>
+                </div>
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#fff2c2] border border-[#d4890d] text-[9.5px] font-black text-[#7d3f04]">
+              매일 보급
+            </span>
+          </div>
+
+          {/* 5 Online Supply Milestones */}
+          <div className="space-y-2">
+            {STOREHOUSE_SUPPLY_MILESTONES.map((m) => {
+              const claimed = sup.claimedIndices.includes(m.index);
+              const remaining = Math.max(0, m.delaySec - elapsedSec);
+              const ready = !claimed && remaining === 0;
+              return (
+                <div
+                  key={m.index}
+                  className={[
+                    'rounded-2xl p-2.5 flex items-center justify-between gap-2 border-2 transition-all',
+                    ready
+                      ? 'bg-gradient-to-r from-[#fff8dc] to-[#fde8a6] border-[#d4890d] shadow-sm'
+                      : 'ks-card border-[#c9a870]',
+                  ].join(' ')}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={[
+                        'w-10 h-10 rounded-xl flex flex-col items-center justify-center shrink-0 border',
+                        claimed
+                          ? 'bg-[#d8c4a0] border-[#a88e64] text-[#6d583c]'
+                          : ready
+                          ? 'bg-gradient-to-b from-[#ffd95e] to-[#d98c16] border-[#fff3bd] text-[#3a1d06]'
+                          : 'ks-card-inset text-[#63452a]',
+                      ].join(' ')}
+                    >
+                      {m.rewards.stamina ? (
+                        <HeartPulse className="w-4 h-4" />
+                      ) : m.rewards.silver_key ? (
+                        <KeyRound className="w-4 h-4" />
+                      ) : m.rewards.speedup_5m ? (
+                        <Zap className="w-4 h-4" />
+                      ) : (
+                        <AssetImg assetKey="icon_rice" alt="보급" className="w-5 h-5 object-contain" />
+                      )}
+                      <span className="text-[8.5px] font-black leading-none mt-0.5">{m.label}</span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-black text-[#2d1b0e] truncate">{m.title}</div>
+                      <div className="text-[9.5px] font-bold text-[#63452a] truncate">{m.rewardText}</div>
+                    </div>
+                  </div>
+
+                  <button
+                    data-testid={'supply-claim-' + m.index}
+                    disabled={!ready}
+                    onClick={() => onClaimSupply(m.index)}
+                    className={[
+                      'px-3 py-1.5 rounded-xl text-[10.5px] font-black shrink-0 cursor-pointer tabular-nums',
+                      claimed
+                        ? 'ks-card-inset text-[#8c7253]'
+                        : ready
+                        ? 'ks-btn-green'
+                        : 'bg-[#e3cfa8] border border-[#b59460] text-[#7a5b35]',
+                    ].join(' ')}
+                  >
+                    {claimed ? '완료' : ready ? '수령' : formatSec(remaining)}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
