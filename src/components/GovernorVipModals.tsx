@@ -32,8 +32,9 @@ export const GovernorProfileModal: React.FC<{
   onUpgradeCharm: (slot: GovernorGearSlot, charmIndex: 0 | 1 | 2) => void;
   onOpenVip: () => void;
   onOpenRankings: () => void;
+  onOpenTruegold?: () => void;
   onUnlockOrEquipCastleSkin: (skinId: CastleSkinId) => void;
-}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings, onUnlockOrEquipCastleSkin }) => {
+}> = ({ state, onClose, onUpgradeGear, onUpgradeCharm, onOpenVip, onOpenRankings, onOpenTruegold, onUnlockOrEquipCastleSkin }) => {
   const [activeSubTab, setActiveSubTab] = useState<'gear' | 'skins'>('gear');
   const [selectedSlot, setSelectedSlot] = useState<GovernorGearSlot>('armor');
   const unlockedSkins = state.unlockedCastleSkins || ['manwoldae'];
@@ -137,6 +138,19 @@ export const GovernorProfileModal: React.FC<{
                   <Trophy className="w-3 h-3 text-[#4a2604]" />
                   <span>순위표</span>
                 </button>
+                {onOpenTruegold && (
+                  <button
+                    data-testid="governor-open-truegold"
+                    onClick={() => {
+                      sound.tap();
+                      onOpenTruegold();
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#fff09a] to-[#d4890d] border border-[#6e3f04] text-[#2e1603] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3 text-[#5c3004]" />
+                    <span>진금 승급</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

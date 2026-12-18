@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
-import { formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice } from '../data/gameData';
+import { formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice, getTruegoldBonuses } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -15,6 +15,7 @@ interface TopHudProps {
   onOpenVip: () => void;
   onOpenMail: () => void;
   onOpenPets?: () => void;
+  onOpenTruegold?: () => void;
   onReset: () => void;
 }
 
@@ -28,6 +29,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenVip,
   onOpenMail,
   onOpenPets,
+  onOpenTruegold,
   onReset,
 }) => {
   const [now, setNow] = useState(Date.now());
@@ -45,6 +47,7 @@ export const TopHud: React.FC<TopHudProps> = ({
       String(activePet.remainingSec % 60).padStart(2, '0')
     : '';
   const gwanaLv = state.buildings.gwana.level;
+  const truegoldTier = getTruegoldBonuses(state).gwanaTier;
   const activeOffice = getActiveRoyalOffice(state);
   const unreadMailCount = (state.mails || []).filter((m) => !m.read || (!m.claimed && m.rewards)).length;
   const moraleColor =
@@ -96,6 +99,20 @@ export const TopHud: React.FC<TopHudProps> = ({
               >
                 VIP {state.vipLevel}
               </button>
+              {truegoldTier > 0 && (
+                <button
+                  type="button"
+                  data-testid="tophud-truegold-badge"
+                  onClick={() => {
+                    sound.tap();
+                    onOpenTruegold?.();
+                  }}
+                  className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#fff2a6] via-[#f5b82e] to-[#b8660a] border border-[#5c2e04] text-[9px] font-black text-[#2e1603] leading-none shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
+                  title="개경 관아 진금 승급"
+                >
+                  진금 {truegoldTier}단
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md ks-res-pill w-fit">
               <AssetImg assetKey="icon_power" alt="전투력" className="w-3.5 h-3.5 object-contain shrink-0 drop-shadow" />

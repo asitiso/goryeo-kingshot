@@ -1,4 +1,11 @@
 import type {
+  TruegoldBuildingId,
+  TruegoldState,
+  IslandDecoId,
+  IslandState,
+  MysticRatioId,
+  MysticTrialStageId,
+  MysticTrialState,
   AllianceMobilizationState,
   AllianceTechBranch,
   KhitanVengeanceState,
@@ -1670,6 +1677,24 @@ export const BAG_ITEM_DEFS: Record<string, BagItemDef> = {
     usable: false,
     usageHint: '왕실 수렵장 · 영수 세련',
   },
+  truegold_crystal: {
+    name: '진금 결정',
+    desc: '진금 도가니에서 정련한 순금 결정입니다. 개경 관아와 핵심 군영의 5분할 진금 승급에 사용됩니다.',
+    category: 'misc',
+    rarity: 'legendary',
+    icon: '진금',
+    usable: false,
+    usageHint: '진금 승급 · 도가니',
+  },
+  life_essence: {
+    name: '생명의 정수',
+    desc: '고려 별서의 생명의 샘에서 솟아나는 정수입니다. 청자 정원 조형물 배치와 강화에 사용됩니다.',
+    category: 'misc',
+    rarity: 'epic',
+    icon: '정수',
+    usable: false,
+    usageHint: '고려 별서 · 정원 꾸미기',
+  },
 };
 
 export interface AllianceTechDef {
@@ -2460,6 +2485,8 @@ export function createInitialGameState(): GameState {
       pet_food: 140,
       pet_seal: 20,
       pet_refine_stone: 30,
+      truegold_crystal: 45,
+      life_essence: 180,
     },
     marches: [],
     marchReports: [],
@@ -2560,6 +2587,10 @@ export function createInitialGameState(): GameState {
       sessionStartedAt: Date.now(),
       claimedIndices: [],
     },
+    pets: createInitialPetsState(),
+    truegold: createInitialTruegoldState(),
+    island: createInitialIslandState(),
+    mysticTrial: createInitialMysticTrialState(),
     wallGarrison: createInitialWallGarrison(),
     tavern: {
       normalFreeUsed: false,
@@ -2844,6 +2875,9 @@ export function computePowerBreakdown(state: GameState) {
     buildings += Math.round(skinDef.buffPercent * 320);
   }
   const petPower = getTotalPetPower(state);
+  const tgBonus = getTruegoldBonuses(state);
+  const islandBonus = getIslandBonuses(state);
+  buildings += tgBonus.power + islandBonus.power;
   gear += petPower;
   const total = Math.round(buildings + heroes + troops + tech + gear);
   return { buildings: Math.round(buildings), heroes: Math.round(heroes), troops: Math.round(troops), tech: Math.round(tech), gear: Math.round(gear), total };
@@ -4029,5 +4063,524 @@ export function createInitialAllianceMobilization(): AllianceMobilizationState {
     tasks: createInitialMobilizationTasks(1),
     activeTaskId: null,
     completedCount: 0,
+  };
+}
+
+
+/* ============================================================================
+ * v24: 진금 승급 (Truegold Crucible & TG1~TG5), 고려 별서 (Island), 신비의 시련 (Mystic Trial)
+ * ============================================================================ */
+
+export interface TruegoldBuildingDef {
+  id: TruegoldBuildingId;
+  name: string;
+  hanja: string;
+  assetKey: string;
+  roleLabel: string;
+  bonusPerTierLabel: string;
+  bonusPerTier: {
+    atkPct?: number;
+    lethalityPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    hospitalCap?: number;
+  };
+  desc: string;
+}
+
+export const TRUEGOLD_BUILDINGS: TruegoldBuildingDef[] = [
+  {
+    id: 'gwana',
+    name: '개경 관아',
+    hanja: '開京官衙',
+    assetKey: 'building_town_center',
+    roleLabel: '전군 통솔 핵심',
+    bonusPerTierLabel: '전 병종 공격 +4% · 방어 +4%',
+    bonusPerTier: { atkPct: 4, defPct: 4 },
+    desc: '개경 영지의 중추를 진금으로 승급해 황금 휘장과 전군 능력치를 개방합니다.',
+  },
+  {
+    id: 'barracks',
+    name: '신보군 병영',
+    hanja: '神步軍兵營',
+    assetKey: 'building_barracks',
+    roleLabel: '전열 철벽 보병',
+    bonusPerTierLabel: '신보군 방어 +5% · 체력 +5%',
+    bonusPerTier: { defPct: 5, hpPct: 5 },
+    desc: '진금 갑주와 창방패 제련으로 신보군의 전열 유지력을 극대화합니다.',
+  },
+  {
+    id: 'stables',
+    name: '신기군 마구간',
+    hanja: '神騎軍馬廐',
+    assetKey: 'building_stables',
+    roleLabel: '기동 후열 돌파',
+    bonusPerTierLabel: '신기군 공격 +5% · 살상 +5%',
+    bonusPerTier: { atkPct: 5, lethalityPct: 5 },
+    desc: '진금 마갑과 기병창 단련으로 신기군의 돌파 살상력을 끌어올립니다.',
+  },
+  {
+    id: 'archery',
+    name: '궁병대 신궁영',
+    hanja: '弓兵隊神弓營',
+    assetKey: 'building_archery',
+    roleLabel: '후열 집중 화력',
+    bonusPerTierLabel: '궁병대 공격 +6% · 살상 +4%',
+    bonusPerTier: { atkPct: 6, lethalityPct: 4 },
+    desc: '진금 화살촉과 각궁 개량으로 궁병대의 일제 사격 위력을 증폭합니다.',
+  },
+  {
+    id: 'hyeminguk',
+    name: '혜민국',
+    hanja: '惠民局',
+    assetKey: 'building_infirmary',
+    roleLabel: '부상병 수용·생존',
+    bonusPerTierLabel: '수용량 +250 · 부대 체력 +3%',
+    bonusPerTier: { hospitalCap: 250, hpPct: 3 },
+    desc: '진금 약탕기와 병상을 확충해 대규모 전투의 부상병 수용력을 높입니다.',
+  },
+];
+
+export const TRUEGOLD_MAX_TIER = 5;
+export const TRUEGOLD_SEGMENTS_PER_TIER = 5;
+export const TRUEGOLD_DAILY_REFINE_LIMIT = 5;
+
+export function createInitialTruegoldState(): TruegoldState {
+  return {
+    buildings: {
+      gwana: { tier: 0, segment: 0 },
+      barracks: { tier: 0, segment: 0 },
+      stables: { tier: 0, segment: 0 },
+      archery: { tier: 0, segment: 0 },
+      hyeminguk: { tier: 0, segment: 0 },
+    },
+    dailyRefinesUsed: 0,
+    totalRefines: 0,
+    lastRefinePopup: null,
+  };
+}
+
+export function getTruegoldRefineCost(usedToday: number): {
+  rice: number;
+  wood: number;
+  stone: number;
+  iron: number;
+  isHalfPrice: boolean;
+} {
+  const isHalfPrice = usedToday === 0;
+  const mult = isHalfPrice ? 0.5 : 1 + usedToday * 0.25;
+  return {
+    rice: Math.round(300 * mult),
+    wood: Math.round(300 * mult),
+    stone: Math.round(180 * mult),
+    iron: Math.round(120 * mult),
+    isHalfPrice,
+  };
+}
+
+export function getTruegoldSegmentCost(tier: number, segment: number): {
+  crystals: number;
+  rice: number;
+  wood: number;
+  iron: number;
+} {
+  const crystals = 6 + tier * 5 + segment * 2;
+  const resMult = 1 + tier * 0.45 + segment * 0.12;
+  return {
+    crystals,
+    rice: Math.round(220 * resMult),
+    wood: Math.round(200 * resMult),
+    iron: Math.round(110 * resMult),
+  };
+}
+
+export function getTruegoldBonuses(state: GameState) {
+  const tg = state.truegold || createInitialTruegoldState();
+  let atkPct = 0;
+  let lethalityPct = 0;
+  let defPct = 0;
+  let hpPct = 0;
+  let hospitalCap = 0;
+  let totalTiers = 0;
+  let totalSegments = 0;
+
+  for (const def of TRUEGOLD_BUILDINGS) {
+    const b = tg.buildings[def.id] || { tier: 0, segment: 0 };
+    const effective = b.tier + b.segment / TRUEGOLD_SEGMENTS_PER_TIER;
+    totalTiers += b.tier;
+    totalSegments += b.tier * TRUEGOLD_SEGMENTS_PER_TIER + b.segment;
+    atkPct += (def.bonusPerTier.atkPct || 0) * effective;
+    lethalityPct += (def.bonusPerTier.lethalityPct || 0) * effective;
+    defPct += (def.bonusPerTier.defPct || 0) * effective;
+    hpPct += (def.bonusPerTier.hpPct || 0) * effective;
+    hospitalCap += Math.round((def.bonusPerTier.hospitalCap || 0) * effective);
+  }
+
+  const gwanaTier = tg.buildings.gwana?.tier || 0;
+  const power = totalTiers * 1450 + totalSegments * 240;
+
+  return {
+    atkPct: Number(atkPct.toFixed(1)),
+    lethalityPct: Number(lethalityPct.toFixed(1)),
+    defPct: Number(defPct.toFixed(1)),
+    hpPct: Number(hpPct.toFixed(1)),
+    hospitalCap,
+    gwanaTier,
+    totalTiers,
+    totalSegments,
+    power,
+  };
+}
+
+/* --- v24: 고려 별서 (Goryeo Byeolseo / Daybreak Island) --- */
+
+export interface IslandDecoDef {
+  id: IslandDecoId;
+  name: string;
+  hanja: string;
+  buffLabel: string;
+  buffType: 'build' | 'research' | 'train' | 'heal' | 'atk' | 'lethality_hp';
+  buffPerLevel: number;
+  prosperityPerLevel: number;
+  baseCost: number; // life_essence
+  maxLevel: number;
+  accentColor: string;
+  desc: string;
+}
+
+export const ISLAND_DECOS: Record<IslandDecoId, IslandDecoDef> = {
+  celadon_pavilion: {
+    id: 'celadon_pavilion',
+    name: '청자 정자',
+    hanja: '靑磁亭子',
+    buffLabel: '건설 속도',
+    buffType: 'build',
+    buffPerLevel: 4,
+    prosperityPerLevel: 120,
+    baseCost: 55,
+    maxLevel: 5,
+    accentColor: '#2e8b7a',
+    desc: '비색 청자 기와를 올린 정자로 개경 영지 건설 속도를 높입니다.',
+  },
+  gaegyeong_lantern: {
+    id: 'gaegyeong_lantern',
+    name: '개경 석등',
+    hanja: '開京石燈',
+    buffLabel: '연구 속도',
+    buffType: 'research',
+    buffPerLevel: 4,
+    prosperityPerLevel: 110,
+    baseCost: 50,
+    maxLevel: 5,
+    accentColor: '#d98719',
+    desc: '밤에도 불을 밝히는 화강암 석등으로 국자감 연구 속도를 높입니다.',
+  },
+  plum_garden: {
+    id: 'plum_garden',
+    name: '매화 정원',
+    hanja: '梅花庭園',
+    buffLabel: '병력 훈련 속도',
+    buffType: 'train',
+    buffPerLevel: 4,
+    prosperityPerLevel: 115,
+    baseCost: 55,
+    maxLevel: 5,
+    accentColor: '#c94c70',
+    desc: '고려 사대부가 아끼던 매화 화단으로 군영 병력 훈련 속도를 높입니다.',
+  },
+  goryeo_pond: {
+    id: 'goryeo_pond',
+    name: '고려 연못',
+    hanja: '高麗蓮池',
+    buffLabel: '치료 속도',
+    buffType: 'heal',
+    buffPerLevel: 5,
+    prosperityPerLevel: 105,
+    baseCost: 48,
+    maxLevel: 5,
+    accentColor: '#2b7bb9',
+    desc: '맑은 연꽃이 피어나는 정원 연못으로 혜민국 치료 효율을 높입니다.',
+  },
+  tripitaka_hall: {
+    id: 'tripitaka_hall',
+    name: '대장경 서고',
+    hanja: '大藏經書庫',
+    buffLabel: '부대 공격력',
+    buffType: 'atk',
+    buffPerLevel: 3,
+    prosperityPerLevel: 150,
+    baseCost: 75,
+    maxLevel: 5,
+    accentColor: '#8b4513',
+    desc: '호국 불심이 깃든 경판 서고로 전군 부대 공격력을 강화합니다.',
+  },
+  taejo_statue: {
+    id: 'taejo_statue',
+    name: '태조 기마상',
+    hanja: '太祖騎馬像',
+    buffLabel: '부대 살상·체력',
+    buffType: 'lethality_hp',
+    buffPerLevel: 3,
+    prosperityPerLevel: 160,
+    baseCost: 80,
+    maxLevel: 5,
+    accentColor: '#c88a1e',
+    desc: '고려 태조의 위업을 기리는 청동 기마상으로 살상력과 체력을 높입니다.',
+  },
+};
+
+export const ISLAND_DECO_LIST: IslandDecoDef[] = [
+  ISLAND_DECOS.celadon_pavilion,
+  ISLAND_DECOS.gaegyeong_lantern,
+  ISLAND_DECOS.plum_garden,
+  ISLAND_DECOS.goryeo_pond,
+  ISLAND_DECOS.tripitaka_hall,
+  ISLAND_DECOS.taejo_statue,
+];
+
+export interface IslandProsperityMilestone {
+  level: number;
+  threshold: number;
+  eunbyeong: number;
+  lifeEssence: number;
+  truegold: number;
+}
+
+export const ISLAND_PROSPERITY_LEVELS: IslandProsperityMilestone[] = [
+  { level: 1, threshold: 0, eunbyeong: 80, lifeEssence: 40, truegold: 2 },
+  { level: 2, threshold: 260, eunbyeong: 120, lifeEssence: 60, truegold: 4 },
+  { level: 3, threshold: 520, eunbyeong: 160, lifeEssence: 80, truegold: 6 },
+  { level: 4, threshold: 820, eunbyeong: 200, lifeEssence: 100, truegold: 8 },
+  { level: 5, threshold: 1180, eunbyeong: 260, lifeEssence: 130, truegold: 10 },
+  { level: 6, threshold: 1600, eunbyeong: 320, lifeEssence: 160, truegold: 12 },
+  { level: 7, threshold: 2100, eunbyeong: 380, lifeEssence: 190, truegold: 14 },
+  { level: 8, threshold: 2680, eunbyeong: 460, lifeEssence: 220, truegold: 16 },
+  { level: 9, threshold: 3350, eunbyeong: 540, lifeEssence: 260, truegold: 18 },
+  { level: 10, threshold: 4100, eunbyeong: 680, lifeEssence: 320, truegold: 24 },
+];
+
+export function createInitialIslandState(): IslandState {
+  const slots: IslandState['slots'] = Array.from({ length: 12 }, () => null);
+  slots[1] = { slotIndex: 1, decoId: 'celadon_pavilion', level: 1 };
+  slots[4] = { slotIndex: 4, decoId: 'gaegyeong_lantern', level: 1 };
+  return {
+    slots,
+    lastHarvestAt: Date.now(),
+    storedEssence: 54,
+    claimedProsperityLevels: [],
+  };
+}
+
+export function getIslandDecoCost(decoId: IslandDecoId, nextLevel: number): number {
+  const def = ISLAND_DECOS[decoId];
+  return Math.round(def.baseCost * Math.pow(1.45, Math.max(0, nextLevel - 1)));
+}
+
+export function getIslandBonuses(state: GameState, now = Date.now()) {
+  const island = state.island || createInitialIslandState();
+  let prosperity = 0;
+  let buildSpeedPct = 0;
+  let researchSpeedPct = 0;
+  let trainSpeedPct = 0;
+  let healSpeedPct = 0;
+  let atkPct = 0;
+  let lethalityPct = 0;
+  let hpPct = 0;
+  let placedCount = 0;
+
+  for (const slot of island.slots || []) {
+    if (!slot) continue;
+    const def = ISLAND_DECOS[slot.decoId];
+    if (!def) continue;
+    placedCount++;
+    prosperity += def.prosperityPerLevel * slot.level;
+    const val = def.buffPerLevel * slot.level;
+    if (def.buffType === 'build') buildSpeedPct += val;
+    else if (def.buffType === 'research') researchSpeedPct += val;
+    else if (def.buffType === 'train') trainSpeedPct += val;
+    else if (def.buffType === 'heal') healSpeedPct += val;
+    else if (def.buffType === 'atk') atkPct += val;
+    else if (def.buffType === 'lethality_hp') {
+      lethalityPct += val;
+      hpPct += val;
+    }
+  }
+
+  let prosperityLevel = 1;
+  let nextThreshold = ISLAND_PROSPERITY_LEVELS[1].threshold;
+  for (let i = 0; i < ISLAND_PROSPERITY_LEVELS.length; i++) {
+    if (prosperity >= ISLAND_PROSPERITY_LEVELS[i].threshold) {
+      prosperityLevel = ISLAND_PROSPERITY_LEVELS[i].level;
+      nextThreshold = ISLAND_PROSPERITY_LEVELS[i + 1]?.threshold ?? ISLAND_PROSPERITY_LEVELS[i].threshold;
+    }
+  }
+
+  const essencePerMin = 12 + prosperityLevel * 4 + placedCount * 2;
+  const elapsedMin = Math.max(0, (now - (island.lastHarvestAt || now)) / 60000);
+  const liveEssence = Math.min(999, Math.floor((island.storedEssence || 0) + elapsedMin * essencePerMin));
+  const power = prosperity * 4 + prosperityLevel * 320;
+
+  return {
+    prosperity,
+    prosperityLevel,
+    nextThreshold,
+    buildSpeedPct,
+    researchSpeedPct,
+    trainSpeedPct,
+    healSpeedPct,
+    atkPct,
+    lethalityPct,
+    hpPct,
+    placedCount,
+    essencePerMin,
+    liveEssence,
+    power,
+  };
+}
+
+/* --- v24: 신비의 시련 (Mystic Trial / Forest of Life) --- */
+
+export interface MysticRatioDef {
+  id: MysticRatioId;
+  label: string;
+  shortLabel: string;
+  infantry: number;
+  cavalry: number;
+  archer: number;
+  desc: string;
+}
+
+export const MYSTIC_TRIAL_RATIOS: MysticRatioDef[] = [
+  {
+    id: 'balanced',
+    label: '50/20/30 균형',
+    shortLabel: '50/20/30',
+    infantry: 0.5,
+    cavalry: 0.2,
+    archer: 0.3,
+    desc: '표준 원정 진형 · 안정적인 전선 유지와 화력 균형',
+  },
+  {
+    id: 'phalanx',
+    label: '60/20/20 방진',
+    shortLabel: '60/20/20',
+    infantry: 0.6,
+    cavalry: 0.2,
+    archer: 0.2,
+    desc: '신보군 철벽 방진 · 적 기병대 돌격 상성 차단',
+  },
+  {
+    id: 'burst',
+    label: '10/10/80 극딜',
+    shortLabel: '10/10/80',
+    infantry: 0.1,
+    cavalry: 0.1,
+    archer: 0.8,
+    desc: '궁병대 집중 사격 · 적 보병 밀집 부대 고속 격파',
+  },
+  {
+    id: 'cavalry_rush',
+    label: '30/50/20 기병돌파',
+    shortLabel: '30/50/20',
+    infantry: 0.3,
+    cavalry: 0.5,
+    archer: 0.2,
+    desc: '신기군 후열 돌파 · 적 궁병대 우선 섬멸 특화',
+  },
+];
+
+export interface MysticTrialStageDef {
+  id: MysticTrialStageId;
+  order: number;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  enemyTroops: { infantry: number; cavalry: number; archer: number };
+  enemyStatMult: number;
+  recommendedRatio: MysticRatioId;
+  weaknessHint: string;
+  rewards: {
+    petFood: number;
+    petSeal: number;
+    truegold: number;
+    lifeEssence: number;
+  };
+}
+
+export const MYSTIC_TRIAL_STAGES: MysticTrialStageDef[] = [
+  {
+    id: 'forest_of_life',
+    order: 1,
+    name: '생명의 숲',
+    hanja: '生命之林',
+    subtitle: '고대 정령 수호 보병대',
+    enemyTroops: { infantry: 130, cavalry: 35, archer: 35 },
+    enemyStatMult: 0.72,
+    recommendedRatio: 'burst',
+    weaknessHint: '적 신보군 비중 65% · 10/10/80 궁병 극딜 상성 유리',
+    rewards: { petFood: 28, petSeal: 3, truegold: 6, lifeEssence: 40 },
+  },
+  {
+    id: 'khitan_fortress',
+    order: 2,
+    name: '거란의 요새',
+    hanja: '契丹要塞',
+    subtitle: '북방 철기 돌격대 주둔',
+    enemyTroops: { infantry: 75, cavalry: 135, archer: 50 },
+    enemyStatMult: 0.84,
+    recommendedRatio: 'phalanx',
+    weaknessHint: '적 신기군 비중 52% · 60/20/20 신보군 방진 유리',
+    rewards: { petFood: 36, petSeal: 4, truegold: 8, lifeEssence: 50 },
+  },
+  {
+    id: 'flame_canyon',
+    order: 3,
+    name: '화염의 협곡',
+    hanja: '火焰峽谷',
+    subtitle: '화시 궁병 매복 진지',
+    enemyTroops: { infantry: 65, cavalry: 55, archer: 170 },
+    enemyStatMult: 0.94,
+    recommendedRatio: 'cavalry_rush',
+    weaknessHint: '적 궁병대 비중 59% · 30/50/20 신기군 후열 돌파 유리',
+    rewards: { petFood: 48, petSeal: 5, truegold: 10, lifeEssence: 65 },
+  },
+  {
+    id: 'frozen_steppe',
+    order: 4,
+    name: '빙결의 설원',
+    hanja: '氷結雪原',
+    subtitle: '혹한 정예 혼성 군단',
+    enemyTroops: { infantry: 140, cavalry: 95, archer: 105 },
+    enemyStatMult: 1.05,
+    recommendedRatio: 'balanced',
+    weaknessHint: '혼성 정예 편성 · 50/20/30 균형 진형 및 활성 영수 권장',
+    rewards: { petFood: 60, petSeal: 6, truegold: 12, lifeEssence: 80 },
+  },
+  {
+    id: 'gaegyeong_defense',
+    order: 5,
+    name: '개경 수호전',
+    hanja: '開京守護戰',
+    subtitle: '최종 시련 · 북방 대원수 친위대',
+    enemyTroops: { infantry: 180, cavalry: 120, archer: 140 },
+    enemyStatMult: 1.18,
+    recommendedRatio: 'balanced',
+    weaknessHint: '진금 승급 + 고려 별서 버프 + 활성 영수 스킬 총동원',
+    rewards: { petFood: 80, petSeal: 8, truegold: 16, lifeEssence: 105 },
+  },
+];
+
+export function createInitialMysticTrialState(): MysticTrialState {
+  return {
+    clearedStages: {
+      forest_of_life: 0,
+      khitan_fortress: 0,
+      flame_canyon: 0,
+      frozen_steppe: 0,
+      gaegyeong_defense: 0,
+    },
+    selectedRatio: 'balanced',
+    attemptsLeft: 5,
+    lastBattle: null,
   };
 }

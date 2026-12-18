@@ -705,6 +705,89 @@ export interface AllianceMobilizationState {
   completedCount: number;
 }
 
+
+// v24: Truegold Crucible & 5-Segment Golden Upgrade (진금 승급 TG1~TG5)
+export type TruegoldBuildingId = 'gwana' | 'barracks' | 'stables' | 'archery' | 'hyeminguk';
+
+export interface TruegoldBuildingState {
+  tier: number; // 0..5 (진금 1단~5단)
+  segment: number; // 0..4 (5분할 진행)
+}
+
+export interface TruegoldRefinePopup {
+  amount: number;
+  mult: 1 | 2 | 3;
+  timestamp: number;
+}
+
+export interface TruegoldState {
+  buildings: Record<TruegoldBuildingId, TruegoldBuildingState>;
+  dailyRefinesUsed: number; // 0..5
+  totalRefines: number;
+  lastRefinePopup?: TruegoldRefinePopup | null;
+}
+
+// v24: Goryeo Byeolseo — Daybreak Island Garden (고려 별서 · 정원 꾸미기)
+export type IslandDecoId =
+  | 'celadon_pavilion'
+  | 'gaegyeong_lantern'
+  | 'plum_garden'
+  | 'goryeo_pond'
+  | 'tripitaka_hall'
+  | 'taejo_statue';
+
+export interface IslandSlotState {
+  slotIndex: number; // 0..11 (4x3 grid)
+  decoId: IslandDecoId;
+  level: number; // 1..5
+}
+
+export interface IslandState {
+  slots: (IslandSlotState | null)[];
+  lastHarvestAt: number;
+  storedEssence: number;
+  claimedProsperityLevels: number[];
+}
+
+// v24: Mystic Trial (신비의 시련 — 정벌 3번째 탭)
+export type MysticRatioId = 'balanced' | 'phalanx' | 'burst' | 'cavalry_rush';
+export type MysticTrialStageId =
+  | 'forest_of_life'
+  | 'khitan_fortress'
+  | 'flame_canyon'
+  | 'frozen_steppe'
+  | 'gaegyeong_defense';
+
+export interface MysticTrialLastBattle {
+  stageId: MysticTrialStageId;
+  stageName: string;
+  ratioId: MysticRatioId;
+  victory: boolean;
+  totalRounds: number;
+  allyStart: number;
+  allySurviving: number;
+  enemyStart: number;
+  enemyRemaining: number;
+  enemyKilled: number;
+  cavalryFlanks: number;
+  counterTriggers: number;
+  roundLogs: string[];
+  rewards?: {
+    petFood: number;
+    petSeal: number;
+    truegold: number;
+    lifeEssence: number;
+  };
+  timestamp: number;
+}
+
+export interface MysticTrialState {
+  clearedStages: Record<MysticTrialStageId, number>;
+  selectedRatio: MysticRatioId;
+  attemptsLeft: number;
+  lastBattle: MysticTrialLastBattle | null;
+}
+
 export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
 
 export interface GameState {
@@ -771,6 +854,9 @@ export interface GameState {
     allianceMobilization?: AllianceMobilizationState;
   };
   pets?: PetsState;
+  truegold?: TruegoldState;
+  island?: IslandState;
+  mysticTrial?: MysticTrialState;
   storehouseSupply?: StorehouseSupplyState;
   wallGarrison?: WallGarrisonState;
   tavern?: TavernState;

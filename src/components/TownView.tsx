@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Users, Zap,
+  ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Crown, Shield, Skull, Sparkles, Sun, Sunset, Swords, Trees, Users, Zap,
 } from 'lucide-react';
-import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
+import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, STOREHOUSE_SUPPLY_MILESTONES, formatNum, formatSec, getActiveCastleSkin, getBuildingUpgradeCost, getBuiltCount, getIslandBonuses, getTruegoldBonuses } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
 import type { BuildingId, EventsModalTabId, GameState, MainTab, ResourceType, TownAtmosphere } from '../types';
 import { AssetImg } from './AssetImg';
@@ -31,6 +31,8 @@ interface TownViewProps {
   onOpenGarrison: () => void;
   onOpenEmbassy: () => void;
   onOpenPets: () => void;
+  onOpenTruegold: () => void;
+  onOpenIsland: () => void;
   onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
@@ -242,7 +244,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onOpenEmbassy, onOpenPets, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenQuests, onOpenEvents, onOpenSupply, onOpenEdicts, onOpenChat, onOpenTraining, onOpenAcademy, onOpenTavern, onOpenHospital, onOpenFacilities, onOpenGarrison, onOpenEmbassy, onOpenPets, onOpenTruegold, onOpenIsland, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
   onChangeAtmosphere,
 }) => {
@@ -2022,6 +2024,14 @@ export const TownView: React.FC<TownViewProps> = ({
                       )
                     ) : (
                       <>
+                        {b.id === 'gwana' && getTruegoldBonuses(state).gwanaTier > 0 && (
+                          <div
+                            data-testid="town-gwana-truegold-badge"
+                            className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff3a8] via-[#f5b82e] to-[#b8660a] border-2 border-[#5c2e04] text-[9.5px] font-black text-[#2e1603] shadow-[0_2px_6px_rgba(0,0,0,0.5)] whitespace-nowrap"
+                          >
+                            진금 {getTruegoldBonuses(state).gwanaTier}단
+                          </div>
+                        )}
                         {b.id === 'gwana' && (() => {
                           const skin = getActiveCastleSkin(state.activeCastleSkin);
                           if (skin.buffPercent <= 0) return null;
@@ -2781,6 +2791,54 @@ export const TownView: React.FC<TownViewProps> = ({
                       : nextSupplyMilestone
                       ? formatSec(Math.max(0, nextSupplyMilestone.delaySec - supplyElapsedSec)) + ' 후 보급'
                       : '오늘 보급 모두 완료'}
+                  </div>
+                </div>
+              </button>
+
+              {/* v24 Shortcut: 진금 승급 · 진금 도가니 */}
+              <button
+                type="button"
+                data-testid="town-drawer-truegold"
+                onClick={() => {
+                  sound.tap();
+                  setLeftDrawerOpen(false);
+                  onOpenTruegold();
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#4f2c0e]/95 border border-[#f0b429] hover:border-[#fff09a] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#2a1506] border border-[#ffd95e] flex items-center justify-center shrink-0">
+                  <Flame className="w-4 h-4 text-[#ffd95e]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#ffe68a] leading-tight">
+                    진금 승급{getTruegoldBonuses(state).gwanaTier > 0 ? ` · 진금 ${getTruegoldBonuses(state).gwanaTier}단` : ''}
+                  </div>
+                  <div className="text-[8.5px] font-bold text-[#f3dfb8] truncate">
+                    진금 도가니 · 5분할 황금 승급
+                  </div>
+                </div>
+              </button>
+
+              {/* v24 Shortcut: 고려 별서 · 정원 꾸미기 */}
+              <button
+                type="button"
+                data-testid="town-drawer-island"
+                onClick={() => {
+                  sound.tap();
+                  setLeftDrawerOpen(false);
+                  onOpenIsland();
+                }}
+                className="w-full px-2 py-1.5 rounded-xl bg-[#1c423a]/95 border border-[#6bd1b7] hover:border-[#a7f3d0] flex items-center gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#0f2923] border border-[#7de3cc] flex items-center justify-center shrink-0">
+                  <Trees className="w-4 h-4 text-[#9af5de]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-black text-[#c7fff0] leading-tight">
+                    고려 별서 · 번영 Lv.{getIslandBonuses(state).prosperityLevel}
+                  </div>
+                  <div className="text-[8.5px] font-bold text-[#d1fae5] truncate">
+                    생명의 정수 · 청자 정원 꾸미기
                   </div>
                 </div>
               </button>

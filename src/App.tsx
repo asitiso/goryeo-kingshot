@@ -24,6 +24,8 @@ import { GovernorProfileModal, StorehouseSupplyModal, VipModal } from './compone
 import { CastleBattleModal } from './components/CastleBattleModal';
 import { EmbassyModal } from './components/EmbassyModal';
 import { PetModal } from './components/PetModal';
+import { TruegoldModal } from './components/TruegoldModal';
+import { IslandModal } from './components/IslandModal';
 import { GarrisonModal } from './components/GarrisonModal';
 import { FacilityOverviewModal } from './components/FacilityOverviewModal';
 import { RankingsModal } from './components/RankingsModal';
@@ -52,6 +54,8 @@ export default function App() {
   const [showCastleBattle, setShowCastleBattle] = useState(false);
   const [showEmbassy, setShowEmbassy] = useState(false);
   const [showPets, setShowPets] = useState(false);
+  const [showTruegold, setShowTruegold] = useState(false);
+  const [showIsland, setShowIsland] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showVip, setShowVip] = useState(false);
   const [showMail, setShowMail] = useState(false);
@@ -156,6 +160,7 @@ export default function App() {
               onOpenVip={() => setShowVip(true)}
               onOpenMail={() => setShowMail(true)}
               onOpenPets={() => setShowPets(true)}
+              onOpenTruegold={() => setShowTruegold(true)}
               onReset={game.resetGame}
             />
 
@@ -185,6 +190,8 @@ export default function App() {
                   onOpenGarrison={() => setShowGarrison(true)}
                   onOpenEmbassy={() => setShowEmbassy(true)}
                   onOpenPets={() => setShowPets(true)}
+                  onOpenTruegold={() => setShowTruegold(true)}
+                  onOpenIsland={() => setShowIsland(true)}
                   onWaveVictory={game.recordWaveVictory}
                   onTigerFinish={game.attackTigerBoss}
                   onWaeguVictory={game.recordWaeguVictory}
@@ -218,6 +225,8 @@ export default function App() {
                   onRefreshArenaOpponents={game.refreshArenaOpponents}
                   onChallengeArenaOpponent={game.challengeArenaOpponent}
                   onBuyArenaShopItem={game.buyArenaShopItem}
+                  onSetMysticRatio={game.setMysticRatio}
+                  onChallengeMysticTrial={game.challengeMysticTrial}
                 />
               )}
 
@@ -477,6 +486,27 @@ export default function App() {
               />
             )}
 
+            {/* v24 Truegold Crucible & 5-Segment Upgrade Modal (진금 승급 · 도가니) */}
+            {showTruegold && (
+              <TruegoldModal
+                state={game.state}
+                onClose={() => setShowTruegold(false)}
+                onRefineTruegold={game.refineTruegold}
+                onUpgradeSegment={game.upgradeTruegoldSegment}
+              />
+            )}
+
+            {/* v24 Goryeo Island Garden Modal (고려 별서 · 정원 꾸미기) */}
+            {showIsland && (
+              <IslandModal
+                state={game.state}
+                onClose={() => setShowIsland(false)}
+                onHarvestEssence={game.harvestIslandEssence}
+                onPlaceOrUpgradeDeco={game.placeOrUpgradeIslandDeco}
+                onClaimProsperityChest={game.claimIslandProsperityChest}
+              />
+            )}
+
             {/* v23 Royal Hunting Grounds & Spirit Beasts Modal (왕실 수렵장 · 영수) */}
             {showPets && (
               <PetModal
@@ -517,6 +547,10 @@ export default function App() {
                   setShowProfile(false);
                   setRankingsTab('power');
                 }}
+                onOpenTruegold={() => {
+                  setShowProfile(false);
+                  setShowTruegold(true);
+                }}
                 onUnlockOrEquipCastleSkin={game.unlockOrEquipCastleSkin}
               />
             )}
@@ -548,6 +582,10 @@ export default function App() {
                 onOpenPets={() => {
                   setShowFacilities(false);
                   setShowPets(true);
+                }}
+                onOpenTruegold={() => {
+                  setShowFacilities(false);
+                  setShowTruegold(true);
                 }}
               />
             )}

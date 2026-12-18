@@ -58,8 +58,27 @@ import {
   getPetFeedCost,
   getPetStarCost,
   rollPetRefinement,
+  TRUEGOLD_BUILDINGS,
+  TRUEGOLD_DAILY_REFINE_LIMIT,
+  TRUEGOLD_MAX_TIER,
+  TRUEGOLD_SEGMENTS_PER_TIER,
+  createInitialTruegoldState,
+  getTruegoldRefineCost,
+  getTruegoldSegmentCost,
+  ISLAND_DECOS,
+  ISLAND_PROSPERITY_LEVELS,
+  createInitialIslandState,
+  getIslandDecoCost,
+  getIslandBonuses,
+  MYSTIC_TRIAL_RATIOS,
+  MYSTIC_TRIAL_STAGES,
+  createInitialMysticTrialState,
 } from '../data/gameData';
 import type {
+  TruegoldBuildingId,
+  IslandDecoId,
+  MysticRatioId,
+  MysticTrialStageId,
   KhitanDefenseStrategy,
   MobilizationTask,
   MobilizationTaskKind,
@@ -259,6 +278,39 @@ function loadSavedState(): GameState {
               : [],
           }
         : { sessionStartedAt: Date.now(), claimedIndices: [] },
+      truegold: parsed.truegold
+        ? {
+            ...createInitialTruegoldState(),
+            ...parsed.truegold,
+            buildings: {
+              ...createInitialTruegoldState().buildings,
+              ...(parsed.truegold.buildings || {}),
+            },
+          }
+        : createInitialTruegoldState(),
+      island: parsed.island
+        ? {
+            ...createInitialIslandState(),
+            ...parsed.island,
+            slots:
+              Array.isArray(parsed.island.slots) && parsed.island.slots.length === 12
+                ? parsed.island.slots
+                : createInitialIslandState().slots,
+            claimedProsperityLevels: Array.isArray(parsed.island.claimedProsperityLevels)
+              ? parsed.island.claimedProsperityLevels
+              : [],
+          }
+        : createInitialIslandState(),
+      mysticTrial: parsed.mysticTrial
+        ? {
+            ...createInitialMysticTrialState(),
+            ...parsed.mysticTrial,
+            clearedStages: {
+              ...createInitialMysticTrialState().clearedStages,
+              ...(parsed.mysticTrial.clearedStages || {}),
+            },
+          }
+        : createInitialMysticTrialState(),
       wallGarrison: parsed.wallGarrison
         ? {
             ...createInitialWallGarrison(),
@@ -725,7 +777,8 @@ export function useGameState() {
       const now = Date.now();
       const buildTimeMult = (state.activeBuffs.build_speed || 0) > now ? 0.8 : 1.0;
       const vipBuildMult = 1 + getVipTier(state.vipLevel).buildSpeedPct / 100;
-      const techSpeed = (1 + (state.tech.gro_architecture || 0) * 0.08) * vipBuildMult;
+      const islandBuildMult = 1 + getIslandBonuses(state).buildSpeedPct / 100;
+      const techSpeed = (1 + (state.tech.gro_architecture || 0) * 0.08) * vipBuildMult * islandBuildMult;
       const sec =
         bs.level === 0
           ? Math.max(3, Math.round((def.initialBuildSec || 4) * buildTimeMult))
@@ -875,7 +928,8 @@ export function useGameState() {
         return prev;
       }
       const vipTrainMult = 1 + getVipTier(prev.vipLevel).trainSpeedPct / 100;
-      const logisticsMult = (1 + (prev.tech.gro_logistics || 0) * 0.1) * vipTrainMult;
+      const islandTrainMult = 1 + getIslandBonuses(prev).trainSpeedPct / 100;
+      const logisticsMult = (1 + (prev.tech.gro_logistics || 0) * 0.1) * vipTrainMult * islandTrainMult;
       const decreeTrainMult = (prev.activeBuffs.train_speed || 0) > Date.now() || (prev.activeBuffs.atk_boost || 0) > Date.now() ? 1.25 : 1.0;
       const baseSec = tierDef ? safeCount * tierDef.secPerUnit : safeCount * 0.6;
       const sec = Math.max(5, Math.round(baseSec / (logisticsMult * decreeTrainMult)));
@@ -992,7 +1046,8 @@ export function useGameState() {
         return prev;
       }
       const targetHeal = requestedCount ? Math.min(totalAvailable, Math.max(1, Math.floor(requestedCount))) : totalAvailable;
-      const medDiscount = Math.max(0.5, 1 - (prev.tech.gro_medicine || 0) * 0.08);
+      const islandHealBonus = getIslandBonuses(prev).healSpeedPct / 100;
+      const medDiscount = Math.max(0.4, 1 - (prev.tech.gro_medicine || 0) * 0.08 - islandHealBonus * 0.4);
       const cost = Math.max(1, Math.round(targetHeal * 5 * medDiscount));
       if (prev.resources.rice < cost) {
         showToast(`치료 미곡이 부족합니다 (${cost} 필요)`);
@@ -1101,7 +1156,8 @@ export function useGameState() {
         showToast('연구 자원이 부족합니다!');
         return prev;
       }
-      const scholarSpeed = 1 + (prev.tech.gro_scholar || 0) * 0.08;
+      const islandResearchMult = 1 + getIslandBonuses(prev).researchSpeedPct / 100;
+      const scholarSpeed = (1 + (prev.tech.gro_scholar || 0) * 0.08) * islandResearchMult;
       const sec = Math.max(8, Math.round((def.baseSec * (1 + lv * 0.35)) / scholarSpeed));
       sound.upgrade();
       showToast(`국자감 연구 시작: ${def.name} Lv.${lv + 1}`);
@@ -5365,6 +5421,342 @@ export function useGameState() {
     [showToast]
   );
 
+  // =========================================================================
+  // v24: 진금 승급 (Truegold Crucible & 5-Segment Upgrade)
+  // =========================================================================
+  const refineTruegold = useCallback(() => {
+    setState((prev) => {
+      const tg = prev.truegold || createInitialTruegoldState();
+      if (tg.dailyRefinesUsed >= TRUEGOLD_DAILY_REFINE_LIMIT) {
+        showToast('오늘의 진금 도가니 정련 횟수(5/5)를 모두 사용했습니다.');
+        return prev;
+      }
+      const cost = getTruegoldRefineCost(tg.dailyRefinesUsed);
+      if (
+        prev.resources.rice < cost.rice ||
+        prev.resources.wood < cost.wood ||
+        prev.resources.stone < cost.stone ||
+        prev.resources.iron < cost.iron
+      ) {
+        showToast('진금 정련에 필요한 자원이 부족합니다.');
+        return prev;
+      }
+      const roll = Math.random();
+      const mult: 1 | 2 | 3 = roll < 0.14 ? 3 : roll < 0.46 ? 2 : 1;
+      const baseYield = 6 + Math.floor(Math.random() * 5);
+      const amount = baseYield * mult;
+      if (mult >= 2) {
+        playFanfare();
+      } else {
+        playAnvilClang();
+      }
+      showToast(
+        mult >= 2
+          ? `진금 도가니 대성공 ×${mult}! 진금 결정 +${amount} 획득!`
+          : `진금 도가니 정련 완료! 진금 결정 +${amount} 획득`
+      );
+      return {
+        ...prev,
+        resources: {
+          ...prev.resources,
+          rice: prev.resources.rice - cost.rice,
+          wood: prev.resources.wood - cost.wood,
+          stone: prev.resources.stone - cost.stone,
+          iron: prev.resources.iron - cost.iron,
+        },
+        bag: {
+          ...prev.bag,
+          truegold_crystal: (prev.bag.truegold_crystal || 0) + amount,
+        },
+        truegold: {
+          ...tg,
+          dailyRefinesUsed: tg.dailyRefinesUsed + 1,
+          totalRefines: tg.totalRefines + 1,
+          lastRefinePopup: { amount, mult, timestamp: Date.now() },
+        },
+      };
+    });
+  }, [showToast]);
+
+  const upgradeTruegoldSegment = useCallback(
+    (buildingId: TruegoldBuildingId) => {
+      setState((prev) => {
+        const tg = prev.truegold || createInitialTruegoldState();
+        const cur = tg.buildings[buildingId] || { tier: 0, segment: 0 };
+        const def = TRUEGOLD_BUILDINGS.find((b) => b.id === buildingId);
+        if (!def) return prev;
+        if (cur.tier >= TRUEGOLD_MAX_TIER) {
+          showToast(`${def.name}은(는) 이미 최고 진금 ${TRUEGOLD_MAX_TIER}단입니다.`);
+          return prev;
+        }
+        const cost = getTruegoldSegmentCost(cur.tier, cur.segment);
+        const haveCrystals = prev.bag.truegold_crystal || 0;
+        if (haveCrystals < cost.crystals) {
+          showToast(`진금 결정이 부족합니다 (${cost.crystals}개 필요)`);
+          return prev;
+        }
+        if (
+          prev.resources.rice < cost.rice ||
+          prev.resources.wood < cost.wood ||
+          prev.resources.iron < cost.iron
+        ) {
+          showToast('진금 승급 자원이 부족합니다.');
+          return prev;
+        }
+        const nextSeg = cur.segment + 1;
+        const leveledUp = nextSeg >= TRUEGOLD_SEGMENTS_PER_TIER;
+        const nextState = leveledUp
+          ? { tier: cur.tier + 1, segment: 0 }
+          : { tier: cur.tier, segment: nextSeg };
+
+        if (leveledUp) {
+          playFanfare();
+          showToast(`${def.name} 진금 ${nextState.tier}단 승급 달성! 황금 휘장이 빛납니다!`);
+        } else {
+          playAnvilClang();
+          showToast(`${def.name} 진금 제련 (${nextState.segment}/${TRUEGOLD_SEGMENTS_PER_TIER})`);
+        }
+
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            rice: prev.resources.rice - cost.rice,
+            wood: prev.resources.wood - cost.wood,
+            iron: prev.resources.iron - cost.iron,
+          },
+          bag: {
+            ...prev.bag,
+            truegold_crystal: haveCrystals - cost.crystals,
+          },
+          truegold: {
+            ...tg,
+            buildings: {
+              ...tg.buildings,
+              [buildingId]: nextState,
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  // =========================================================================
+  // v24: 고려 별서 — 정원 꾸미기 (Goryeo Island Garden)
+  // =========================================================================
+  const harvestIslandEssence = useCallback(() => {
+    setState((prev) => {
+      const now = Date.now();
+      const island = prev.island || createInitialIslandState();
+      const bonus = getIslandBonuses(prev, now);
+      if (bonus.liveEssence <= 0) {
+        showToast('수확할 생명의 정수가 아직 모이지 않았습니다.');
+        return prev;
+      }
+      playCoinChime();
+      showToast(`생명의 샘에서 생명의 정수 +${bonus.liveEssence} 수확!`);
+      return {
+        ...prev,
+        bag: {
+          ...prev.bag,
+          life_essence: (prev.bag.life_essence || 0) + bonus.liveEssence,
+        },
+        island: {
+          ...island,
+          storedEssence: 0,
+          lastHarvestAt: now,
+        },
+      };
+    });
+  }, [showToast]);
+
+  const placeOrUpgradeIslandDeco = useCallback(
+    (slotIndex: number, decoId?: IslandDecoId) => {
+      setState((prev) => {
+        if (slotIndex < 0 || slotIndex >= 12) return prev;
+        const island = prev.island || createInitialIslandState();
+        const slots = [...island.slots];
+        const existing = slots[slotIndex];
+        const targetDecoId = existing ? existing.decoId : decoId;
+        if (!targetDecoId) return prev;
+        const def = ISLAND_DECOS[targetDecoId];
+        if (!def) return prev;
+
+        const nextLevel = existing ? existing.level + 1 : 1;
+        if (nextLevel > def.maxLevel) {
+          showToast(`${def.name}은(는) 이미 최고 레벨(Lv.${def.maxLevel})입니다.`);
+          return prev;
+        }
+        const cost = getIslandDecoCost(targetDecoId, nextLevel);
+        const haveEssence = prev.bag.life_essence || 0;
+        if (haveEssence < cost) {
+          showToast(`생명의 정수가 부족합니다 (${cost} 필요)`);
+          return prev;
+        }
+
+        slots[slotIndex] = { slotIndex, decoId: targetDecoId, level: nextLevel };
+        playWoodClick();
+        showToast(
+          existing
+            ? `${def.name} Lv.${nextLevel} 강화 완료! (${def.buffLabel} +${def.buffPerLevel * nextLevel}%)`
+            : `${def.name} 배치 완료! (${def.buffLabel} +${def.buffPerLevel}%)`
+        );
+        return {
+          ...prev,
+          bag: {
+            ...prev.bag,
+            life_essence: haveEssence - cost,
+          },
+          island: {
+            ...island,
+            slots,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  const claimIslandProsperityChest = useCallback(
+    (level: number) => {
+      setState((prev) => {
+        const island = prev.island || createInitialIslandState();
+        const bonus = getIslandBonuses(prev);
+        const ms = ISLAND_PROSPERITY_LEVELS.find((m) => m.level === level);
+        if (!ms) return prev;
+        if (bonus.prosperityLevel < level) {
+          showToast(`별서 번영도 Lv.${level} 달성 후 수령할 수 있습니다.`);
+          return prev;
+        }
+        if (island.claimedProsperityLevels.includes(level)) {
+          return prev;
+        }
+        playFanfare();
+        showToast(`별서 번영도 Lv.${level} 보상 수령! 은병 +${ms.eunbyeong} · 진금 +${ms.truegold}`);
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + ms.eunbyeong,
+          },
+          bag: {
+            ...prev.bag,
+            life_essence: (prev.bag.life_essence || 0) + ms.lifeEssence,
+            truegold_crystal: (prev.bag.truegold_crystal || 0) + ms.truegold,
+          },
+          island: {
+            ...island,
+            claimedProsperityLevels: [...island.claimedProsperityLevels, level],
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
+  // =========================================================================
+  // v24: 신비의 시련 (Mystic Trial — 3rd Tab in ConquestView)
+  // =========================================================================
+  const setMysticRatio = useCallback((ratioId: MysticRatioId) => {
+    setState((prev) => {
+      const mt = prev.mysticTrial || createInitialMysticTrialState();
+      return {
+        ...prev,
+        mysticTrial: {
+          ...mt,
+          selectedRatio: ratioId,
+        },
+      };
+    });
+  }, []);
+
+  const challengeMysticTrial = useCallback(
+    (stageId: MysticTrialStageId, ratioId: MysticRatioId) => {
+      setState((prev) => {
+        const mt = prev.mysticTrial || createInitialMysticTrialState();
+        const stage = MYSTIC_TRIAL_STAGES.find((s) => s.id === stageId);
+        const ratio = MYSTIC_TRIAL_RATIOS.find((r) => r.id === ratioId) || MYSTIC_TRIAL_RATIOS[0];
+        if (!stage) return prev;
+        if (mt.attemptsLeft <= 0) {
+          showToast('오늘의 신비의 시련 도전 횟수를 모두 사용했습니다.');
+          return prev;
+        }
+
+        const livingTotal =
+          (prev.troops.infantry?.count || 0) +
+          (prev.troops.cavalry?.count || 0) +
+          (prev.troops.archer?.count || 0);
+        const trialPool = Math.max(280, livingTotal);
+        const infCount = Math.round(trialPool * ratio.infantry);
+        const cavCount = Math.round(trialPool * ratio.cavalry);
+        const arcCount = Math.max(10, trialPool - infCount - cavCount);
+
+        const sim = simulateKingshotExpeditionBattle({
+          state: prev,
+          allyHeroes: prev.squad.slice(0, 3),
+          allyTroops: { infantry: infCount, cavalry: cavCount, archer: arcCount },
+          enemyTroops: stage.enemyTroops,
+          enemyStatMult: stage.enemyStatMult,
+          seed: Date.now() & 0xffff,
+        });
+
+        const victory = sim.result === 'victory';
+        const enemyRemaining = Math.max(0, sim.enemyStartTroops - sim.enemyKilled);
+
+        if (victory) {
+          playFanfare();
+          showToast(
+            `신비의 시련 [${stage.name}] 돌파! 영수 사료 +${stage.rewards.petFood} · 진금 +${stage.rewards.truegold}`
+          );
+        } else {
+          sound.drum();
+          showToast(`[${stage.name}] 시련 실패 — 병종 비율이나 진금·영수를 강화해 보세요!`);
+        }
+
+        return {
+          ...prev,
+          bag: victory
+            ? {
+                ...prev.bag,
+                pet_food: (prev.bag.pet_food || 0) + stage.rewards.petFood,
+                pet_seal: (prev.bag.pet_seal || 0) + stage.rewards.petSeal,
+                truegold_crystal: (prev.bag.truegold_crystal || 0) + stage.rewards.truegold,
+                life_essence: (prev.bag.life_essence || 0) + stage.rewards.lifeEssence,
+              }
+            : prev.bag,
+          mysticTrial: {
+            ...mt,
+            selectedRatio: ratioId,
+            attemptsLeft: Math.max(0, mt.attemptsLeft - 1),
+            clearedStages: {
+              ...mt.clearedStages,
+              [stageId]: victory ? (mt.clearedStages[stageId] || 0) + 1 : mt.clearedStages[stageId] || 0,
+            },
+            lastBattle: {
+              stageId,
+              stageName: stage.name,
+              ratioId,
+              victory,
+              totalRounds: sim.totalRounds,
+              allyStart: sim.allyStartTroops,
+              allySurviving: sim.allySurviving,
+              enemyStart: sim.enemyStartTroops,
+              enemyRemaining,
+              enemyKilled: sim.enemyKilled,
+              cavalryFlanks: sim.cavalryFlanks,
+              counterTriggers: sim.counterTriggers,
+              roundLogs: sim.roundLogs,
+              rewards: victory ? stage.rewards : undefined,
+              timestamp: Date.now(),
+            },
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
@@ -5481,6 +5873,13 @@ export function useGameState() {
     refreshMobilizationTask,
     completeMobilizationTask,
     claimMobilizationMilestone,
+    refineTruegold,
+    upgradeTruegoldSegment,
+    harvestIslandEssence,
+    placeOrUpgradeIslandDeco,
+    claimIslandProsperityChest,
+    setMysticRatio,
+    challengeMysticTrial,
     toggleSound,
     resetGame,
   };

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { HandHelping, HeartPulse, Minus, Plus, X } from 'lucide-react';
-import { formatNum } from '../data/gameData';
+import { formatNum, getIslandBonuses, getTruegoldBonuses } from '../data/gameData';
 import type { GameState, TroopClass } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -28,13 +28,15 @@ export const HospitalModal: React.FC<HospitalModalProps> = ({
   const troopsList = Object.values(state.troops);
   const totalWounded = troopsList.reduce((acc, t) => acc + t.injured, 0);
   const hospitalLv = state.buildings.hyeminguk?.level || 0;
-  const capacity = 500 + hospitalLv * 150 + (state.tech.gro_medicine || 0) * 60;
+  const tgHospitalCap = getTruegoldBonuses(state).hospitalCap;
+  const islandHealPct = getIslandBonuses(state).healSpeedPct;
+  const capacity = 500 + hospitalLv * 150 + (state.tech.gro_medicine || 0) * 60 + tgHospitalCap;
   const fillPct = Math.min(100, (totalWounded / Math.max(1, capacity)) * 100);
 
   const [healQty, setHealQty] = useState<number>(Math.max(1, totalWounded));
   const effectiveQty = totalWounded > 0 ? Math.min(Math.max(1, healQty), totalWounded) : 0;
 
-  const medDiscount = Math.max(0.5, 1 - (state.tech.gro_medicine || 0) * 0.08);
+  const medDiscount = Math.max(0.4, 1 - (state.tech.gro_medicine || 0) * 0.08 - (islandHealPct / 100) * 0.4);
   const riceCost = effectiveQty > 0 ? Math.max(1, Math.round(effectiveQty * 5 * medDiscount)) : 0;
   const canAfford = state.resources.rice >= riceCost;
 

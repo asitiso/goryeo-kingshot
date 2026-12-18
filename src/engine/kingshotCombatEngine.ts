@@ -1,4 +1,4 @@
-import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats, getPetCombatBonuses } from '../data/gameData';
+import { CASTLE_SKINS, HEROES, TECH_TREE, getAllianceTechBonuses, getHeroStats, getIslandBonuses, getPetCombatBonuses, getTruegoldBonuses } from '../data/gameData';
 import type { GameState, GovernorGearSlot, HeroGearSlot, RallyJoiner } from '../types';
 
 export type ExpeditionTroopType = 'infantry' | 'cavalry' | 'archer';
@@ -158,6 +158,18 @@ export function computeExpeditionAccountStats(state: GameState, heroIds: string[
   lethalityBonus += petBonuses.lethalityPct / 100;
   defBonus += petBonuses.defPct / 100;
   hpBonus += petBonuses.hpPct / 100;
+
+  // v24: Truegold (진금 승급) + Goryeo Island (고려 별서) permanent combat buffs
+  const tgBonuses = getTruegoldBonuses(state);
+  atkBonus += tgBonuses.atkPct / 100;
+  lethalityBonus += tgBonuses.lethalityPct / 100;
+  defBonus += tgBonuses.defPct / 100;
+  hpBonus += tgBonuses.hpPct / 100;
+
+  const islandBonuses = getIslandBonuses(state);
+  atkBonus += islandBonuses.atkPct / 100;
+  lethalityBonus += islandBonuses.lethalityPct / 100;
+  hpBonus += islandBonuses.hpPct / 100;
 
   // v22: Alliance Tech combat bonuses + captured Sanctuary buffs
   const alTech = getAllianceTechBonuses(state);

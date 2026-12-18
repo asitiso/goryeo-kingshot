@@ -7,6 +7,7 @@ import {
   formatSec,
   getBuildingUpgradeCost,
   getBuiltCount,
+  getTruegoldBonuses,
 } from '../data/gameData';
 import type { BuildingId, GameState } from '../types';
 import { AssetImg } from './AssetImg';
@@ -47,6 +48,7 @@ export const FacilityOverviewModal: React.FC<{
   onOpenGarrison: () => void;
   onOpenEmbassy: () => void;
   onOpenPets?: () => void;
+  onOpenTruegold?: () => void;
 }> = ({
   state,
   onClose,
@@ -56,6 +58,7 @@ export const FacilityOverviewModal: React.FC<{
   onOpenGarrison,
   onOpenEmbassy,
   onOpenPets,
+  onOpenTruegold,
 }) => {
   const [cat, setCat] = useState<'core' | 'military' | 'production'>('core');
   const [now, setNow] = useState(Date.now());
@@ -154,8 +157,28 @@ export const FacilityOverviewModal: React.FC<{
           })}
         </div>
 
-        {/* v22/v23 Embassy & Royal Pets Quick Strip */}
+        {/* v22/v23/v24 Truegold, Royal Pets & Embassy Quick Strip */}
         <div className="px-3 pt-2 bg-[#efe0be] shrink-0 space-y-1.5">
+          {onOpenTruegold && (
+            <button
+              data-testid="facility-open-truegold"
+              onClick={() => {
+                sound.tap();
+                onOpenTruegold();
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-gradient-to-b from-[#fff09a] via-[#f0b429] to-[#c4760a] border-2 border-[#6e3f04] text-[#2e1603] text-[11px] font-black flex items-center justify-between cursor-pointer shadow-sm"
+            >
+              <span className="flex items-center gap-1.5">
+                <Zap className="w-4 h-4 text-[#6e3f04]" />
+                <span>진금 승급 · 진금 도가니 정련</span>
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md bg-[#4a2605] text-[#ffe478] text-[9.5px]">
+                {getTruegoldBonuses(state).gwanaTier > 0
+                  ? `관아 진금 ${getTruegoldBonuses(state).gwanaTier}단`
+                  : '5분할 승급'}
+              </span>
+            </button>
+          )}
           {onOpenPets && (
             <button
               data-testid="facility-open-pets"
