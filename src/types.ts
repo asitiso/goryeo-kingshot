@@ -458,6 +458,20 @@ export interface MailEntry {
     enemyLightWounded?: number;
     enemyHeavyWounded?: number;
     heroDamages?: Record<string, number>;
+    formulaAnalysis?: {
+      totalRounds: number;
+      skillMod: number;
+      counterTriggers: number;
+      cavalryFlanks: number;
+      joinerSkillsApplied?: string[];
+      roundLogs: string[];
+      troopStatSummary?: {
+        atkPct: number;
+        lethalityPct: number;
+        defPct: number;
+        hpPct: number;
+      };
+    };
   };
 }
 
@@ -507,6 +521,7 @@ export interface RallyJoiner {
   name: string;
   allianceTag: string;
   troops: number;
+  heroId?: string;
   joinedAt: number;
 }
 

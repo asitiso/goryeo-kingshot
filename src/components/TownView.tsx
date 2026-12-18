@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Coins, Flame, HeartPulse, Info, Landmark, MessageCircle, Moon, ScrollText, Shield, Skull, Sparkles, Sun, Sunset, Swords, Users, Zap,
 } from 'lucide-react';
@@ -294,6 +294,7 @@ export const TownView: React.FC<TownViewProps> = ({
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [questCollapsed, setQuestCollapsed] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [rapidFireUi, setRapidFireUi] = useState<{ active: number; cd: number }>({ active: 0, cd: 0 });
   const [floatingJoy, setFloatingJoy] = useState<{ active: boolean; originX: number; originY: number; dx: number; dy: number }>({
     active: false, originX: 0, originY: 0, dx: 0, dy: 0,
   });
@@ -422,7 +423,7 @@ export const TownView: React.FC<TownViewProps> = ({
   const simRef = useRef({
     waveNum: state.defenseWave, mode: combatMode as UnifiedCombatMode,
     gateHp: 1100, gateMaxHp: 1100, specialQueue: [] as EnemyKind[],
-    spawnTimer: 0.45, watchtowerCd: 0.5,
+    spawnTimer: 0.45, watchtowerCd: 0.5, wallCannonCd: 1.1, rapidFireTimer: 0, rapidFireCd: 0, emergencyHealCd: 0,
     kills: 0, waveKills: 0, tigerDamage: 0, lootRice: 0, lootEun: 0, shake: 0, nextId: 1,
     heroes: [] as LiveHero[], guards: [] as LiveGuard[], enemies: [] as LiveEnemy[],
     projectiles: [] as LiveProjectile[], loots: [] as LiveLoot[], floats: [] as LiveFloatText[], vfx: [] as LiveVfx[],
@@ -683,6 +684,23 @@ export const TownView: React.FC<TownViewProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
+  const triggerGovernorRapidFire = useCallback(() => {
+    const sim = simRef.current;
+    if (sim.rapidFireCd > 0) return false;
+    sim.rapidFireTimer = 5.0;
+    sim.rapidFireCd = 12.0;
+    sound.skill();
+    const leader = sim.heroes.find((h) => h.isLeader) || sim.heroes[0];
+    if (leader) {
+      leader.speech = '성주 속사 연발!';
+      leader.speechTimer = 2.4;
+      sim.vfx.push({ id: sim.nextId++, kind: 'ring', x: leader.x, y: leader.y, radius: 130, color: '#ffe066', age: 0, maxAge: 0.65 });
+      sim.floats.push({ id: sim.nextId++, x: leader.x, y: leader.y - 42, text: '성주 속사 연발! (3연사 · 공속 2배)', color: '#ffe478', size: 17, age: 0, isCrit: true });
+    }
+    setRapidFireUi({ active: 5, cd: 12 });
+    setBannerText('성주 속사 연발 발동! 5초간 화살 3연사 + 공속 2배');
+    return true;
+  }, []);
   // 60fps Relentless Non-Stop Combat Loop on Transparent Valley Canvas
   useEffect(() => {
     let rafId = 0;
@@ -701,8 +719,11 @@ export const TownView: React.FC<TownViewProps> = ({
 
       if (sim.shake > 0) sim.shake = Math.max(0, sim.shake - rawDt * 28);
 
-      const wallLv = stateRef.current.buildings.wall?.level ?? 0;
       const wtLv = stateRef.current.buildings.watchtower?.level ?? 0;
+      const wallLv = stateRef.current.buildings.wall?.level ?? 0;
+      if (sim.rapidFireTimer > 0) sim.rapidFireTimer = Math.max(0, sim.rapidFireTimer - dt);
+      if (sim.rapidFireCd > 0) sim.rapidFireCd = Math.max(0, sim.rapidFireCd - dt);
+      if (sim.emergencyHealCd > 0) sim.emergencyHealCd = Math.max(0, sim.emergencyHealCd - dt);
 
       // RELENTLESS NON-STOP ENEMY SPAWNER (Zero dead air!)
       sim.spawnTimer -= dt;
@@ -745,6 +766,26 @@ export const TownView: React.FC<TownViewProps> = ({
         }
       }
 
+      // Wall Bastion / Fire Cannon (화통 포대) fires fiery bolts once wall Lv.1+
+      if (wallLv > 0) {
+        sim.wallCannonCd -= dt;
+        if (sim.wallCannonCd <= 0 && sim.enemies.length > 0) {
+          const target = sim.enemies.reduce((best, e) => (e.hp > best.hp ? e : best), sim.enemies[0]);
+          const sx = 445, sy = 10;
+          const dist = Math.max(1, Math.hypot(target.x - sx, target.y - sy));
+          sim.projectiles.push({
+            id: sim.nextId++,
+            kind: 'fire_arrow',
+            x: sx, y: sy,
+            vx: ((target.x - sx) / dist) * 390,
+            vy: ((target.y - sy) / dist) * 390,
+            dmg: 38 + wallLv * 14, color: '#ff8b2b', life: 1.7,
+            trail: [{ x: sx, y: sy }],
+          });
+          sim.wallCannonCd = Math.max(1.15, 2.2 - wallLv * 0.1);
+        }
+      }
+
       // Heroes march out and crush enemies
       sim.heroes.forEach((h) => {
         if (h.swingAnim > 0) h.swingAnim = Math.max(0, h.swingAnim - dt);
@@ -754,7 +795,13 @@ export const TownView: React.FC<TownViewProps> = ({
           h.speechTimer = 2.6;
         }
         if (h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.05 * dt);
-        h.atkCd -= dt;
+        if (h.isLeader && h.hp > 0 && h.hp < h.maxHp * 0.3 && sim.emergencyHealCd <= 0) {
+          h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.38);
+          sim.emergencyHealCd = 14;
+          sim.vfx.push({ id: sim.nextId++, kind: 'heal', x: h.x, y: h.y, radius: 75, color: '#56e86b', age: 0, maxAge: 0.55 });
+          sim.floats.push({ id: sim.nextId++, x: h.x, y: h.y - 34, text: '긴급 회복!', color: '#7bf28a', size: 16, age: 0, isCrit: true });
+        }
+        h.atkCd -= dt * (h.isLeader && sim.rapidFireTimer > 0 ? 2.0 : 1.0);
         h.rage = Math.min(100, h.rage + dt * 7.5);
         if (autoSkillRef.current && h.rage >= 100 && sim.enemies.length > 0) castHeroSkill(h.id);
 
@@ -776,19 +823,24 @@ export const TownView: React.FC<TownViewProps> = ({
               const d = Math.hypot(e.x - h.x, e.y - h.y);
               if (d < nearD) { nearD = d; nearE = e; }
             }
-            if (nearD <= h.range * 1.15) {
-              h.atkCd = h.isRanged ? 0.8 : 0.68;
+            const rapidOn = h.isLeader && sim.rapidFireTimer > 0;
+            if (nearD <= Math.max(h.range * 1.15, 195)) {
+              h.atkCd = (h.isRanged ? 0.8 : 0.68) * (rapidOn ? 0.5 : 1);
               h.swingAnim = 0.26;
               h.rage = Math.min(100, h.rage + 14);
               const lDist = Math.max(1, nearD);
               h.lungeDirX = (nearE.x - h.x) / lDist;
               h.lungeDirY = (nearE.y - h.y) / lDist;
-              if (h.isRanged) {
-                sim.projectiles.push({
-                  id: sim.nextId++, kind: 'fire_arrow', x: h.x, y: h.y - 6,
-                  vx: ((nearE.x - h.x) / lDist) * 440, vy: ((nearE.y - h.y) / lDist) * 440,
-                  dmg: h.atk, color: '#ff8b2b', life: 1.4, trail: [{ x: h.x, y: h.y - 6 }],
-                });
+              if (h.isRanged || rapidOn) {
+                const baseAng = Math.atan2(nearE.y - h.y, nearE.x - h.x);
+                const angles = rapidOn ? [baseAng - 0.16, baseAng, baseAng + 0.16] : [baseAng];
+                for (const ang of angles) {
+                  sim.projectiles.push({
+                    id: sim.nextId++, kind: 'fire_arrow', x: h.x, y: h.y - 6,
+                    vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460,
+                    dmg: rapidOn ? Math.round(h.atk * 0.92) : h.atk, color: rapidOn ? '#ffe066' : '#ff8b2b', life: 1.4, trail: [{ x: h.x, y: h.y - 6 }],
+                  });
+                }
               } else {
                 const dmg = Math.round(h.atk * 1.1);
                 nearE.hp -= dmg; nearE.hitFlash = 0.16;
@@ -1083,16 +1135,20 @@ export const TownView: React.FC<TownViewProps> = ({
             l.vy = -Math.abs(l.vy) * 0.32;
             l.vx *= 0.6;
           }
-          if (l.age > 0.65) l.flyingToHud = true;
+          const govHero = sim.heroes.find((hh) => hh.isLeader) || sim.heroes[0];
+          const distToGov = govHero ? Math.hypot(govHero.x - l.x, govHero.y - l.y) : 999;
+          if (distToGov < 185 || l.age > 1.65) l.flyingToHud = true;
         } else {
-          const targetX = W * 0.5;
-          const targetY = -30;
+          const govHero = sim.heroes.find((hh) => hh.isLeader) || sim.heroes[0];
+          const targetX = govHero ? govHero.x : W * 0.5;
+          const targetY = govHero ? govHero.y - 8 : H * 0.4;
           const dx = targetX - l.x, dy = targetY - l.y;
           const dist = Math.max(1, Math.hypot(dx, dy));
-          l.x += (dx / dist) * 560 * dt;
-          l.y += (dy / dist) * 560 * dt;
-          if (dist < 40 || l.age > 2.1) {
+          l.x += (dx / dist) * 520 * dt;
+          l.y += (dy / dist) * 520 * dt;
+          if (dist < 28 || l.age > 3.2) {
             if (l.kind === 'eun') sim.lootEun += l.amount; else sim.lootRice += l.amount;
+            sim.floats.push({ id: sim.nextId++, x: targetX, y: targetY - 22, text: (l.kind === 'eun' ? '은병 +' : '자원 +') + l.amount, color: '#ffe478', size: 12, age: 0 });
             continue;
           }
         }
@@ -1251,9 +1307,9 @@ export const TownView: React.FC<TownViewProps> = ({
           ctx.font = '900 11px "Maplestory", sans-serif';
           ctx.textAlign = 'center';
           ctx.lineWidth = 3; ctx.strokeStyle = '#2b1506';
-          ctx.strokeText('👑 ' + e.name, e.x, by - 5);
+          ctx.strokeText('[보스] ' + e.name, e.x, by - 5);
           ctx.fillStyle = '#ffe066';
-          ctx.fillText('👑 ' + e.name, e.x, by - 5);
+          ctx.fillText('[보스] ' + e.name, e.x, by - 5);
         }
         ctx.restore();
       }
@@ -1277,6 +1333,19 @@ export const TownView: React.FC<TownViewProps> = ({
 
         if (h.isLeader) {
           const joyActive = joyRef.current.active;
+          const rapidOn = sim.rapidFireTimer > 0;
+          ctx.save();
+          const atkRange = Math.max(h.range, 165);
+          ctx.strokeStyle = rapidOn ? 'rgba(255, 224, 92, 0.78)' : joyActive ? 'rgba(255, 224, 110, 0.42)' : 'rgba(255, 224, 110, 0.24)';
+          ctx.fillStyle = rapidOn ? 'rgba(255, 217, 94, 0.11)' : 'rgba(255, 224, 120, 0.04)';
+          ctx.lineWidth = rapidOn ? 2.6 : 1.8;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.ellipse(drawX, footY, atkRange, atkRange * 0.46, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
           const pulse = Math.sin(nowTs * 0.01) * 2.5;
           ctx.save();
           ctx.strokeStyle = joyActive ? '#ffe46b' : 'rgba(255, 224, 102, 0.85)';
@@ -1471,6 +1540,7 @@ export const TownView: React.FC<TownViewProps> = ({
           kills: sim.kills,
           heroRages: sim.heroes.map((h) => ({ id: h.id, name: h.name, assetKey: h.assetKey, rarity: h.rarity, skillName: h.skillName, rage: Math.round(h.rage) })),
         });
+        setRapidFireUi({ active: Math.ceil(sim.rapidFireTimer), cd: Math.ceil(sim.rapidFireCd) });
       }
       rafId = requestAnimationFrame(tick);
     };
@@ -3087,18 +3157,24 @@ export const TownView: React.FC<TownViewProps> = ({
         <div className="flex items-end gap-1.5">
           <div className="h-[26px] px-1 rounded-full bg-[#361e0c]/90 border border-[#d4a254] shadow-md flex items-center gap-0.5">
             <button
+              data-testid="town-rapid-fire-skill-btn"
               onClick={() => {
-                sound.tap();
+                const fired = triggerGovernorRapidFire();
+                if (!fired) sound.tap();
                 setSkillsOpen((v) => !v);
               }}
               className={
                 'relative h-[20px] px-1.5 rounded-full text-[8.5px] font-black flex items-center gap-0.5 cursor-pointer transition-colors ' +
-                (skillsOpen ? 'bg-[#ffd95e] text-[#361c04]' : 'text-[#fff3d1]')
+                (rapidFireUi.active > 0
+                  ? 'bg-[#ffe066] text-[#361c04] ring-1 ring-white'
+                  : skillsOpen
+                  ? 'bg-[#ffd95e] text-[#361c04]'
+                  : 'text-[#fff3d1]')
               }
-              title="영웅 필살기 토큰 펼치기/접기"
+              title="성주 속사 연발 (5초간 3연사·공속 2배) & 영웅 필살기"
             >
               <Sparkles className="w-2.5 h-2.5" />
-              <span>스킬</span>
+              <span>{rapidFireUi.active > 0 ? '속사 ' + rapidFireUi.active + 's' : rapidFireUi.cd > 0 ? '스킬 ' + rapidFireUi.cd + 's' : '스킬'}</span>
               {hudSnap.heroRages.some((h) => h.rage >= 100) && !skillsOpen && (
                 <span className="w-1.5 h-1.5 rounded-full bg-[#56e86b] animate-pulse" />
               )}

@@ -221,6 +221,80 @@ export const MailModal: React.FC<{
           </div>
         </div>
 
+        {/* v21: Kingshot Expedition Formula & Round Analysis */}
+        {b.formulaAnalysis && (
+          <div
+            data-testid="battle-report-formula-analysis"
+            className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black text-[#3b200a]">전투 공식 · 라운드 분석</span>
+              <span className="px-2 py-0.5 rounded-full bg-[#3b200a] text-[#ffd966] text-[9.5px] font-black">
+                {b.formulaAnalysis.totalRounds}라운드 종료
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              <div className="rounded-xl p-1.5 bg-[#f5e7c8] border border-[#cfa868] text-center">
+                <div className="text-[9px] font-bold text-[#7c5c39]">적용 스킬 계수</div>
+                <div className="text-[12px] font-black text-[#8f4c06] mt-0.5">×{b.formulaAnalysis.skillMod.toFixed(2)}</div>
+              </div>
+              <div className="rounded-xl p-1.5 bg-[#e6f5ea] border border-[#8ac48f] text-center">
+                <div className="text-[9px] font-bold text-[#27663b]">상성 추가 피해</div>
+                <div className="text-[11px] font-black text-[#1d6e3a] mt-0.5">+10% · {b.formulaAnalysis.counterTriggers}회</div>
+              </div>
+              <div className="rounded-xl p-1.5 bg-[#fff0d4] border border-[#e09d36] text-center">
+                <div className="text-[9px] font-bold text-[#8a4f0a]">기병 후열 돌파</div>
+                <div className="text-[11px] font-black text-[#b54708] mt-0.5">발동 {b.formulaAnalysis.cavalryFlanks}회</div>
+              </div>
+            </div>
+
+            {b.formulaAnalysis.troopStatSummary && (
+              <div className="grid grid-cols-4 gap-1 text-center rounded-xl bg-[#f7ebd1] border border-[#d6b67c] p-1.5">
+                <div>
+                  <div className="text-[8.5px] font-bold text-[#7c5c39]">공격력</div>
+                  <div className="text-[10px] font-black text-[#3b200a]">{b.formulaAnalysis.troopStatSummary.atkPct}%</div>
+                </div>
+                <div>
+                  <div className="text-[8.5px] font-bold text-[#7c5c39]">살상력</div>
+                  <div className="text-[10px] font-black text-[#a8291e]">{b.formulaAnalysis.troopStatSummary.lethalityPct}%</div>
+                </div>
+                <div>
+                  <div className="text-[8.5px] font-bold text-[#7c5c39]">방어력</div>
+                  <div className="text-[10px] font-black text-[#1d6e3a]">{b.formulaAnalysis.troopStatSummary.defPct}%</div>
+                </div>
+                <div>
+                  <div className="text-[8.5px] font-bold text-[#7c5c39]">체력</div>
+                  <div className="text-[10px] font-black text-[#26588c]">{b.formulaAnalysis.troopStatSummary.hpPct}%</div>
+                </div>
+              </div>
+            )}
+
+            {b.formulaAnalysis.joinerSkillsApplied && b.formulaAnalysis.joinerSkillsApplied.length > 0 && (
+              <div className="rounded-xl px-2 py-1.5 bg-[#f2e2be] border border-[#cfa868] text-[9.5px] font-bold text-[#5c3614]">
+                <span className="font-black text-[#8f4c06]">합류자 1스킬 적용: </span>
+                {b.formulaAnalysis.joinerSkillsApplied.join(', ')}
+              </div>
+            )}
+
+            {b.formulaAnalysis.roundLogs.length > 0 && (
+              <div className="space-y-1 pt-0.5">
+                <div className="text-[9.5px] font-black text-[#6a4826]">라운드별 교전 기록</div>
+                <div className="space-y-1">
+                  {b.formulaAnalysis.roundLogs.map((log, i) => (
+                    <div
+                      key={i}
+                      className="text-[9.5px] font-bold text-[#4a2b0f] bg-[#f7ebd1] border border-[#dcc089] rounded-lg px-2 py-1 leading-snug"
+                    >
+                      {log}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Loot Icon Grid + Claim Button */}
         <div className="rounded-2xl p-2.5 bg-[#fff9eb] border-2 border-[#c8a368] shadow-sm">
           <div className="flex items-center justify-between mb-2">

@@ -1,268 +1,709 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, Clock, Gift, RefreshCw, Shield, ShoppingBag, Skull, Sparkles, Swords, Trophy, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  Clock,
+  Coins,
+  Crown,
+  FastForward,
+  Flame,
+  Gift,
+  RefreshCw,
+  Shield,
+  Skull,
+  Sparkles,
+  Swords,
+  Trophy,
+  X,
+  Zap,
+} from 'lucide-react';
 import { getCanvasImage, getHeroBattleSpriteKey, preloadBattleAssets } from '../assets';
-import { ARENA_SHOP_ITEMS, CONQUEST_STAGES, HEROES, HERO_LIST, formatNum, generateArenaOpponents, getHeroStats } from '../data/gameData';
-import type { GameState } from '../types';
-import { AssetImg } from './AssetImg';
+import {
+  ARENA_SHOP_ITEMS,
+  CONQUEST_STAGES,
+  HEROES,
+  HERO_LIST,
+  formatNum,
+  generateArenaOpponents,
+  getHeroStats,
+} from '../data/gameData';
+import type { ArenaOpponent, GameState, TroopClass } from '../types';
 import { sound } from '../engine/sound';
+import { AssetImg } from './AssetImg';
 
 interface ConquestViewProps {
   state: GameState;
   onToggleSquad: (heroId: string) => void;
-  onStageWin: (stageId: number, rewardRice: number, rewardXp: number, rewardEun: number) => void;
+  onSetSquadSlot?: (slotIndex: number, heroId: string) => void;
+  onStageWin: (stageNum: number, rewardRice: number, rewardXp: number, rewardEun: number) => void;
   onArenaWin: (newRank: number, rewardEun: number, points: number) => void;
-  onClaimIdle?: (rice: number, wood: number, xpBooks: number, eunbyeong: number) => void;
+  onClaimIdle: (rice: number, wood: number, xpBooks: number, eunbyeong: number) => void;
   onRefreshArenaOpponents: () => void;
-  onChallengeArenaOpponent: (opponentId: string) => { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null;
+  onChallengeArenaOpponent: (
+    opponentId: string,
+    forcedWon?: boolean
+  ) => { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null;
   onBuyArenaShopItem: (itemId: string) => void;
 }
 
-interface BattleRequest {
-  mode: 'stage' | 'arena';
-  stageNum?: number;
-  title: string;
-  enemyName: string;
-  enemyPower: number;
-  onWin: () => void;
+/**
+ * Exact Kingshot 5-Slot Conquest Formation:
+ *   0: FL (전열 좌) — 2인 압박 (faces Enemy FL + BL)
+ *   1: FR (전열 우) — 3인 집중 압박 (faces Enemy FL/FR/BM/BR — tank anchor!)
+ *   2: BL (후열 좌)
+ *   3: BM (후열 중)
+ *   4: BR (후열 우) — backline sniper priority #1 (BR -> BM -> BL)
+ */
+const SLOT_META = [
+  { idx: 0, code: 'FL', label: '전열 좌', badge: '2인 압박', badgeStyle: 'bg-[#f5d89a] text-[#6e3d05] border-[#c88d2c]', laneHint: '적 FL 집중' },
+  { idx: 1, code: 'FR', label: '전열 우', badge: '3인 집중 압박', badgeStyle: 'bg-[#f7c4bc] text-[#8f1d14] border-[#c94a3c]', laneHint: '탱커 핵심 · 적 FR 집중' },
+  { idx: 2, code: 'BL', label: '후열 좌', badge: '적 FL 지원', badgeStyle: 'bg-[#e6d5b3] text-[#5c3b1a] border-[#bfa06a]', laneHint: 'FL과 협공' },
+  { idx: 3, code: 'BM', label: '후열 중', badge: '적 FR 지원', badgeStyle: 'bg-[#e6d5b3] text-[#5c3b1a] border-[#bfa06a]', laneHint: 'FR과 협공' },
+  { idx: 4, code: 'BR', label: '후열 우', badge: '저격 1순위', badgeStyle: 'bg-[#e8d2f5] text-[#5d2687] border-[#9d67c7]', laneHint: 'BR→BM→BL 타격' },
+] as const;
+
+// Canvas positions for 360x212 battlefield (left = Allies, right = Enemies)
+const ALLY_POS = [
+  { x: 118, y: 110 }, // 0: FL (전열 좌 - upper front)
+  { x: 124, y: 158 }, // 1: FR (전열 우 - lower front, 3-man pressure anchor)
+  { x: 46, y: 94 },   // 2: BL (후열 좌)
+  { x: 52, y: 134 },  // 3: BM (후열 중)
+  { x: 48, y: 174 },  // 4: BR (후열 우)
+];
+
+const ENEMY_POS = [
+  { x: 242, y: 110 }, // 0: Enemy FL
+  { x: 236, y: 158 }, // 1: Enemy FR
+  { x: 314, y: 94 },  // 2: Enemy BL
+  { x: 308, y: 134 }, // 3: Enemy BM
+  { x: 312, y: 174 }, // 4: Enemy BR
+];
+
+const ENEMY_SPRITES = [
+  'enemy_khitan_infantry',
+  'enemy_khitan_boss',
+  'enemy_khitan_archer',
+  'enemy_wokou_raider',
+  'enemy_red_turban',
+];
+
+interface BattleUnit {
+  slot: number;
+  side: 'ally' | 'enemy';
+  heroId: string;
+  name: string;
+  troopClass: TroopClass;
+  spriteKey: string;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  atk: number;
+  def: number;
+  rage: number; // 0..100
+  stunTimer: number;
+  hitFlash: number;
+  atkCd: number;
+  escortsAlive: number; // 0..3 miniature escort soldiers
+  totalDmg: number;
+  skillEffect: string;
+  skillName: string;
+  skillMult: number;
 }
 
 interface ArcProj {
-  sx: number;
-  sy: number;
-  tx: number;
-  ty: number;
-  p: number;
-  speed: number;
-  arcH: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  t: number;
+  dur: number;
   color: string;
-  fromAlly: boolean;
+  isSkill?: boolean;
 }
 
 interface HitSpark {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  age: number;
-  maxAge: number;
+  r: number;
+  t: number;
+  dur: number;
   color: string;
-  size: number;
 }
 
-interface FloatDmg {
+interface FloatText {
   x: number;
   y: number;
   text: string;
-  crit: boolean;
-  age: number;
-  maxAge: number;
+  color: string;
+  t: number;
+  dur: number;
+  big?: boolean;
 }
 
-const KR_ENEMY_FORMATION: {
-  key: string;
-  label: string;
-  x: number;
-  y: number;
-  boss: boolean;
-  size: number;
-}[] = [
-  { key: 'enemy_khitan_infantry', label: '거란 보병', x: 238, y: 86, boss: false, size: 54 },
-  { key: 'enemy_wokou_raider', label: '왜구 해적', x: 236, y: 150, boss: false, size: 54 },
-  { key: 'enemy_khitan_archer', label: '여진 궁수', x: 304, y: 66, boss: false, size: 52 },
-  { key: 'enemy_khitan_boss', label: '거란 대장군', x: 304, y: 118, boss: true, size: 68 },
-  { key: 'enemy_red_turban', label: '홍건 정예', x: 302, y: 168, boss: false, size: 54 },
-];
+interface BattleSim5v5 {
+  allies: BattleUnit[];
+  enemies: BattleUnit[];
+  projectiles: ArcProj[];
+  sparks: HitSpark[];
+  floats: FloatText[];
+  elapsed: number;
+  laneEvents: string[];
+  finished: 'fighting' | 'victory' | 'defeat';
+}
 
-const ALLY_FORMATION = [
-  { x: 118, y: 86 },
-  { x: 118, y: 150 },
-  { x: 54, y: 66 },
-  { x: 56, y: 118 },
-  { x: 54, y: 168 },
-];
+interface BattleRequest {
+  mode: 'stage' | 'arena';
+  stageNum?: number;
+  arenaOpponent?: ArenaOpponent;
+  title: string;
+  enemyName: string;
+  enemyPower: number;
+  enemyHeroes?: string[];
+  onWin?: () => void;
+}
 
-function drawBattleFrame(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  squadIds: string[],
-  rage: number,
-  flash: number,
-  ended: boolean,
-  projs: ArcProj[],
-  sparks: HitSpark[],
-  dmgs: FloatDmg[],
-  bossLabel: string,
-) {
-  const bg = getCanvasImage('bg_conquest_valley');
-  if (bg) ctx.drawImage(bg, 0, 0, W, H);
-  else {
-    ctx.fillStyle = '#2d4726';
-    ctx.fillRect(0, 0, W, H);
+/**
+ * Exact Kingshot 5v5 Lane Targeting AI:
+ * - FL(0) & BL(2) focus Enemy FL(0) first -> then FR(1) -> then BR(4) -> BM(3) -> BL(2)
+ * - FR(1), BM(3) & BR(4) focus Enemy FR(1) first -> then FL(0) -> then BR(4) -> BM(3) -> BL(2)
+ * - Backline-sniper Conquest Skills target BR(4) -> BM(3) -> BL(2) -> FR(1) -> FL(0)
+ */
+function pickLaneTarget(attacker: BattleUnit, foes: BattleUnit[], isBacklineSniper = false): BattleUnit | null {
+  const alive = foes.filter((u) => u.hp > 0);
+  if (alive.length === 0) return null;
+
+  let priority: number[];
+  if (isBacklineSniper) {
+    priority = [4, 3, 2, 1, 0]; // BR -> BM -> BL exact Kingshot sniper order!
+  } else if (attacker.slot === 0 || attacker.slot === 2) {
+    priority = [0, 1, 4, 3, 2]; // FL + BL pressure Enemy FL
+  } else {
+    priority = [1, 0, 4, 3, 2]; // FR + BM + BR 3-man pressure on Enemy FR
   }
 
-  // Subtle golden sunbeam vignette for Kingshot warmth
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, 'rgba(32, 18, 6, 0.28)');
-  grad.addColorStop(0.25, 'rgba(0, 0, 0, 0)');
-  grad.addColorStop(0.85, 'rgba(0, 0, 0, 0)');
-  grad.addColorStop(1, 'rgba(28, 15, 5, 0.36)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
+  for (const sIdx of priority) {
+    const found = alive.find((u) => u.slot === sIdx);
+    if (found) return found;
+  }
+  return alive[0];
+}
 
-  if (flash > 0) {
-    ctx.fillStyle = `rgba(255, 224, 130, ${flash})`;
-    ctx.fillRect(0, 0, W, H);
+function createUnitFromHero(
+  heroId: string,
+  slot: number,
+  side: 'ally' | 'enemy',
+  state: GameState,
+  enemyScale = 1.0,
+  fallbackSprite?: string
+): BattleUnit {
+  const def = HEROES[heroId] || HEROES.gang_gamchan;
+  const pos = side === 'ally' ? ALLY_POS[slot] : ENEMY_POS[slot];
+  if (side === 'ally') {
+    const st = getHeroStats(heroId, state);
+    return {
+      slot,
+      side,
+      heroId,
+      name: def.name,
+      troopClass: def.troopClass,
+      spriteKey: getHeroBattleSpriteKey(heroId),
+      x: pos.x,
+      y: pos.y,
+      hp: st.hp * 2.2,
+      maxHp: st.hp * 2.2,
+      shield: 0,
+      atk: st.atk * 1.15,
+      def: st.def,
+      rage: 15 + slot * 6,
+      stunTimer: 0,
+      hitFlash: 0,
+      atkCd: 0.45 + slot * 0.14,
+      escortsAlive: 3,
+      totalDmg: 0,
+      skillEffect: def.conquestSkill.effect,
+      skillName: def.conquestSkill.name,
+      skillMult: def.conquestSkill.multiplier,
+    };
   }
 
-  // Draw Allies on Left (5 full-body Kingdom Rush Goryeo heroes)
-  squadIds.slice(0, 5).forEach((hid, idx) => {
-    const p = ALLY_FORMATION[idx];
-    const h = HEROES[hid];
-    if (!p || !h) return;
-    const spriteKey = getHeroBattleSpriteKey(hid);
-    const img = getCanvasImage(spriteKey);
-    const phase = t * 7.2 + idx * 1.15;
-    const walkBob = Math.abs(Math.sin(phase)) * 4;
-    const lunge = !ended ? Math.max(0, Math.sin(t * 4.8 + idx * 0.95)) * 7 : 0;
-    const tilt = Math.sin(phase) * 0.055;
-    const drawX = p.x + lunge;
-    const drawY = p.y - walkBob;
+  const baseHp = Math.round(def.baseHp * 2.0 * enemyScale);
+  const baseAtk = Math.round(def.baseAtk * 1.05 * enemyScale);
+  const baseDef = Math.round(def.baseDef * enemyScale);
+  return {
+    slot,
+    side,
+    heroId,
+    name: def.name,
+    troopClass: def.troopClass,
+    spriteKey: fallbackSprite || getHeroBattleSpriteKey(heroId),
+    x: pos.x,
+    y: pos.y,
+    hp: baseHp,
+    maxHp: baseHp,
+    shield: 0,
+    atk: baseAtk,
+    def: baseDef,
+    rage: 10 + slot * 5,
+    stunTimer: 0,
+    hitFlash: 0,
+    atkCd: 0.55 + slot * 0.15,
+    escortsAlive: 3,
+    totalDmg: 0,
+    skillEffect: def.conquestSkill.effect,
+    skillName: def.conquestSkill.name,
+    skillMult: def.conquestSkill.multiplier,
+  };
+}
 
-    ctx.save();
-    ctx.fillStyle = 'rgba(26, 14, 5, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(drawX, p.y + 22, 18, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+function createInitialSim(
+  state: GameState,
+  enemyPower: number,
+  enemyHeroIds?: string[],
+  isArena = false
+): BattleSim5v5 {
+  const squad = (state.squad.length > 0 ? state.squad : ['gang_gamchan', 'cheok_jungyeong', 'seo_hee']).slice(0, 5);
+  const allies = squad.map((hid, idx) => createUnitFromHero(hid, idx, 'ally', state, 1.0));
 
-    if (rage >= 100) {
-      ctx.strokeStyle = 'rgba(255, 217, 94, 0.92)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(drawX, p.y + 22, 22 + Math.sin(t * 10) * 2, 8.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
+  const allyPowerSum = Math.max(1000, squad.reduce((acc, id) => acc + getHeroStats(id, state).power, 0));
+  const ratio = Math.max(0.55, Math.min(1.45, enemyPower / allyPowerSum));
+  const defaultEnemyPool = ['cheok_jungyeong', 'bae_jungson', 'gang_gamchan', 'yang_gyu', 'choe_museon'];
+  const eIds = (enemyHeroIds && enemyHeroIds.length > 0 ? enemyHeroIds : defaultEnemyPool).slice(0, 5);
+  while (eIds.length < 5) eIds.push(defaultEnemyPool[eIds.length % defaultEnemyPool.length]);
+
+  const enemies = eIds.map((hid, idx) =>
+    createUnitFromHero(
+      hid,
+      idx,
+      'enemy',
+      state,
+      ratio * 0.88,
+      isArena ? getHeroBattleSpriteKey(hid) : ENEMY_SPRITES[idx % ENEMY_SPRITES.length]
+    )
+  );
+
+  return {
+    allies,
+    enemies,
+    projectiles: [],
+    sparks: [],
+    floats: [],
+    elapsed: 0,
+    laneEvents: [],
+    finished: 'fighting',
+  };
+}
+
+function applyDamage(target: BattleUnit, rawDmg: number): number {
+  const mitigated = Math.max(18, Math.round(rawDmg * (100 / (100 + target.def * 0.35))));
+  let remaining = mitigated;
+  if (target.shield > 0) {
+    const absorbed = Math.min(target.shield, remaining);
+    target.shield -= absorbed;
+    remaining -= absorbed;
+  }
+  target.hp = Math.max(0, target.hp - remaining);
+  target.hitFlash = 0.22;
+  target.rage = Math.min(100, target.rage + 8);
+  const hpRatio = target.hp / Math.max(1, target.maxHp);
+  target.escortsAlive = target.hp <= 0 ? 0 : hpRatio > 0.66 ? 3 : hpRatio > 0.33 ? 2 : 1;
+  return mitigated;
+}
+
+function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio: boolean) {
+  if (unit.hp <= 0 || unit.rage < 100) return;
+  unit.rage = 0;
+  const friends = unit.side === 'ally' ? sim.allies : sim.enemies;
+  const foes = unit.side === 'ally' ? sim.enemies : sim.allies;
+  const aliveFoes = foes.filter((u) => u.hp > 0);
+  if (aliveFoes.length === 0) return;
+
+  if (playAudio) sound.skill();
+
+  const eff = unit.skillEffect;
+  const baseSkillDmg = unit.atk * unit.skillMult;
+
+  if (eff === 'heal_buff') {
+    const healAmt = Math.round(unit.maxHp * 0.22);
+    friends.forEach((f) => {
+      if (f.hp > 0) {
+        f.hp = Math.min(f.maxHp, f.hp + healAmt);
+        f.shield += Math.round(f.maxHp * 0.08);
+        sim.sparks.push({ x: f.x, y: f.y - 6, r: 16, t: 0, dur: 0.45, color: '#6ff288' });
+      }
+    });
+    sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + ' [회복]', color: '#7bf28a', t: 0, dur: 1.15, big: true });
+    if (unit.side === 'ally' && sim.laneEvents.length < 8) {
+      sim.laneEvents.push(unit.name + ': ' + unit.skillName + ' 발동 (아군 전체 회복)');
+    }
+    return;
+  }
+
+  if (eff === 'shield_wall' || eff === 'slash_burst' || eff === 'fortress_guard') {
+    // Tank stun + shield + heavy frontline hit
+    unit.shield += Math.round(unit.maxHp * 0.24);
+    const target = pickLaneTarget(unit, foes, false);
+    if (target) {
+      const dmg = applyDamage(target, baseSkillDmg);
+      unit.totalDmg += dmg;
+      target.stunTimer = Math.max(target.stunTimer, 1.4);
+      sim.sparks.push({ x: target.x, y: target.y - 8, r: 22, t: 0, dur: 0.42, color: '#ffd95e' });
+      sim.floats.push({ x: target.x, y: target.y - 28, text: '기절! -' + dmg, color: '#ffe478', t: 0, dur: 1.0, big: true });
+    }
+    sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + ' [보호막]', color: '#7ad8ff', t: 0, dur: 1.15, big: true });
+    if (unit.side === 'ally' && sim.laneEvents.length < 8) {
+      sim.laneEvents.push(unit.name + ': ' + unit.skillName + ' 발동 (기절 + 철벽 보호막)');
+    }
+    return;
+  }
+
+  if (eff === 'rapid_shot' || eff === 'monk_smite') {
+    // Exact Kingshot Backline Sniper: BR -> BM -> BL
+    const target = pickLaneTarget(unit, foes, true);
+    if (target) {
+      const dmg = applyDamage(target, baseSkillDmg * 1.12);
+      unit.totalDmg += dmg;
+      sim.projectiles.push({ x0: unit.x, y0: unit.y - 12, x1: target.x, y1: target.y - 10, t: 0, dur: 0.26, color: '#ff8a3d', isSkill: true });
+      sim.sparks.push({ x: target.x, y: target.y - 10, r: 24, t: 0, dur: 0.45, color: '#ff6b4a' });
+      sim.floats.push({ x: target.x, y: target.y - 28, text: '후열 저격! -' + dmg, color: '#ff9f43', t: 0, dur: 1.1, big: true });
+      if (unit.side === 'ally' && sim.laneEvents.length < 8) {
+        sim.laneEvents.push(unit.name + ': 후열 저격(' + SLOT_META[target.slot].code + ') -' + dmg);
+      }
+    }
+    sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + '!', color: '#ffd95e', t: 0, dur: 1.1, big: true });
+    return;
+  }
+
+  // AOE Conquest Skills (aoe_arrows, cannon_barrage, cavalry_charge)
+  aliveFoes.forEach((f) => {
+    const dmg = applyDamage(f, baseSkillDmg * 0.64);
+    unit.totalDmg += dmg;
+    sim.projectiles.push({ x0: unit.x, y0: unit.y - 12, x1: f.x, y1: f.y - 10, t: 0, dur: 0.3, color: '#ffd95e', isSkill: true });
+    sim.sparks.push({ x: f.x, y: f.y - 8, r: 18, t: 0, dur: 0.4, color: '#ffae33' });
+  });
+  sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + ' [광역]', color: '#ffe478', t: 0, dur: 1.15, big: true });
+  if (unit.side === 'ally' && sim.laneEvents.length < 8) {
+    sim.laneEvents.push(unit.name + ': ' + unit.skillName + ' 광역 타격 (' + aliveFoes.length + '인)');
+  }
+}
+
+function stepSim5v5(sim: BattleSim5v5, dt: number, autoSkill: boolean, playAudio: boolean, loopInfinite: boolean) {
+  if (sim.finished !== 'fighting' && !loopInfinite) return;
+  sim.elapsed += dt;
+
+  const allUnits = [...sim.allies, ...sim.enemies];
+  for (const u of allUnits) {
+    if (u.hp <= 0) continue;
+    if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
+    if (u.stunTimer > 0) {
+      u.stunTimer = Math.max(0, u.stunTimer - dt);
+      continue;
     }
 
-    ctx.translate(drawX, drawY);
-    ctx.rotate(tilt);
-    if (img) ctx.drawImage(img, -28, -32, 56, 56);
-    ctx.restore();
+    // Auto-cast Conquest ultimate at 100% Rage
+    if (u.rage >= 100 && (u.side === 'enemy' || autoSkill || loopInfinite)) {
+      triggerUnitConquestSkill(u, sim, playAudio && u.side === 'ally');
+      u.atkCd = 0.65;
+      continue;
+    }
 
-    // Crisp hero name pill
-    ctx.save();
-    ctx.font = '900 8.5px "Maplestory", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#241205';
-    ctx.strokeText(h.name, drawX, drawY - 30);
-    ctx.fillStyle = '#fff5dc';
-    ctx.fillText(h.name, drawX, drawY - 30);
-    ctx.restore();
+    u.atkCd -= dt;
+    if (u.atkCd <= 0) {
+      const foes = u.side === 'ally' ? sim.enemies : sim.allies;
+      const target = pickLaneTarget(u, foes, false);
+      if (target) {
+        // Hero + Escort soldiers combined strike
+        const escortMult = 1 + u.escortsAlive * 0.1;
+        const dmg = applyDamage(target, u.atk * escortMult);
+        u.totalDmg += dmg;
+        u.rage = Math.min(100, u.rage + 19);
+
+        const isRanged = u.troopClass === 'archer' || u.troopClass === 'monk';
+        if (isRanged) {
+          sim.projectiles.push({
+            x0: u.x,
+            y0: u.y - 12,
+            x1: target.x,
+            y1: target.y - 10,
+            t: 0,
+            dur: 0.28,
+            color: u.side === 'ally' ? '#ffe066' : '#ff6b57',
+          });
+        }
+        sim.sparks.push({
+          x: target.x,
+          y: target.y - 10,
+          r: 10,
+          t: 0,
+          dur: 0.24,
+          color: u.side === 'ally' ? '#ffd95e' : '#ff7b6b',
+        });
+        if (sim.floats.length < 18) {
+          sim.floats.push({
+            x: target.x + (Math.random() - 0.5) * 14,
+            y: target.y - 22,
+            text: '-' + dmg,
+            color: u.side === 'ally' ? '#fff4c2' : '#ff998a',
+            t: 0,
+            dur: 0.65,
+          });
+        }
+      }
+      u.atkCd = 0.85 + Math.random() * 0.25;
+    }
+  }
+
+  sim.projectiles = sim.projectiles.filter((p) => {
+    p.t += dt;
+    return p.t < p.dur;
+  });
+  sim.sparks = sim.sparks.filter((s) => {
+    s.t += dt;
+    return s.t < s.dur;
+  });
+  sim.floats = sim.floats.filter((f) => {
+    f.t += dt;
+    return f.t < f.dur;
   });
 
-  // Draw 5 real Kingdom Rush full-body enemy sprites on Right
-  KR_ENEMY_FORMATION.forEach((e, idx) => {
-    const img = getCanvasImage(e.key);
-    const phase = t * 6.8 + idx * 1.3;
-    const walkBob = Math.abs(Math.sin(phase)) * 3.8;
-    const lunge = !ended ? Math.max(0, Math.sin(t * 4.5 + idx * 1.1)) * 6 : 0;
-    const tilt = -Math.sin(phase) * 0.05;
-    const drawX = e.x - lunge;
-    const drawY = e.y - walkBob;
+  const allyAlive = sim.allies.some((u) => u.hp > 0);
+  const enemyAlive = sim.enemies.some((u) => u.hp > 0);
+
+  if (loopInfinite) {
+    if (!allyAlive || !enemyAlive) {
+      // Respawn wave cleanly on background live battlefield
+      [...sim.allies, ...sim.enemies].forEach((u) => {
+        u.hp = u.maxHp;
+        u.shield = 0;
+        u.rage = 20;
+        u.escortsAlive = 3;
+        u.stunTimer = 0;
+      });
+    }
+  } else if (!enemyAlive) {
+    sim.finished = 'victory';
+  } else if (!allyAlive) {
+    sim.finished = 'defeat';
+  }
+}
+
+/**
+ * Draw 3 miniature Escort Soldiers (호위 병사) around each hero in Kingdom Rush 2D cartoon vector style.
+ */
+function drawEscorts(ctx: CanvasRenderingContext2D, unit: BattleUnit, nowMs: number) {
+  if (unit.escortsAlive <= 0) return;
+  const dir = unit.side === 'ally' ? 1 : -1;
+  const offsets = [
+    { dx: -15 * dir, dy: -8 },
+    { dx: -17 * dir, dy: 8 },
+    { dx: 13 * dir, dy: 10 },
+  ];
+  const bodyColor = unit.side === 'ally' ? '#2e8b57' : '#a82c24';
+  const helmColor =
+    unit.troopClass === 'infantry'
+      ? '#cfd6df'
+      : unit.troopClass === 'cavalry'
+      ? '#f5b83d'
+      : unit.troopClass === 'archer'
+      ? '#74c476'
+      : '#b589d6';
+
+  for (let i = 0; i < unit.escortsAlive; i++) {
+    const o = offsets[i];
+    const bob = Math.sin(nowMs * 0.008 + unit.slot + i) * 1.2;
+    const ex = unit.x + o.dx;
+    const ey = unit.y + o.dy + bob;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(26, 14, 5, 0.48)';
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.beginPath();
-    ctx.ellipse(drawX, e.y + (e.boss ? 26 : 21), e.boss ? 24 : 17, e.boss ? 8 : 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey + 5, 4.5, 2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Boss crimson command ring
-    if (e.boss) {
-      ctx.strokeStyle = 'rgba(244, 63, 52, 0.85)';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(drawX, e.y + 26, 27 + Math.sin(t * 6) * 2.5, 9.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.translate(drawX, drawY);
-    ctx.rotate(tilt);
-    if (img) {
-      ctx.drawImage(img, -e.size / 2, -e.size / 2 - 4, e.size, e.size);
-    }
-    ctx.restore();
-
-    // Enemy mini HP bar & boss tag
-    const barW = e.boss ? 42 : 28;
-    const hpRatio = 0.35 + 0.65 * Math.abs(Math.cos(t * 0.45 + idx * 0.7));
-    ctx.fillStyle = 'rgba(26, 12, 4, 0.85)';
-    ctx.fillRect(drawX - barW / 2, drawY - (e.boss ? 40 : 32), barW, 4);
-    ctx.fillStyle = e.boss ? '#ff4d3d' : '#f97316';
-    ctx.fillRect(drawX - barW / 2 + 0.5, drawY - (e.boss ? 39.5 : 31.5), (barW - 1) * hpRatio, 3);
-
-    if (e.boss) {
-      ctx.save();
-      ctx.font = '900 8.5px "Maplestory", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#241205';
-      ctx.strokeText(bossLabel, drawX, drawY - 44);
-      ctx.fillStyle = '#ffd95e';
-      ctx.fillText(bossLabel, drawX, drawY - 44);
-      ctx.restore();
-    }
-  });
-
-  // Crisp Parabolic Projectile Arcs
-  for (const pr of projs) {
-    const p = pr.p;
-    const prevP = Math.max(0, p - 0.14);
-    const curX = pr.sx + (pr.tx - pr.sx) * p;
-    const curY = pr.sy + (pr.ty - pr.sy) * p - Math.sin(p * Math.PI) * pr.arcH;
-    const oldX = pr.sx + (pr.tx - pr.sx) * prevP;
-    const oldY = pr.sy + (pr.ty - pr.sy) * prevP - Math.sin(prevP * Math.PI) * pr.arcH;
-
-    ctx.save();
-    ctx.strokeStyle = pr.color;
-    ctx.lineWidth = pr.fromAlly ? 2.6 : 2.1;
-    ctx.lineCap = 'round';
+    // Tunic body
+    ctx.fillStyle = bodyColor;
+    ctx.strokeStyle = '#241409';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(oldX, oldY);
-    ctx.lineTo(curX, curY);
+    ctx.roundRect(ex - 3.5, ey - 2, 7, 7, 2);
+    ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#fff9d6';
+    // Helmet / Head
+    ctx.fillStyle = helmColor;
     ctx.beginPath();
-    ctx.arc(curX, curY, pr.fromAlly ? 2.6 : 2.1, 0, Math.PI * 2);
+    ctx.arc(ex, ey - 4.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tiny weapon hint (spear / bow / shield)
+    ctx.strokeStyle = '#ffe9a8';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    if (unit.troopClass === 'archer') {
+      ctx.arc(ex + 4 * dir, ey, 3.5, -Math.PI * 0.45, Math.PI * 0.45, dir < 0);
+    } else {
+      ctx.moveTo(ex + 3 * dir, ey + 2);
+      ctx.lineTo(ex + 7 * dir, ey - 6);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawBattle5v5Frame(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  sim: BattleSim5v5,
+  nowMs: number
+) {
+  ctx.clearRect(0, 0, w, h);
+
+  // Valley backdrop
+  const bg = getCanvasImage('bg_conquest_valley');
+  if (bg) {
+    ctx.drawImage(bg, 0, 0, w, h);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#5a8a3d');
+    grad.addColorStop(1, '#365824');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Subtle lane divider line (Frontline clash zone)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 226, 138, 0.25)';
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 72);
+  ctx.lineTo(w / 2, h - 12);
+  ctx.stroke();
+  ctx.restore();
+
+  // Sort units by Y for clean 2.5D depth
+  const units = [...sim.allies, ...sim.enemies].sort((a, b) => a.y - b.y);
+
+  for (const u of units) {
+    if (u.hp <= 0) continue;
+    const bob = Math.sin(nowMs * 0.006 + u.slot * 1.4) * 2;
+    const ux = u.x;
+    const uy = u.y + bob;
+
+    // Escort soldiers behind/around hero
+    drawEscorts(ctx, u, nowMs);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath();
+    ctx.ellipse(ux, u.y + 12, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shield aura ring if shielded
+    if (u.shield > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(122, 216, 255, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ux, uy - 8, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Hero sprite
+    const img = getCanvasImage(u.spriteKey);
+    const sz = u.slot <= 1 ? 42 : 38;
+    ctx.save();
+    if (u.side === 'enemy') {
+      ctx.translate(ux, uy);
+      ctx.scale(-1, 1);
+      if (img) ctx.drawImage(img, -sz / 2, -sz + 12, sz, sz);
+    } else {
+      if (img) ctx.drawImage(img, ux - sz / 2, uy - sz + 12, sz, sz);
+    }
+    if (!img) {
+      ctx.fillStyle = u.side === 'ally' ? '#2ea84e' : '#c93a2b';
+      ctx.beginPath();
+      ctx.arc(u.side === 'enemy' ? 0 : ux, u.side === 'enemy' ? -10 : uy - 10, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Hit flash overlay
+    if (u.hitFlash > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.arc(ux, uy - 8, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stun indicator
+    if (u.stunTimer > 0) {
+      ctx.font = '900 9px "Maplestory", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe478';
+      ctx.fillText('기절', ux, uy - sz + 6);
+    }
+
+    // HP Bar + Golden Rage Bar (0 -> 100%)
+    const barW = 30;
+    const bx = ux - barW / 2;
+    const by = u.y + 14;
+    const hpPct = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
+    const ragePct = Math.max(0, Math.min(1, u.rage / 100));
+
+    ctx.fillStyle = '#201007';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, 7.5);
+    ctx.fillStyle = u.side === 'ally' ? '#38cc5e' : '#e0483e';
+    ctx.fillRect(bx, by, barW * hpPct, 3.5);
+    ctx.fillStyle = ragePct >= 1 ? '#fff282' : '#f2a81d';
+    ctx.fillRect(bx, by + 4, barW * ragePct, 2.5);
+  }
+
+  // Projectiles
+  for (const p of sim.projectiles) {
+    const k = Math.min(1, p.t / p.dur);
+    const px = p.x0 + (p.x1 - p.x0) * k;
+    const py = p.y0 + (p.y1 - p.y0) * k - Math.sin(k * Math.PI) * (p.isSkill ? 28 : 16);
+    ctx.save();
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = p.isSkill ? 8 : 3;
+    ctx.beginPath();
+    ctx.arc(px, py, p.isSkill ? 4 : 2.3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
   // Hit Sparks
-  for (const sp of sparks) {
-    const alpha = Math.max(0, 1 - sp.age / sp.maxAge);
+  for (const s of sim.sparks) {
+    const k = Math.min(1, s.t / s.dur);
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = sp.color;
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(sp.x, sp.y, sp.size * (0.4 + alpha * 0.6), 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(s.x, s.y, s.r * (0.4 + k * 0.8), 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
-  // Floating Damage Numbers
-  for (const dm of dmgs) {
-    const alpha = Math.max(0, 1 - dm.age / dm.maxAge);
+  // Floating Damage & Conquest Skill Callouts
+  for (const f of sim.floats) {
+    const k = Math.min(1, f.t / f.dur);
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = dm.crit ? '900 11px "Maplestory", sans-serif' : '800 9.5px "Maplestory", sans-serif';
+    ctx.globalAlpha = Math.max(0, 1 - k * k);
+    ctx.font = (f.big ? '900 11px' : '800 9.5px') + ' "Maplestory", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#241205';
-    ctx.strokeText(dm.text, dm.x, dm.y);
-    ctx.fillStyle = dm.crit ? '#ffe45e' : '#ffffff';
-    ctx.fillText(dm.text, dm.x, dm.y);
+    ctx.strokeStyle = '#241105';
+    ctx.strokeText(f.text, f.x, f.y - k * 18);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y - k * 18);
     ctx.restore();
   }
 }
@@ -271,12 +712,13 @@ function formatIdleTime(totalSec: number): string {
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return h + '시간 ' + String(m).padStart(2, '0') + '분 ' + String(s).padStart(2, '0') + '초';
 }
 
 export const ConquestView: React.FC<ConquestViewProps> = ({
   state,
   onToggleSquad,
+  onSetSquadSlot,
   onStageWin,
   onArenaWin: _onArenaWin,
   onClaimIdle,
@@ -284,372 +726,211 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   onChallengeArenaOpponent,
   onBuyArenaShopItem,
 }) => {
-  const [arenaResult, setArenaResult] = useState<{ won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null>(null);
   const [subTab, setSubTab] = useState<'stages' | 'arena'>('stages');
+  const [editingSlot, setEditingSlot] = useState<number | null>(null);
   const [activeBattle, setActiveBattle] = useState<BattleRequest | null>(null);
-  const [battleResult, setBattleResult] = useState<'fighting' | 'victory' | 'defeat'>('fighting');
-  const [allyPct, setAllyPct] = useState(100);
-  const [enemyPct, setEnemyPct] = useState(100);
-  const [rage, setRage] = useState(0);
-  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const modalCanvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  // Idle Loot Chest state (starts partially filled so player can feel Kingshot idle reward immediately!)
-  const [idleSec, setIdleSec] = useState(10340); // 02:52:20 accumulated
+  const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
+  const [autoSkill, setAutoSkill] = useState(true);
+  const [battleSnap, setBattleSnap] = useState<{
+    finished: 'fighting' | 'victory' | 'defeat';
+    allies: { slot: number; heroId: string; name: string; hpPct: number; rage: number; totalDmg: number }[];
+    enemiesAlive: number;
+    laneEvents: string[];
+  } | null>(null);
+  const [arenaOutcome, setArenaOutcome] = useState<{
+    won: boolean;
+    opponentName: string;
+    coins: number;
+    points: number;
+    newRank: number;
+  } | null>(null);
   const [showIdleModal, setShowIdleModal] = useState(false);
+  const [idleSec, setIdleSec] = useState(2140);
   const [idleBurstToast, setIdleBurstToast] = useState<string | null>(null);
 
-  const squadPower = state.squad.reduce((acc, id) => acc + getHeroStats(id, state).power, 0);
-  const nextStage = useMemo(
-    () => CONQUEST_STAGES.find((s) => s.id === state.conquestStage + 1) || CONQUEST_STAGES[CONQUEST_STAGES.length - 1],
-    [state.conquestStage],
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const modalCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const modalSimRef = useRef<BattleSim5v5 | null>(null);
+  const arenaSettledRef = useRef(false);
+
+  const nextStage = CONQUEST_STAGES[Math.min(state.conquestStage, CONQUEST_STAGES.length - 1)];
+  const squadPower = useMemo(
+    () => state.squad.reduce((acc, id) => acc + getHeroStats(id, state).power, 0),
+    [state]
+  );
+  const unlockedHeroes = useMemo(
+    () => HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked),
+    [state.heroes]
   );
 
-  // Idle timer ticks every second (max 6 hours = 21600s for 100%)
+  // Idle timer
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setIdleSec((s) => Math.min(21600, s + 12));
-    }, 1000);
-    return () => window.clearInterval(id);
+    const iv = window.setInterval(() => setIdleSec((s) => Math.min(28800, s + 1)), 1000);
+    return () => window.clearInterval(iv);
   }, []);
 
-  const idleFillPct = Math.min(100, Math.round((idleSec / 21600) * 100));
-  const idleRewards = useMemo(() => {
-    const stageMult = 1 + state.conquestStage * 0.25;
-    const ratio = Math.max(0.08, idleSec / 21600);
-    return {
-      rice: Math.round(1800 * stageMult * ratio),
-      wood: Math.round(1500 * stageMult * ratio),
-      xpBooks: Math.max(1, Math.round(8 * stageMult * ratio)),
-      eunbyeong: Math.max(15, Math.round(160 * stageMult * ratio)),
-    };
-  }, [idleSec, state.conquestStage]);
+  const stageRate = 1 + state.conquestStage * 0.35;
+  const idleRice = Math.max(120, Math.round((idleSec / 60) * 32 * stageRate));
+  const idleWood = Math.max(90, Math.round((idleSec / 60) * 24 * stageRate));
+  const idleXpBooks = Math.max(1, Math.floor((idleSec / 180) * stageRate));
+  const idleEun = Math.max(8, Math.round((idleSec / 180) * 5 * stageRate));
+  const idleFillPct = Math.min(100, Math.round((idleSec / 28800) * 100));
 
-  const handleClaimIdle = () => {
-    if (idleSec < 60) return;
-    const r = idleRewards;
-    if (onClaimIdle) {
-      onClaimIdle(r.rice, r.wood, r.xpBooks, r.eunbyeong);
-    } else {
-      sound.coin();
-    }
-    setShowIdleModal(false);
-    setIdleSec(180); // restart accumulating
-    setIdleBurstToast(`미곡 +${formatNum(r.rice)} · 서책 +${r.xpBooks} · 은병 +${r.eunbyeong}`);
-    window.setTimeout(() => setIdleBurstToast(null), 2600);
-  };
-
-  // Always-live background Conquest Valley auto-skirmish (shows all 5 KR full-body enemies + 5 heroes + arcs/sparks)
   useEffect(() => {
     preloadBattleAssets();
-    let animId = 0;
+  }, []);
+
+  // Background live 5v5 Conquest Valley canvas loop (with Escorts + Rage bars + Lane targeting!)
+  useEffect(() => {
+    const bgSim = createInitialSim(state, nextStage.power, undefined, false);
+    let raf = 0;
     let last = performance.now();
-    let t = 0;
-    let shotCd = 0.2;
-    const projs: ArcProj[] = [];
-    const sparks: HitSpark[] = [];
-    const dmgs: FloatDmg[] = [];
-
-    const loop = (ts: number) => {
-      const dt = Math.min(0.05, (ts - last) / 1000);
-      last = ts;
-      t += dt;
-
-      shotCd -= dt;
-      if (shotCd <= 0) {
-        shotCd = 0.36;
-        const fromAlly = Math.random() < 0.62;
-        if (fromAlly) {
-          const a = ALLY_FORMATION[Math.floor(Math.random() * Math.min(5, Math.max(1, state.squad.length)))];
-          const e = KR_ENEMY_FORMATION[Math.floor(Math.random() * KR_ENEMY_FORMATION.length)];
-          projs.push({
-            sx: a.x + 12,
-            sy: a.y - 8,
-            tx: e.x,
-            ty: e.y - 4,
-            p: 0,
-            speed: 1.9 + Math.random() * 0.5,
-            arcH: 26 + Math.random() * 18,
-            color: Math.random() < 0.45 ? '#ffe066' : '#7bf2ff',
-            fromAlly: true,
-          });
-        } else {
-          const e = KR_ENEMY_FORMATION[Math.floor(Math.random() * KR_ENEMY_FORMATION.length)];
-          const a = ALLY_FORMATION[Math.floor(Math.random() * Math.min(5, Math.max(1, state.squad.length)))];
-          projs.push({
-            sx: e.x - 12,
-            sy: e.y - 8,
-            tx: a.x,
-            ty: a.y - 4,
-            p: 0,
-            speed: 1.7 + Math.random() * 0.4,
-            arcH: 22 + Math.random() * 16,
-            color: '#ff6b5e',
-            fromAlly: false,
-          });
-        }
-      }
-
-      for (let i = projs.length - 1; i >= 0; i--) {
-        const pr = projs[i];
-        pr.p += pr.speed * dt;
-        if (pr.p >= 1) {
-          for (let s = 0; s < 6; s++) {
-            const ang = (Math.PI * 2 * s) / 6 + Math.random() * 0.4;
-            const spd = 35 + Math.random() * 55;
-            sparks.push({
-              x: pr.tx,
-              y: pr.ty,
-              vx: Math.cos(ang) * spd,
-              vy: Math.sin(ang) * spd,
-              age: 0,
-              maxAge: 0.34,
-              color: pr.fromAlly ? '#ffd95e' : '#ff6b5e',
-              size: 2.8,
-            });
-          }
-          if (pr.fromAlly) {
-            const crit = Math.random() < 0.28;
-            const val = Math.round((240 + Math.random() * 220) * (crit ? 1.8 : 1));
-            dmgs.push({
-              x: pr.tx + (Math.random() - 0.5) * 14,
-              y: pr.ty - 14,
-              text: crit ? `치명 -${val}` : `-${val}`,
-              crit,
-              age: 0,
-              maxAge: 0.72,
-            });
-          }
-          projs.splice(i, 1);
-        }
-      }
-
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const sp = sparks[i];
-        sp.age += dt;
-        sp.x += sp.vx * dt;
-        sp.y += sp.vy * dt;
-        if (sp.age >= sp.maxAge) sparks.splice(i, 1);
-      }
-      for (let i = dmgs.length - 1; i >= 0; i--) {
-        const dm = dmgs[i];
-        dm.age += dt;
-        dm.y -= 24 * dt;
-        if (dm.age >= dm.maxAge) dmgs.splice(i, 1);
-      }
-
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      stepSim5v5(bgSim, dt, true, false, true);
       const c = liveCanvasRef.current;
       if (c) {
         const ctx = c.getContext('2d');
-        if (ctx) {
-          drawBattleFrame(
-            ctx,
-            c.width,
-            c.height,
-            t,
-            state.squad,
-            60,
-            0,
-            false,
-            projs,
-            sparks,
-            dmgs,
-            nextStage.enemyName.split(' ')[0] || '거란 대장군',
-          );
-        }
+        if (ctx) drawBattle5v5Frame(ctx, c.width, c.height, bgSim, now);
       }
-      animId = requestAnimationFrame(loop);
+      raf = requestAnimationFrame(tick);
     };
-    animId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(animId);
-  }, [state.squad, nextStage.enemyName]);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [state.squad, nextStage.power]);
 
-  const battleSimRef = useRef({
-    allyHp: 1000,
-    allyMax: 1000,
-    enemyHp: 1000,
-    enemyMax: 1000,
-    rage: 40,
-    ended: false,
-    flash: 0,
-    t: 0,
-  });
+  // Settle finished battle once
+  const settleBattleOutcome = useCallback(
+    (req: BattleRequest, sim: BattleSim5v5) => {
+      if (arenaSettledRef.current) return;
+      arenaSettledRef.current = true;
+      const won = sim.finished === 'victory';
+      if (req.mode === 'arena' && req.arenaOpponent) {
+        const res = onChallengeArenaOpponent(req.arenaOpponent.id, won);
+        if (res) setArenaOutcome(res);
+      } else if (won && req.onWin) {
+        sound.victory();
+        req.onWin();
+      } else {
+        sound.drum();
+      }
+    },
+    [onChallengeArenaOpponent]
+  );
 
-  const triggerSquadBurst = () => {
-    const sim = battleSimRef.current;
-    if (sim.ended || sim.rage < 100) return;
-    sim.rage = 0;
-    sim.flash = 0.42;
-    const burst = Math.round(squadPower * 0.45);
-    sim.enemyHp = Math.max(0, sim.enemyHp - burst);
-    sound.cannon();
-  };
-
-  // Active 5v5 Stage / Arena Boss Battle Modal Loop
+  // Active 5v5 Stage / Arena Conquest Battle Modal Loop
   useEffect(() => {
-    if (!activeBattle) return;
-    preloadBattleAssets();
-    const allyMax = Math.max(1000, squadPower * 2.1);
-    const enemyMax = Math.max(900, activeBattle.enemyPower * 1.9);
-    battleSimRef.current = {
-      allyHp: allyMax,
-      allyMax,
-      enemyHp: enemyMax,
-      enemyMax,
-      rage: 45,
-      ended: false,
-      flash: 0,
-      t: 0,
-    };
-    setBattleResult('fighting');
-    setAllyPct(100);
-    setEnemyPct(100);
-    setRage(45);
+    if (!activeBattle) {
+      modalSimRef.current = null;
+      return;
+    }
+    arenaSettledRef.current = false;
+    setArenaOutcome(null);
+    const sim = createInitialSim(
+      state,
+      activeBattle.enemyPower,
+      activeBattle.enemyHeroes,
+      activeBattle.mode === 'arena'
+    );
+    modalSimRef.current = sim;
 
-    let animId = 0;
+    let raf = 0;
     let last = performance.now();
-    let syncAcc = 0;
-    let shotCd = 0.15;
-    const projs: ArcProj[] = [];
-    const sparks: HitSpark[] = [];
-    const dmgs: FloatDmg[] = [];
+    let uiSync = 0;
 
-    const loop = (ts: number) => {
-      const dt = Math.min(0.05, (ts - last) / 1000);
-      last = ts;
-      const sim = battleSimRef.current;
-      sim.t += dt;
+    const syncSnap = () => {
+      setBattleSnap({
+        finished: sim.finished,
+        allies: sim.allies.map((u) => ({
+          slot: u.slot,
+          heroId: u.heroId,
+          name: u.name,
+          hpPct: Math.round((u.hp / Math.max(1, u.maxHp)) * 100),
+          rage: Math.round(u.rage),
+          totalDmg: Math.round(u.totalDmg),
+        })),
+        enemiesAlive: sim.enemies.filter((e) => e.hp > 0).length,
+        laneEvents: [...sim.laneEvents].slice(-4),
+      });
+    };
+    syncSnap();
 
-      if (!sim.ended) {
-        sim.rage = Math.min(100, sim.rage + dt * 24);
-        sim.enemyHp = Math.max(0, sim.enemyHp - squadPower * 0.28 * dt);
-        sim.allyHp = Math.max(0, sim.allyHp - activeBattle.enemyPower * 0.23 * dt);
-        if (sim.flash > 0) sim.flash = Math.max(0, sim.flash - dt);
-
-        shotCd -= dt;
-        if (shotCd <= 0) {
-          shotCd = 0.26;
-          const fromAlly = Math.random() < 0.6;
-          const a = ALLY_FORMATION[Math.floor(Math.random() * Math.min(5, Math.max(1, state.squad.length)))];
-          const e = KR_ENEMY_FORMATION[Math.floor(Math.random() * KR_ENEMY_FORMATION.length)];
-          projs.push({
-            sx: fromAlly ? a.x + 12 : e.x - 12,
-            sy: (fromAlly ? a.y : e.y) - 8,
-            tx: fromAlly ? e.x : a.x,
-            ty: (fromAlly ? e.y : a.y) - 4,
-            p: 0,
-            speed: 2.1,
-            arcH: 28,
-            color: fromAlly ? '#ffe066' : '#ff6b5e',
-            fromAlly,
-          });
-        }
-
-        if (sim.enemyHp <= 0) {
-          sim.ended = true;
-          sound.victory();
-          setBattleResult('victory');
-          activeBattle.onWin();
-        } else if (sim.allyHp <= 0) {
-          sim.ended = true;
-          setBattleResult('defeat');
-        }
-
-        syncAcc += dt;
-        if (syncAcc >= 0.08) {
-          syncAcc = 0;
-          setAllyPct(Math.round((sim.allyHp / sim.allyMax) * 100));
-          setEnemyPct(Math.round((sim.enemyHp / sim.enemyMax) * 100));
-          setRage(Math.floor(sim.rage));
-        }
-      }
-
-      for (let i = projs.length - 1; i >= 0; i--) {
-        const pr = projs[i];
-        pr.p += pr.speed * dt;
-        if (pr.p >= 1) {
-          for (let s = 0; s < 7; s++) {
-            const ang = (Math.PI * 2 * s) / 7;
-            sparks.push({
-              x: pr.tx,
-              y: pr.ty,
-              vx: Math.cos(ang) * 58,
-              vy: Math.sin(ang) * 58,
-              age: 0,
-              maxAge: 0.34,
-              color: pr.fromAlly ? '#ffd95e' : '#ff6b5e',
-              size: 3,
-            });
-          }
-          const crit = Math.random() < 0.3;
-          dmgs.push({
-            x: pr.tx,
-            y: pr.ty - 14,
-            text: crit ? `치명 -${Math.round(squadPower * 0.09)}` : `-${Math.round(squadPower * 0.05)}`,
-            crit,
-            age: 0,
-            maxAge: 0.7,
-          });
-          projs.splice(i, 1);
-        }
-      }
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        sparks[i].age += dt;
-        sparks[i].x += sparks[i].vx * dt;
-        sparks[i].y += sparks[i].vy * dt;
-        if (sparks[i].age >= sparks[i].maxAge) sparks.splice(i, 1);
-      }
-      for (let i = dmgs.length - 1; i >= 0; i--) {
-        dmgs[i].age += dt;
-        dmgs[i].y -= 24 * dt;
-        if (dmgs[i].age >= dmgs[i].maxAge) dmgs.splice(i, 1);
-      }
-
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000) * battleSpeed;
+      last = now;
+      stepSim5v5(sim, dt, autoSkill, true, false);
       const c = modalCanvasRef.current;
       if (c) {
         const ctx = c.getContext('2d');
-        if (ctx) {
-          drawBattleFrame(
-            ctx,
-            c.width,
-            c.height,
-            sim.t,
-            state.squad,
-            sim.rage,
-            sim.flash,
-            sim.ended,
-            projs,
-            sparks,
-            dmgs,
-            activeBattle.enemyName,
-          );
-        }
+        if (ctx) drawBattle5v5Frame(ctx, c.width, c.height, sim, now);
       }
-
-      animId = requestAnimationFrame(loop);
+      uiSync += dt;
+      if (uiSync >= 0.14 || sim.finished !== 'fighting') {
+        uiSync = 0;
+        syncSnap();
+      }
+      if (sim.finished !== 'fighting') {
+        settleBattleOutcome(activeBattle, sim);
+        return;
+      }
+      raf = requestAnimationFrame(tick);
     };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [activeBattle, battleSpeed, autoSkill, settleBattleOutcome]);
 
-    animId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(animId);
-  }, [activeBattle, squadPower, state.squad]);
+  const handleManualSkillCast = (slot: number) => {
+    const sim = modalSimRef.current;
+    if (!sim || sim.finished !== 'fighting') return;
+    const unit = sim.allies.find((u) => u.slot === slot);
+    if (unit && unit.hp > 0 && unit.rage >= 100) {
+      triggerUnitConquestSkill(unit, sim, true);
+    }
+  };
+
+  const handleSkipBattle = () => {
+    const sim = modalSimRef.current;
+    if (!sim || !activeBattle || sim.finished !== 'fighting') return;
+    sound.tap();
+    for (let i = 0; i < 600 && sim.finished === 'fighting'; i++) {
+      stepSim5v5(sim, 0.1, true, false, false);
+    }
+    if (sim.finished === 'fighting') {
+      const allyHp = sim.allies.reduce((s, u) => s + u.hp, 0);
+      const enemyHp = sim.enemies.reduce((s, u) => s + u.hp, 0);
+      sim.finished = allyHp >= enemyHp ? 'victory' : 'defeat';
+    }
+    setBattleSnap({
+      finished: sim.finished,
+      allies: sim.allies.map((u) => ({
+        slot: u.slot,
+        heroId: u.heroId,
+        name: u.name,
+        hpPct: Math.round((u.hp / Math.max(1, u.maxHp)) * 100),
+        rage: Math.round(u.rage),
+        totalDmg: Math.round(u.totalDmg),
+      })),
+      enemiesAlive: sim.enemies.filter((e) => e.hp > 0).length,
+      laneEvents: [...sim.laneEvents].slice(-4),
+    });
+    settleBattleOutcome(activeBattle, sim);
+  };
 
   return (
     <div className="w-full h-full flex flex-col ks-parchment-bg overflow-hidden relative">
-      {/* ============================================================
-          KINGSHOT 1:1 LIVE CONQUEST VALLEY BATTLEFIELD + IDLE CHEST
-         ============================================================ */}
-      <div className="relative w-full h-[212px] shrink-0 overflow-hidden border-b-[3px] border-[#4a2b12] bg-[#2a4021] shadow-md">
+      {/* LIVE 5v5 CONQUEST VALLEY BATTLEFIELD */}
+      <div className="relative w-full h-[206px] shrink-0 overflow-hidden border-b-[3px] border-[#4a2b12] bg-[#2a4021] shadow-md">
         <canvas ref={liveCanvasRef} width={360} height={212} className="w-full h-full object-cover block" />
 
-        {/* Boss Stage Indicator Ribbon */}
         <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-gradient-to-b from-[#6e1c17] to-[#420e0b] border-2 border-[#ffd95e] shadow-lg flex items-center gap-1.5 whitespace-nowrap">
           <Skull className="w-3.5 h-3.5 text-[#ffd95e]" />
           <span className="text-[10.5px] font-black text-[#fff5dc] game-outline-sm">
-            제 {nextStage.id} 관문 · {nextStage.enemyName} 출현
+            제 {nextStage.id} 관문 · {nextStage.enemyName} (5v5 호위대)
           </span>
         </div>
 
-        {/* Golden Bouncing Idle Loot Chest (방치 보상 상자) */}
+        {/* Golden Bouncing Idle Loot Chest */}
         <button
           onClick={() => {
             sound.tap();
@@ -657,8 +938,8 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
           }}
           className="absolute left-2.5 bottom-2 z-20 flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-2xl bg-gradient-to-b from-[#6a3e1a]/95 to-[#3d210b]/95 border-2 border-[#ffd95e] shadow-[0_4px_12px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition-transform"
         >
-          <div className="relative w-10 h-10 rounded-xl bg-gradient-to-b from-[#ffe785] to-[#c97a0c] border-2 border-[#fff5c0] flex items-center justify-center shadow-inner animate-chest-bounce">
-            <AssetImg assetKey="ui_harvest_crate" alt="방치 보상 상자" className="w-8 h-8 object-contain drop-shadow" />
+          <div className="relative w-9 h-9 rounded-xl bg-gradient-to-b from-[#ffe785] to-[#c97a0c] border-2 border-[#fff5c0] flex items-center justify-center shadow-inner animate-chest-bounce">
+            <AssetImg assetKey="ui_harvest_crate" alt="방치 보상 상자" className="w-7 h-7 object-contain drop-shadow" />
             <span className="absolute -top-1.5 -right-1.5 px-1 rounded-full bg-[#e04338] border border-[#fff5dc] text-[8px] font-black text-white leading-tight">
               {idleFillPct}%
             </span>
@@ -672,50 +953,50 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               <Clock className="w-2.5 h-2.5 text-[#7bf28a]" />
               <span>{formatIdleTime(idleSec)}</span>
             </div>
-            <div className="mt-0.5 w-16 h-1.5 rounded-full bg-[#241205] border border-[#8f6439] overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-[#56e86b] to-[#ffd95e]" style={{ width: `${idleFillPct}%` }} />
-            </div>
           </div>
         </button>
 
-        {/* Quick Boss Challenge CTA (Bottom-Right) */}
+        {/* Quick 5v5 Stage Challenge CTA */}
         <button
           onClick={() => {
             sound.drum();
             setActiveBattle({
               mode: 'stage',
               stageNum: nextStage.id,
-              title: `제 ${nextStage.id} 관문 · ${nextStage.name}`,
+              title: '제 ' + nextStage.id + ' 관문 · ' + nextStage.name,
               enemyName: nextStage.enemyName,
               enemyPower: nextStage.power,
               onWin: () => onStageWin(nextStage.id, nextStage.rewardRice, nextStage.rewardXp, nextStage.rewardEun),
             });
           }}
+          data-testid="conquest-quick-challenge-btn"
           className="absolute right-2.5 bottom-2 z-20 px-3 py-2 rounded-2xl ks-btn-red text-[11px] font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
         >
           <Swords className="w-3.5 h-3.5 text-[#ffe478]" />
-          <span>관문 도전</span>
+          <span>5v5 관문 도전</span>
         </button>
 
-        {/* Instant Reward Burst Toast */}
         {idleBurstToast && (
-          <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 rounded-full ks-btn-gold text-[10.5px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
-            ✨ {idleBurstToast}
+          <div className="absolute top-11 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-[#1d6b38]/95 border border-[#8cf0a4] text-[10.5px] font-black text-[#fff9df] shadow-lg whitespace-nowrap">
+            {idleBurstToast}
           </div>
         )}
       </div>
 
-      {/* Sub-navigation: 정벌 vs 경기장 */}
-      <div className="px-3 pt-2 pb-1.5 border-b border-[#c8a873] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex gap-1.5 flex-1">
+      {/* SCROLLABLE BODY: Sub-tabs + 2-Front/3-Back Formation Grid + Stage/Arena List */}
+      <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5 pb-6">
+        {/* Sub-tabs */}
+        <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => {
               sound.tap();
               setSubTab('stages');
             }}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
-              subTab === 'stages' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
-            }`}
+            data-testid="conquest-tab-stages"
+            className={
+              'py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ' +
+              (subTab === 'stages' ? 'ks-btn-gold' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]')
+            }
           >
             <Swords className="w-3.5 h-3.5" />
             정벌 관문 ({state.conquestStage}/{CONQUEST_STAGES.length})
@@ -726,377 +1007,506 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               setSubTab('arena');
             }}
             data-testid="conquest-tab-arena"
-            className={`flex-1 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer ${
-              subTab === 'arena' ? 'ks-btn-celadon' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]'
-            }`}
+            className={
+              'py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ' +
+              (subTab === 'arena' ? 'ks-btn-celadon' : 'bg-[#e7d4ad] text-[#6e4d2e] border border-[#c8a873]')
+            }
           >
             <Trophy className="w-3.5 h-3.5" />
             경기장 (#{state.arenaRank}위)
           </button>
         </div>
-      </div>
 
-      {/* 5-Hero Squad Formation Bar */}
-      <div className="px-3 py-1.5 bg-[#ecdbb7] border-b border-[#c8a873] shrink-0">
-        <div className="flex items-center justify-between text-[10.5px] mb-1">
-          <span className="font-black text-[#7d3f04] flex items-center gap-1">
-            <Shield className="w-3.5 h-3.5 text-[#1b6e5e]" />
-            출전 편성 (전열 2 · 후열 3)
-          </span>
-          <span className="text-[10.5px] font-black text-[#8f4c06]">부대 전투력 {formatNum(squadPower)}</span>
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {HERO_LIST.filter((h) => state.heroes[h.id]?.unlocked).map((h) => {
-            const inSquad = state.squad.includes(h.id);
-            return (
-              <button
-                key={h.id}
-                onClick={() => onToggleSquad(h.id)}
-                className={`relative w-11 shrink-0 rounded-lg p-0.5 border-2 transition-all cursor-pointer ${
-                  inSquad ? 'border-[#f0c96e] bg-[#3a2810]' : 'border-[#8f7450] bg-[#e7d4ad] opacity-60'
-                }`}
-              >
-                <AssetImg assetKey={h.assetKey} className="w-full aspect-square object-cover rounded" />
-                <div className="text-[8px] font-black text-center text-white truncate mt-0.5">{h.name}</div>
-                {inSquad && (
-                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#38b849] text-white flex items-center justify-center border border-white">
-                    <Check className="w-2.5 h-2.5" />
+        {/* EXACT KINGSHOT 2-FRONT (FL/FR) + 3-BACK (BL/BM/BR) FORMATION GRID */}
+        <div
+          data-testid="conquest-formation-grid"
+          className="ks-card rounded-2xl p-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-[#8f4c06]" />
+              <span className="text-[11px] font-black text-[#2d1b0e]">5v5 정벌 진형 (전열 2 · 후열 3)</span>
+            </div>
+            <span className="text-[10.5px] font-black text-[#8f4c06]">전투력 {formatNum(squadPower)}</span>
+          </div>
+
+          {/* Frontline Row: FL (2인 압박) & FR (3인 집중 압박) */}
+          <div className="grid grid-cols-2 gap-2">
+            {[0, 1].map((slotIdx) => {
+              const meta = SLOT_META[slotIdx];
+              const hid = state.squad[slotIdx];
+              const hero = hid ? HEROES[hid] : null;
+              const isSelected = editingSlot === slotIdx;
+              return (
+                <button
+                  key={meta.code}
+                  data-testid={'formation-slot-' + meta.code}
+                  onClick={() => {
+                    sound.tap();
+                    setEditingSlot(isSelected ? null : slotIdx);
+                  }}
+                  className={
+                    'rounded-xl p-2 border-2 text-left transition-all cursor-pointer flex items-center gap-2 ' +
+                    (isSelected
+                      ? 'bg-[#fff2c2] border-[#d98719] shadow-md'
+                      : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742]')
+                  }
+                >
+                  <div className="w-10 h-10 rounded-xl border-2 border-[#b5853b] bg-[#ebd3a7] overflow-hidden shrink-0">
+                    {hero ? (
+                      <AssetImg assetKey={hero.assetKey} alt={hero.name} className="w-full h-full object-cover object-top" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[10px] font-black text-[#8c6b43]">빈칸</div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-[9.5px] font-black text-[#5c3614]">{meta.label}</span>
+                      <span className={'px-1.5 py-0.5 rounded-full text-[8px] font-black border ' + meta.badgeStyle}>
+                        {meta.badge}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-black text-[#2a1506] truncate mt-0.5">
+                      {hero ? hero.name : '영웅 배치'}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Lane Pressure Hint Strip */}
+          <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-[#eedcb8] border border-[#d1b077] text-[9px] font-bold text-[#66411c]">
+            <span>FL+BL → 적 FL 집중</span>
+            <span>FR+BM+BR → 적 FR 3인 압박</span>
+            <span>저격: BR→BM→BL</span>
+          </div>
+
+          {/* Backline Row: BL · BM · BR */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {[2, 3, 4].map((slotIdx) => {
+              const meta = SLOT_META[slotIdx];
+              const hid = state.squad[slotIdx];
+              const hero = hid ? HEROES[hid] : null;
+              const isSelected = editingSlot === slotIdx;
+              return (
+                <button
+                  key={meta.code}
+                  data-testid={'formation-slot-' + meta.code}
+                  onClick={() => {
+                    sound.tap();
+                    setEditingSlot(isSelected ? null : slotIdx);
+                  }}
+                  className={
+                    'rounded-xl p-1.5 border-2 text-center transition-all cursor-pointer flex flex-col items-center ' +
+                    (isSelected
+                      ? 'bg-[#fff2c2] border-[#d98719] shadow-md'
+                      : 'bg-[#f8edd5] border-[#cfb07a] hover:border-[#b58742]')
+                  }
+                >
+                  <div className="flex items-center gap-1 mb-1">
+                    <span className="text-[9px] font-black text-[#5c3614]">{meta.label}</span>
+                  </div>
+                  <div className="w-9 h-9 rounded-lg border-2 border-[#b5853b] bg-[#ebd3a7] overflow-hidden">
+                    {hero ? (
+                      <AssetImg assetKey={hero.assetKey} alt={hero.name} className="w-full h-full object-cover object-top" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[9px] font-black text-[#8c6b43]">+</div>
+                    )}
+                  </div>
+                  <div className="text-[10px] font-black text-[#2a1506] truncate w-full mt-1">
+                    {hero ? hero.name : '비어있음'}
+                  </div>
+                  <span className={'mt-0.5 px-1 py-0.2 rounded text-[7.5px] font-black border ' + meta.badgeStyle}>
+                    {meta.badge}
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Stage List or Arena Ladder */}
-      <div className="flex-1 overflow-y-auto no-scrollbar p-2.5 space-y-2">
-        {subTab === 'stages'
-          ? CONQUEST_STAGES.map((st) => {
-              const cleared = state.conquestStage >= st.id;
-              const unlocked = st.id <= state.conquestStage + 1;
+          {/* Inline Hero Swapper when a slot is tapped */}
+          {editingSlot !== null && (
+            <div className="rounded-xl p-2 bg-[#efe0bf] border border-[#c9a15d] space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black text-[#4a2b0f]">
+                  {SLOT_META[editingSlot].label} ({SLOT_META[editingSlot].code}) 배치할 영웅 선택
+                </span>
+                <button
+                  onClick={() => setEditingSlot(null)}
+                  className="text-[9.5px] font-black text-[#8f4c06] cursor-pointer"
+                >
+                  닫기
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {unlockedHeroes.map((h) => {
+                  const curSlot = state.squad.indexOf(h.id);
+                  return (
+                    <button
+                      key={h.id}
+                      onClick={() => {
+                        if (onSetSquadSlot) onSetSquadSlot(editingSlot, h.id);
+                        else onToggleSquad(h.id);
+                        setEditingSlot(null);
+                      }}
+                      className={
+                        'shrink-0 px-2 py-1 rounded-lg border text-[10px] font-black flex items-center gap-1.5 cursor-pointer ' +
+                        (curSlot === editingSlot
+                          ? 'bg-[#ffd95e] border-[#a86408] text-[#331a04]'
+                          : 'bg-[#fff9eb] border-[#c8a368] text-[#3b200a]')
+                      }
+                    >
+                      <AssetImg assetKey={h.assetKey} alt={h.name} className="w-5 h-5 rounded object-cover object-top" />
+                      <span>{h.name}</span>
+                      {curSlot !== -1 && (
+                        <span className="text-[8px] px-1 rounded bg-[#3b200a] text-[#ffd966]">
+                          {SLOT_META[curSlot].code}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* STAGES TAB */}
+        {subTab === 'stages' ? (
+          <div className="space-y-2">
+            {CONQUEST_STAGES.map((st) => {
+              const cleared = st.id <= state.conquestStage;
+              const isNext = st.id === state.conquestStage + 1;
+              const locked = st.id > state.conquestStage + 1;
               return (
                 <div
                   key={st.id}
-                  className={`rounded-xl p-2.5 border flex items-center justify-between gap-2 ${
-                    cleared
-                      ? 'bg-[#e3edd8] border-[#4b9468]'
-                      : unlocked
-                      ? 'ks-panel border-[#d4962a]'
-                      : 'bg-[#ecdbb7] border-[#b59763] opacity-65'
-                  }`}
+                  className={
+                    'ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2 ' +
+                    (isNext ? 'ring-2 ring-[#d98719]' : locked ? 'opacity-65' : '')
+                  }
                 >
-                  <div className="min-w-0">
-                    <div className="text-[9.5px] font-black text-[#1b6e5e] flex items-center gap-1">
-                      <span>{st.chapter}</span>
-                      <span>· 제 {st.id} 관문</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#3b200a] text-[#ffd966] text-[9px] font-black">
+                        {st.id}관문
+                      </span>
+                      <span className="text-[12px] font-black text-[#2a1506] truncate">{st.name}</span>
+                      {cleared && <CheckCircle2 className="w-3.5 h-3.5 text-[#228b3b] shrink-0" />}
                     </div>
-                    <div className="text-xs font-black text-[#2d1b0e] truncate">{st.name}</div>
-                    <div className="text-[10px] font-semibold text-[#63452a] mt-0.5">
-                      보스: {st.enemyName} · 권장 전투력 {formatNum(st.power)}
+                    <div className="text-[10px] font-bold text-[#6e4d2e] mt-0.5">
+                      적장: {st.enemyName} · 권장 전투력 {formatNum(st.power)}
                     </div>
                   </div>
                   <button
-                    disabled={!unlocked}
+                    disabled={locked}
                     onClick={() => {
                       sound.drum();
                       setActiveBattle({
                         mode: 'stage',
                         stageNum: st.id,
-                        title: `제 ${st.id} 관문 · ${st.name}`,
+                        title: '제 ' + st.id + ' 관문 · ' + st.name,
                         enemyName: st.enemyName,
                         enemyPower: st.power,
                         onWin: () => onStageWin(st.id, st.rewardRice, st.rewardXp, st.rewardEun),
                       });
                     }}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-black shrink-0 cursor-pointer ${
-                      cleared
-                        ? 'ks-btn-celadon'
-                        : unlocked
-                        ? 'ks-btn-red'
-                        : 'bg-[#d8c49e] text-[#7a6445] border border-[#b59763]'
-                    }`}
+                    className={
+                      'px-3 py-1.5 rounded-xl text-[10.5px] font-black shrink-0 cursor-pointer ' +
+                      (locked ? 'bg-[#d4c2a1] text-[#8c7355] cursor-not-allowed' : isNext ? 'ks-btn-red' : 'ks-btn-gold')
+                    }
                   >
-                    {cleared ? '재도전' : unlocked ? '출정!' : '잠김'}
+                    {cleared ? '재도전' : locked ? '잠김' : '도전'}
                   </button>
                 </div>
               );
-            })
-          : (() => {
-              const attemptsLeft = typeof state.arenaAttemptsLeft === 'number' ? state.arenaAttemptsLeft : 5;
-              const arenaCoins = state.arenaCoins ?? 360;
-              const opponents = state.arenaOpponents?.length === 3
-                ? state.arenaOpponents
-                : generateArenaOpponents(squadPower, state.arenaRank);
+            })}
+          </div>
+        ) : (
+          /* ARENA TAB — REAL 5v5 CONQUEST-SKILL ENGINE */
+          (() => {
+            const attemptsLeft = typeof state.arenaAttemptsLeft === 'number' ? state.arenaAttemptsLeft : 5;
+            const arenaCoins = state.arenaCoins || 0;
+            const opponents = state.arenaOpponents || generateArenaOpponents(squadPower, state.arenaRank);
+            return (
+              <div className="space-y-2.5">
+                <div className="ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-black text-[#2a1506] flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5 text-[#d98719]" />
+                      <span>개경 비무 경기장 · 정벌 스킬 5v5</span>
+                    </div>
+                    <div className="text-[9.5px] font-bold text-[#6e4d2e] mt-0.5">
+                      내 순위 #{state.arenaRank}위 · 오늘 무료 도전 {attemptsLeft}/5 · 주화 {formatNum(arenaCoins)}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      sound.tap();
+                      onRefreshArenaOpponents();
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl ks-btn-wood text-[10px] font-black text-[#ffe478] flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>무료 갱신</span>
+                  </button>
+                </div>
 
-              return (
-                <div className="space-y-2.5">
-                  {/* Arena Status & Free Refresh Header Card */}
-                  <div className="ks-panel rounded-2xl p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#d99b38] to-[#7d4908] border-2 border-[#ffe478] flex flex-col items-center justify-center shrink-0">
-                          <Trophy className="w-4 h-4 text-[#fff8dc]" />
-                          <span className="text-[8.5px] font-black text-[#fff8dc] leading-none">#{state.arenaRank}</span>
+                {/* 3 Selectable Arena Opponents */}
+                <div className="space-y-2">
+                  {opponents.map((opp, idx) => (
+                    <div key={opp.id} className="ks-card rounded-2xl p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-[#4a2b12] text-[#ffd966] text-[9px] font-black">
+                            #{opp.rank}위
+                          </span>
+                          <span className="text-[11.5px] font-black text-[#2a1506] truncate">
+                            [{opp.allianceTag}] {opp.name}
+                          </span>
                         </div>
-                        <div className="min-w-0">
-                          <div className="text-[12px] font-black text-[#2d1b0e]">
-                            경기장 순위 #{state.arenaRank} · 점수 {state.arenaPoints.toLocaleString()}
-                          </div>
-                          <div className="text-[10px] font-bold text-[#63452a] flex items-center gap-2 mt-0.5">
-                            <span>오늘 남은 도전: <strong className="text-[#b52a20]">{attemptsLeft}/5</strong></span>
-                            <span>🪙 주화 <strong className="text-[#8a4706]">{arenaCoins}</strong></span>
-                          </div>
+                        <div className="text-[10px] font-bold text-[#6e4d2e] mt-0.5">
+                          전투력 {formatNum(opp.power)} · 승리 보상 주화 +{opp.rewardCoins}
+                        </div>
+                        <div className="flex items-center gap-1 mt-1">
+                          {opp.heroes.slice(0, 5).map((hid, i) => {
+                            const h = HEROES[hid];
+                            return h ? (
+                              <div key={hid + i} className="w-6 h-6 rounded-md border border-[#b5853b] overflow-hidden bg-[#ebd3a7]">
+                                <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />
+                              </div>
+                            ) : null;
+                          })}
                         </div>
                       </div>
                       <button
-                        data-testid="arena-refresh-btn"
-                        onClick={onRefreshArenaOpponents}
-                        className="px-2.5 py-1.5 rounded-xl ks-btn-wood text-[10px] font-black text-[#ffe478] flex items-center gap-1 shrink-0 cursor-pointer"
+                        data-testid={'arena-challenge-btn-' + idx}
+                        disabled={attemptsLeft <= 0}
+                        onClick={() => {
+                          sound.drum();
+                          setActiveBattle({
+                            mode: 'arena',
+                            arenaOpponent: opp,
+                            title: '경기장 5v5 · ' + opp.name,
+                            enemyName: opp.name,
+                            enemyPower: opp.power,
+                            enemyHeroes: opp.heroes,
+                          });
+                        }}
+                        className={
+                          'px-3 py-2 rounded-xl text-[11px] font-black shrink-0 cursor-pointer flex items-center gap-1 ' +
+                          (attemptsLeft <= 0 ? 'bg-[#d4c2a1] text-[#8c7355] cursor-not-allowed' : 'ks-btn-red')
+                        }
                       >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>무료 갱신</span>
+                        <Swords className="w-3.5 h-3.5" />
+                        <span>도전</span>
                       </button>
                     </div>
+                  ))}
+                </div>
+
+                {/* Arena Exchange Shop */}
+                <div className="ks-card rounded-2xl p-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black text-[#2a1506] flex items-center gap-1">
+                      <Coins className="w-3.5 h-3.5 text-[#c97a0c]" />
+                      경기장 주화 교환소
+                    </span>
+                    <span className="text-[10px] font-black text-[#8f4c06]">보유 {formatNum(arenaCoins)}</span>
                   </div>
-
-                  {/* 3 Selectable Opponents */}
-                  <div className="space-y-2">
-                    {opponents.map((opp) => {
-                      const ratio = squadPower / Math.max(1, opp.power);
-                      const badge =
-                        ratio >= 1.05
-                          ? { label: '우세', cls: 'bg-[#248732] text-white' }
-                          : ratio >= 0.92
-                          ? { label: '비등', cls: 'bg-[#d4890d] text-[#2e1603]' }
-                          : { label: '강적', cls: 'bg-[#c9382e] text-white' };
-
-                      return (
-                        <div
-                          key={opp.id}
-                          className="ks-panel rounded-2xl p-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="px-1.5 py-0.5 rounded bg-[#4a2b12] text-[#ffe478] text-[9px] font-black">
-                                #{opp.rank}
-                              </span>
-                              <span className="text-[12px] font-black text-[#2d1b0e] truncate">
-                                {opp.allianceTag} {opp.name}
-                              </span>
-                              <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black ${badge.cls}`}>
-                                {badge.label}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 mt-1.5">
-                              {/* 3-Hero Lineup Portraits */}
-                              <div className="flex items-center gap-1">
-                                {opp.heroes.map((hid) => {
-                                  const hDef = HEROES[hid];
-                                  if (!hDef) return null;
-                                  return (
-                                    <div
-                                      key={hid}
-                                      className="w-7 h-7 rounded-lg overflow-hidden border border-[#8f6439] bg-[#3a1d08]"
-                                      title={hDef.name}
-                                    >
-                                      <AssetImg assetKey={hDef.assetKey} alt={hDef.name} className="w-full h-full object-cover" />
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                              <div className="text-[9.5px] font-bold text-[#63452a] leading-tight">
-                                <div>전투력 <strong className="text-[#8a4706]">{formatNum(opp.power)}</strong></div>
-                                <div className="text-[#1d7366] font-black">🪙 +{opp.rewardCoins} · 점수 +{opp.rewardPoints}</div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <button
-                            disabled={attemptsLeft <= 0}
-                            onClick={() => {
-                              const res = onChallengeArenaOpponent(opp.id);
-                              if (res) setArenaResult(res);
-                            }}
-                            className="px-3.5 py-2.5 rounded-xl ks-btn-gold text-[11px] font-black shrink-0 cursor-pointer disabled:opacity-50"
-                          >
-                            도전
-                          </button>
+                  <div className="space-y-1.5">
+                    {ARENA_SHOP_ITEMS.map((item) => (
+                      <div key={item.id} className="rounded-xl p-2 bg-[#f5e7c8] border border-[#cfa868] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10.5px] font-black text-[#2a1506]">{item.name}</div>
+                          <div className="text-[9px] font-bold text-[#7c5c39]">{item.desc}</div>
                         </div>
+                        <button
+                          onClick={() => onBuyArenaShopItem(item.id)}
+                          className="px-2.5 py-1.5 rounded-lg ks-btn-gold text-[10px] font-black shrink-0 cursor-pointer"
+                        >
+                          {item.cost} 주화
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        )}
+      </div>
+
+      {/* ============================================================
+          ACTIVE 5v5 CONQUEST / ARENA BATTLE MODAL
+         ============================================================ */}
+      {activeBattle && (
+        <div
+          data-testid="conquest-5v5-battle-modal"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3"
+        >
+          <div className="w-full max-w-[374px] ks-wood-frame rounded-3xl overflow-hidden shadow-2xl">
+            {/* Header */}
+            <div className="px-3.5 py-2.5 bg-gradient-to-b from-[#6b3f1a] to-[#44240b] border-b-2 border-[#c89643] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[12px] font-black text-[#ffe478] game-outline-sm truncate">
+                  {activeBattle.title}
+                </div>
+                <div className="text-[9px] font-bold text-[#f2dbb0]">
+                  {activeBattle.mode === 'arena'
+                    ? '정벌 스킬 5v5 대결 · 원정 살상력 미적용'
+                    : '전열 2 · 후열 3 레인 타겟팅 · 호위 병사 참전'}
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveBattle(null)}
+                className="w-7 h-7 rounded-full ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5 text-[#ffe478]" />
+              </button>
+            </div>
+
+            {/* 5v5 Live Canvas */}
+            <div className="relative bg-[#263d1d] border-b-2 border-[#4a2b12]">
+              <canvas ref={modalCanvasRef} width={360} height={212} className="w-full h-[196px] object-cover block" />
+
+              {/* Speed / Auto / Skip Controls */}
+              {battleSnap?.finished === 'fighting' && (
+                <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                  <button
+                    onClick={() => setBattleSpeed((sp) => (sp === 1 ? 2 : 1))}
+                    className="px-2 py-1 rounded-lg bg-[#3b200a]/90 border border-[#ffd95e] text-[9.5px] font-black text-[#ffe478] cursor-pointer"
+                  >
+                    {battleSpeed}배속
+                  </button>
+                  <button
+                    onClick={() => setAutoSkill((a) => !a)}
+                    className={
+                      'px-2 py-1 rounded-lg border text-[9.5px] font-black cursor-pointer ' +
+                      (autoSkill
+                        ? 'bg-[#1d7a3c]/90 border-[#7bf28a] text-white'
+                        : 'bg-[#5c3614]/90 border-[#ffd95e] text-[#ffe478]')
+                    }
+                  >
+                    {autoSkill ? '자동' : '수동'}
+                  </button>
+                  <button
+                    data-testid="conquest-skip-battle-btn"
+                    onClick={handleSkipBattle}
+                    className="px-2 py-1 rounded-lg ks-btn-gold text-[9.5px] font-black flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <FastForward className="w-3 h-3" />
+                    <span>건너뛰기</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Panel: Hero Rage Portraits (while fighting) OR Outcome & Damage Report */}
+            <div className="p-3 bg-[#f7ead0] space-y-2.5">
+              {battleSnap?.finished === 'fighting' ? (
+                <>
+                  <div className="flex items-center justify-between text-[10px] font-black text-[#5c3614]">
+                    <span className="flex items-center gap-1">
+                      <Zap className="w-3 h-3 text-[#d98719]" />
+                      영웅 분노 게이지 (100% 시 정벌 궁극기)
+                    </span>
+                    <span>잔여 적장 {battleSnap.enemiesAlive}/5</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {battleSnap.allies.map((u) => {
+                      const h = HEROES[u.heroId];
+                      const ready = u.rage >= 100 && u.hpPct > 0;
+                      return (
+                        <button
+                          key={u.slot}
+                          onClick={() => handleManualSkillCast(u.slot)}
+                          className={
+                            'rounded-xl p-1 border-2 flex flex-col items-center cursor-pointer transition-transform ' +
+                            (ready
+                              ? 'bg-[#fff0a8] border-[#e8940c] scale-105 shadow-md animate-pulse'
+                              : 'bg-[#fff9eb] border-[#c8a368]')
+                          }
+                        >
+                          <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#a87c3d] bg-[#e8d5ae] relative">
+                            {h && <AssetImg assetKey={h.assetKey} alt={h.name} className="w-full h-full object-cover object-top" />}
+                            {u.hpPct <= 0 && <div className="absolute inset-0 bg-black/60" />}
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-[#361c08] mt-1 overflow-hidden">
+                            <div className="h-full bg-[#35c458]" style={{ width: u.hpPct + '%' }} />
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-[#361c08] mt-0.5 overflow-hidden">
+                            <div className="h-full bg-[#f5b422]" style={{ width: u.rage + '%' }} />
+                          </div>
+                          <span className="text-[8px] font-black text-[#4a2b0f] mt-0.5">{SLOT_META[u.slot].code}</span>
+                        </button>
                       );
                     })}
                   </div>
-
-                  {/* Compact Arena Coin Exchange Shop (경기장 교환소) */}
-                  <div className="ks-panel rounded-2xl p-2.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-serif-kr text-[12px] font-black text-[#2d1b0e] flex items-center gap-1.5">
-                        <ShoppingBag className="w-3.5 h-3.5 text-[#8a4706]" />
-                        <span>경기장 교환소 (전설 장비 · 망치)</span>
-                      </h4>
-                      <span className="text-[10.5px] font-black text-[#8a4706] tabular-nums">🪙 {arenaCoins}</span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {ARENA_SHOP_ITEMS.map((item) => (
-                        <div
-                          key={item.id}
-                          className="ks-card rounded-xl p-2 flex items-center justify-between gap-2 border border-[#c8a873]"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-lg">{item.icon}</span>
-                            <div className="min-w-0">
-                              <div className="text-[11px] font-black text-[#2d1b0e] truncate">{item.name}</div>
-                              <div className="text-[9.5px] font-bold text-[#63452a] truncate">{item.desc}</div>
-                            </div>
-                          </div>
-                          <button
-                            disabled={arenaCoins < item.cost}
-                            onClick={() => onBuyArenaShopItem(item.id)}
-                            className="px-2.5 py-1.5 rounded-xl ks-btn-green text-[10px] font-black shrink-0 cursor-pointer disabled:opacity-45"
-                          >
-                            🪙 {item.cost}
-                          </button>
+                  {battleSnap.laneEvents.length > 0 && (
+                    <div className="rounded-xl p-2 bg-[#efe0bf] border border-[#cfa868] space-y-0.5">
+                      {battleSnap.laneEvents.slice(-2).map((ev, i) => (
+                        <div key={i} className="text-[9.5px] font-bold text-[#4a2b0f] truncate">
+                          {ev}
                         </div>
                       ))}
                     </div>
-                  </div>
-                </div>
-              );
-            })()}
-      </div>
-
-      {/* Idle Loot Chest Reward Modal */}
-      {showIdleModal && (
-        <div
-          className="absolute inset-0 z-50 bg-[#1f1005]/75 flex items-center justify-center p-4"
-          onClick={() => setShowIdleModal(false)}
-        >
-          <div
-            className="w-full max-w-[330px] ks-panel rounded-2xl p-4 animate-fade-up"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-2.5">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#ffe785] to-[#c97a0c] border-2 border-[#fff5c0] flex items-center justify-center">
-                  <AssetImg assetKey="ui_harvest_crate" alt="방치 상자" className="w-7 h-7 object-contain" />
-                </div>
-                <div>
-                  <h3 className="font-serif-kr text-sm font-black text-[#2d1b0e]">정벌 방치 보상 상자</h3>
-                  <p className="text-[10px] font-bold text-[#63452a]">
-                    누적 시간 {formatIdleTime(idleSec)} · 적재율 {idleFillPct}%
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowIdleModal(false)}
-                className="w-7 h-7 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
-                <AssetImg assetKey="icon_rice" className="w-7 h-7 object-contain" />
-                <div>
-                  <div className="text-[9.5px] font-bold text-[#63452a]">미곡</div>
-                  <div className="text-xs font-black text-[#2d1b0e]">+{formatNum(idleRewards.rice)}</div>
-                </div>
-              </div>
-              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
-                <AssetImg assetKey="icon_wood" className="w-7 h-7 object-contain" />
-                <div>
-                  <div className="text-[9.5px] font-bold text-[#63452a]">목재</div>
-                  <div className="text-xs font-black text-[#2d1b0e]">+{formatNum(idleRewards.wood)}</div>
-                </div>
-              </div>
-              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
-                <AssetImg assetKey="ui_quest_scroll" className="w-7 h-7 object-contain" />
-                <div>
-                  <div className="text-[9.5px] font-bold text-[#63452a]">병법 서책</div>
-                  <div className="text-xs font-black text-[#1b6e5e]">+{idleRewards.xpBooks}권</div>
-                </div>
-              </div>
-              <div className="ks-card-inset rounded-xl p-2 flex items-center gap-2">
-                <AssetImg assetKey="icon_eunbyeong" className="w-7 h-7 object-contain" />
-                <div>
-                  <div className="text-[9.5px] font-bold text-[#63452a]">은병</div>
-                  <div className="text-xs font-black text-[#8f4c06]">+{formatNum(idleRewards.eunbyeong)}</div>
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={handleClaimIdle}
-              className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Gift className="w-4 h-4" />
-              <span>방치 전리품 모두 수령</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Live 5v5 Boss Battle Modal */}
-      {activeBattle && (
-        <div className="absolute inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-          <div className="w-full max-w-[390px] ks-panel rounded-2xl overflow-hidden animate-fade-up">
-            <div className="px-3.5 py-2 ks-wood-header flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-[#ffe478] game-outline-sm truncate flex items-center gap-1">
-                <Skull className="w-3.5 h-3.5 text-[#ff8a7a]" />
-                {activeBattle.stageNum
-                  ? `제 ${activeBattle.stageNum} 관문 · ${activeBattle.enemyName} 출현`
-                  : activeBattle.title}
-              </span>
-              <button
-                onClick={() => setActiveBattle(null)}
-                className="w-6 h-6 rounded-lg ks-btn-wood flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="relative">
-              <canvas ref={modalCanvasRef} width={360} height={225} className="w-full h-[215px] object-cover block" />
-              {/* HP Bars */}
-              <div className="absolute top-2 inset-x-3 flex justify-between gap-3 text-[10px] font-black">
-                <div className="flex-1">
-                  <div className="text-[#7bf28a] game-outline-sm mb-0.5">고려군 {allyPct}%</div>
-                  <div className="h-2 rounded-full bg-[#261408]/80 border border-[#ffd95e]/60 overflow-hidden">
-                    <div className="h-full bg-[#38b849]" style={{ width: `${allyPct}%` }} />
-                  </div>
-                </div>
-                <div className="flex-1 text-right">
-                  <div className="text-[#ff8f8f] game-outline-sm mb-0.5">{activeBattle.enemyName} {enemyPct}%</div>
-                  <div className="h-2 rounded-full bg-[#261408]/80 border border-[#ff8f8f]/60 overflow-hidden">
-                    <div className="h-full bg-[#ef4444] ml-auto" style={{ width: `${enemyPct}%` }} />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3.5 space-y-2.5">
-              {battleResult === 'fighting' ? (
-                <button
-                  onClick={triggerSquadBurst}
-                  disabled={rage < 100}
-                  className={`w-full py-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
-                    rage >= 100 ? 'ks-btn-gold animate-pulse-ring' : 'bg-[#e7d4ad] text-[#8a7558] border border-[#b59763]'
-                  }`}
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>{rage >= 100 ? '고려 명장 합동 필살기 발동!' : `필살기 충전 중... ${rage}%`}</span>
-                </button>
+                  )}
+                </>
               ) : (
-                <div className="text-center space-y-2.5">
-                  <div className="flex items-center justify-center gap-1.5 text-lg font-serif-kr font-black text-[#7d3f04]">
-                    <Award className="w-5 h-5 text-[#944d06]" />
-                    <span>{battleResult === 'victory' ? '정벌 대승리!' : '전투 패배 — 영웅을 강화하세요'}</span>
+                /* VICTORY / DEFEAT + HERO DAMAGE & LANE REPORT */
+                <div className="space-y-2.5">
+                  <div
+                    className={
+                      'rounded-2xl p-2.5 text-center border-2 ' +
+                      (battleSnap?.finished === 'victory'
+                        ? 'bg-[#e6f5ea] border-[#52b86a] text-[#175e2c]'
+                        : 'bg-[#fce8e6] border-[#d9534f] text-[#8f1d14]')
+                    }
+                  >
+                    <div className="text-sm font-black flex items-center justify-center gap-1.5">
+                      {battleSnap?.finished === 'victory' ? (
+                        <Trophy className="w-4 h-4 text-[#d98719]" />
+                      ) : (
+                        <Flame className="w-4 h-4 text-[#c93a2b]" />
+                      )}
+                      <span>
+                        {battleSnap?.finished === 'victory' ? '5v5 정벌 대승!' : '아쉬운 패배 · 진형 재정비'}
+                      </span>
+                    </div>
+                    {arenaOutcome && (
+                      <div className="text-[10.5px] font-black mt-1 text-[#3b200a]">
+                        순위 #{arenaOutcome.newRank}위 · 점수 +{arenaOutcome.points} · 경기장 주화 +{arenaOutcome.coins}
+                      </div>
+                    )}
                   </div>
+
+                  {/* Hero Damage Breakdown */}
+                  {battleSnap && (
+                    <div className="rounded-xl p-2 bg-[#fff9eb] border border-[#cfa868] space-y-1.5">
+                      <div className="text-[10px] font-black text-[#4a2b0f]">영웅별 정벌 피해량</div>
+                      {battleSnap.allies.map((u) => {
+                        const maxD = Math.max(1, ...battleSnap.allies.map((x) => x.totalDmg));
+                        const pct = Math.max(12, Math.round((u.totalDmg / maxD) * 100));
+                        return (
+                          <div key={u.slot} className="flex items-center gap-2 text-[9.5px] font-black">
+                            <span className="w-14 text-[#3b200a] truncate">
+                              [{SLOT_META[u.slot].code}] {u.name}
+                            </span>
+                            <div className="flex-1 h-2 rounded-full bg-[#e8d5ae] overflow-hidden">
+                              <div className="h-full bg-gradient-to-r from-[#e89c1e] to-[#ffd452]" style={{ width: pct + '%' }} />
+                            </div>
+                            <span className="w-12 text-right text-[#8f4c06]">{formatNum(u.totalDmg)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <button
                     onClick={() => setActiveBattle(null)}
-                    className="w-full py-2.5 rounded-xl ks-btn-celadon text-xs cursor-pointer"
+                    className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black cursor-pointer"
                   >
                     확인
                   </button>
@@ -1107,50 +1517,44 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
         </div>
       )}
 
-      {/* Quick Arena Battle Resolution Modal */}
-      {arenaResult && (
-        <div
-          className="absolute inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
-          onClick={() => setArenaResult(null)}
-        >
-          <div
-            className="w-full max-w-[330px] ks-panel rounded-2xl overflow-hidden animate-fade-up"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-3.5 py-2.5 ks-wood-header flex items-center justify-between">
-              <span className="font-serif-kr text-sm font-black text-[#ffe478] game-outline-sm">
-                {arenaResult.won ? '🏆 경기장 대결 승리!' : '⚔️ 경기장 대결 종료'}
+      {/* IDLE LOOT CHEST MODAL */}
+      {showIdleModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-[340px] ks-wood-frame rounded-3xl overflow-hidden shadow-2xl">
+            <div className="px-4 py-2.5 bg-gradient-to-b from-[#6b3f1a] to-[#44240b] border-b-2 border-[#c89643] flex items-center justify-between">
+              <span className="text-xs font-black text-[#ffe478] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                정벌 방치 보상 상자
               </span>
               <button
-                onClick={() => setArenaResult(null)}
+                onClick={() => setShowIdleModal(false)}
                 className="w-7 h-7 rounded-full ks-btn-wood flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3.5 h-3.5 text-[#ffe478]" />
               </button>
             </div>
-            <div className="p-4 text-center space-y-2.5">
-              <div className="text-[12px] font-black text-[#2d1b0e]">
-                상대: {arenaResult.opponentName}
+            <div className="p-4 bg-[#f7ead0] space-y-3 text-center">
+              <div className="text-[11px] font-bold text-[#6e4d2e]">
+                누적 시간: {formatIdleTime(idleSec)} ({idleFillPct}%)
               </div>
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                <div className="ks-card-inset rounded-xl p-2">
-                  <div className="text-[9px] font-bold text-[#63452a]">현재 순위</div>
-                  <div className="text-xs font-black text-[#8a4706]">#{arenaResult.newRank}</div>
-                </div>
-                <div className="ks-card-inset rounded-xl p-2">
-                  <div className="text-[9px] font-bold text-[#63452a]">점수 획득</div>
-                  <div className="text-xs font-black text-[#1d7366]">+{arenaResult.points}</div>
-                </div>
-                <div className="ks-card-inset rounded-xl p-2">
-                  <div className="text-[9px] font-bold text-[#63452a]">경기장 주화</div>
-                  <div className="text-xs font-black text-[#b52a20]">🪙 +{arenaResult.coins}</div>
-                </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px] font-black text-[#3b200a]">
+                <div className="rounded-xl p-2 bg-[#fff9eb] border border-[#cfa868]">미곡 +{formatNum(idleRice)}</div>
+                <div className="rounded-xl p-2 bg-[#fff9eb] border border-[#cfa868]">목재 +{formatNum(idleWood)}</div>
+                <div className="rounded-xl p-2 bg-[#fff9eb] border border-[#cfa868]">경험서 +{idleXpBooks}</div>
+                <div className="rounded-xl p-2 bg-[#fff9eb] border border-[#cfa868]">은병 +{idleEun}</div>
               </div>
               <button
-                onClick={() => setArenaResult(null)}
-                className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black cursor-pointer"
+                onClick={() => {
+                  onClaimIdle(idleRice, idleWood, idleXpBooks, idleEun);
+                  setIdleSec(0);
+                  setShowIdleModal(false);
+                  setIdleBurstToast('방치 보상 수령! 미곡 +' + formatNum(idleRice) + ' · 은병 +' + idleEun);
+                  window.setTimeout(() => setIdleBurstToast(null), 2400);
+                }}
+                className="w-full py-2.5 rounded-xl ks-btn-green text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                확인
+                <Award className="w-4 h-4" />
+                <span>보상 일괄 수령</span>
               </button>
             </div>
           </div>

@@ -203,6 +203,7 @@ export default function App() {
                 <ConquestView
                   state={game.state}
                   onToggleSquad={game.toggleSquadHero}
+                  onSetSquadSlot={game.setSquadSlot}
                   onStageWin={game.recordConquestVictory}
                   onArenaWin={game.recordArenaVictory}
                   onClaimIdle={game.claimConquestIdle}

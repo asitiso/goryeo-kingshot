@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { simulateKingshotExpeditionBattle, type ExpeditionBattleResult } from './kingshotCombatEngine';
 import {
   BUILDINGS,
   BUILDING_LIST,
@@ -41,6 +42,7 @@ import {
 } from '../data/gameData';
 import type {
   ActiveMarch,
+  RallyJoiner,
   CastleSkinId,
   TownAtmosphere, BuildingId, ChatChannel, EventCenterId, GameState, GarrisonFormation, GovernorGearSlot, HeroGearSlot, MailEntry, MailReward, MarchReport, MealTier, Resources, TroopClass, WorldTile } from '../types';
 import type { GachaPullResult } from '../types';
@@ -220,80 +222,116 @@ function loadSavedState(): GameState {
 }
 
 function buildWorldBattleReportMail(
+  prev: GameState,
   m: ActiveMarch,
   rewards: Partial<Resources>,
   defeated: number | undefined,
   now: number
-): MailEntry {
+): { mail: MailEntry; sim: ExpeditionBattleResult | null } {
   const isGather =
     m.tileType === 'rice' || m.tileType === 'wood' || m.tileType === 'stone' || m.tileType === 'iron';
-  const heroes = (m.heroes && m.heroes.length > 0 ? m.heroes : ['gang_gamchan', 'seo_hui', 'yang_gyu']).slice(0, 3);
-  const joinerTroops = (m.rallyJoiners || [])
-    .filter((j) => j.joinedAt <= now)
-    .reduce((acc, j) => acc + j.troops, 0);
-  const allyTroops = m.troopsSent + joinerTroops;
-  const enemyTroops = isGather ? 0 : Math.max(60, Math.round(allyTroops * (m.tileType === 'boss' ? 0.92 : 0.72)));
-  const killed = defeated ?? (isGather ? 0 : Math.max(12, Math.round(enemyTroops * 0.85)));
-  const baseDmg = Math.max(12000, allyTroops * (m.tileType === 'boss' ? 240 : 140));
-  const heroDamages: Record<string, number> = {};
-  const weights = [0.46, 0.32, 0.22];
-  heroes.forEach((hid, idx) => {
-    heroDamages[hid] = Math.round(baseDmg * (weights[idx] || 0.2));
-  });
+  const heroes = (m.heroes && m.heroes.length > 0 ? m.heroes : ['gang_gamchan', 'cheok_jungyeong', 'yang_gyu']).slice(0, 3);
+  const activeJoiners = (m.rallyJoiners || []).filter((j) => j.joinedAt <= now);
+  const joinerTroops = activeJoiners.reduce((acc, j) => acc + j.troops, 0);
+  const allyTroopsTotal = Math.max(30, m.troopsSent + joinerTroops);
 
   if (isGather) {
     return {
-      id: 'mail_march_' + m.id,
+      sim: null,
+      mail: {
+        id: 'mail_march_' + m.id,
+        category: 'battle',
+        title: '[채집 완료] ' + m.tileName + ' 자원 수송 귀환',
+        sender: '개경 병마사',
+        body:
+          m.tileName +
+          ' 채집 임무를 성공적으로 마치고 아군 ' +
+          allyTroopsTotal +
+          '명이 안전하게 귀환했습니다. 채집한 자원은 영지 창고에 즉시 입고되었습니다.',
+        createdAt: now,
+        read: false,
+        claimed: true,
+        rewards,
+      },
+    };
+  }
+
+  const mix = m.troopMix || {
+    infantry: Math.round(allyTroopsTotal * 0.5),
+    cavalry: Math.round(allyTroopsTotal * 0.2),
+    archer: Math.max(10, allyTroopsTotal - Math.round(allyTroopsTotal * 0.7)),
+  };
+  // Add joiner troops proportionally into rally army
+  const allyMix = m.troopMix
+    ? {
+        infantry: mix.infantry + Math.round(joinerTroops * 0.45),
+        cavalry: mix.cavalry + Math.round(joinerTroops * 0.25),
+        archer: mix.archer + Math.round(joinerTroops * 0.3),
+      }
+    : mix;
+
+  const enemyTotal = Math.max(60, Math.round(allyTroopsTotal * (m.tileType === 'boss' ? 0.92 : 0.74)));
+  const enemyMix = {
+    infantry: Math.round(enemyTotal * 0.45),
+    cavalry: Math.round(enemyTotal * 0.25),
+    archer: Math.max(10, enemyTotal - Math.round(enemyTotal * 0.7)),
+  };
+
+  const sim = simulateKingshotExpeditionBattle({
+    state: prev,
+    allyHeroes: heroes,
+    allyTroops: allyMix,
+    enemyTroops: enemyMix,
+    enemyTier: m.tileType === 'boss' ? 3 : 2,
+    enemyStatMult: m.tileType === 'boss' ? 1.02 : 0.88,
+    isRally: Boolean(m.isRally),
+    rallyJoiners: activeJoiners,
+  });
+
+  const joinerNames = activeJoiners.map((j) => '[' + j.allianceTag + '] ' + j.name);
+  const rallyNote =
+    m.isRally && joinerNames.length > 0
+      ? ' 연맹 합류 부대(' + joinerNames.join(', ') + ')의 1번 원정 스킬이 합산·곱연산 적용되어 대승을 거두었습니다.'
+      : ' 출전 3영웅의 정교한 병종 편성과 원정 전투 공식에 따라 적군을 격파했습니다.';
+
+  return {
+    sim,
+    mail: {
+      id: 'mail_battle_' + m.id,
       category: 'battle',
-      title: '[채집 완료] ' + m.tileName + ' 자원 수송 귀환',
-      sender: '개경 병마사',
-      body:
-        m.tileName +
-        ' 채집 임무를 성공적으로 마치고 아군 ' +
-        allyTroops +
-        '명이 안전하게 귀환했습니다. 채집한 자원은 영지 창고에 즉시 입고되었습니다.',
+      title: (m.isRally ? '[집결 ' : '[토벌 ') + (sim.result === 'victory' ? '대승] ' : '고전] ') + m.tileName + ' 격파 보고서',
+      sender: '개경 군기감',
+      body: m.tileName + ' 토벌 작전이 ' + sim.totalRounds + '라운드 끝에 종료되었습니다.' + rallyNote + ' 중상병은 혜민국으로 이송되었습니다.',
       createdAt: now,
       read: false,
       claimed: true,
       rewards,
-    };
-  }
-
-  const joinerNames = (m.rallyJoiners || [])
-    .filter((j) => j.joinedAt <= now)
-    .map((j) => '[' + j.allianceTag + '] ' + j.name);
-  const rallyNote =
-    m.isRally && joinerNames.length > 0
-      ? ' 연맹 합류 부대(' + joinerNames.join(', ') + ')와 협공하여 완벽한 대승을 거두었습니다.'
-      : ' 출전 3영웅의 정교한 병종 편성으로 적군을 단숨에 격파했습니다.';
-
-  return {
-    id: 'mail_battle_' + m.id,
-    category: 'battle',
-    title: (m.isRally ? '[집결 대승] ' : '[토벌 대승] ') + m.tileName + ' 격파 보고서',
-    sender: '개경 군기감',
-    body: m.tileName + ' 토벌 작전이 대승으로 끝났습니다.' + rallyNote + ' 획득 전리품은 영지 창고에 지급되었습니다.',
-    createdAt: now,
-    read: false,
-    claimed: true,
-    rewards,
-    battle: {
-      result: 'victory',
-      location: m.tileName,
-      enemiesKilled: killed,
-      heroes,
-      waveOrStage: m.isRally ? '연맹 집결 토벌' : '월드맵 토벌 출정',
-      allyTroops,
-      enemyTroops,
-      allyLightWounded: Math.max(2, Math.round(allyTroops * 0.04)),
-      allyHeavyWounded: Math.max(0, Math.round(allyTroops * 0.01)),
-      enemyLightWounded: Math.round(enemyTroops * 0.25),
-      enemyHeavyWounded: Math.round(enemyTroops * 0.65),
-      heroDamages,
+      battle: {
+        result: sim.result,
+        location: m.tileName,
+        enemiesKilled: Math.max(defeated ?? 0, sim.enemyKilled),
+        heroes,
+        waveOrStage: (m.isRally ? '연맹 집결 토벌' : '월드맵 원정 토벌') + ' · ' + sim.totalRounds + 'R',
+        allyTroops: sim.allyStartTroops,
+        enemyTroops: sim.enemyStartTroops,
+        allyLightWounded: sim.allyLightWounded,
+        allyHeavyWounded: sim.allyHeavyWounded,
+        enemyLightWounded: sim.enemyLightWounded,
+        enemyHeavyWounded: sim.enemyHeavyWounded,
+        heroDamages: sim.heroDamages,
+        formulaAnalysis: {
+          totalRounds: sim.totalRounds,
+          skillMod: sim.skillMod,
+          counterTriggers: sim.counterTriggers,
+          cavalryFlanks: sim.cavalryFlanks,
+          joinerSkillsApplied: sim.joinerSkillsApplied,
+          roundLogs: sim.roundLogs,
+          troopStatSummary: sim.troopStatSummary,
+        },
+      },
     },
   };
 }
-
 function withHogPoints(prev: GameState, dayIndex: 0 | 1 | 2 | 3, pts: number): GameState['events'] {
   const hog = prev.events.hallOfGovernors || createInitialHallOfGovernors();
   const nextPts: [number, number, number, number, number] = [...hog.stagePoints] as [
@@ -360,7 +398,7 @@ export function useGameState() {
         let changed = false;
         const nextResources = { ...prev.resources };
         const nextBuildings = { ...prev.buildings };
-        const nextTroops = { ...prev.troops };
+        let nextTroops = { ...prev.troops };
         let nextTech = prev.tech;
         let nextResearch = prev.activeResearch;
         let nextMarches = prev.marches;
@@ -498,7 +536,16 @@ export function useGameState() {
                 completedAt: now,
                 read: false,
               });
-              addedMails.push(buildWorldBattleReportMail(m, rewards, defeated, now));
+              const { mail: bMail, sim: bSim } = buildWorldBattleReportMail(prev, m, rewards, defeated, now);
+              addedMails.push(bMail);
+              if (bSim && bSim.allyHeavyWounded > 0) {
+                nextTroops = {
+                  ...nextTroops,
+                  infantry: { ...nextTroops.infantry, injured: nextTroops.infantry.injured + bSim.allyWoundedByType.infantry },
+                  cavalry: { ...nextTroops.cavalry, injured: nextTroops.cavalry.injured + bSim.allyWoundedByType.cavalry },
+                  archer: { ...nextTroops.archer, injured: nextTroops.archer.injured + bSim.allyWoundedByType.archer },
+                };
+              }
               updatedMarches.push({ ...m, status: 'returning', rewardClaimed: true });
               changed = true;
             } else if (m.status === 'returning' && now >= m.returnAt) {
@@ -1306,6 +1353,24 @@ export function useGameState() {
       return { ...prev, squad: [...prev.squad, heroId] };
     });
   }, [showToast]);
+
+  const setSquadSlot = useCallback((slotIndex: number, heroId: string) => {
+    if (slotIndex < 0 || slotIndex > 4) return;
+    setState((prev) => {
+      if (!prev.heroes[heroId]?.unlocked) return prev;
+      const next = [...prev.squad];
+      while (next.length <= slotIndex) next.push('');
+      const existingIdx = next.indexOf(heroId);
+      const displaced = next[slotIndex] || '';
+      if (existingIdx !== -1 && existingIdx !== slotIndex) {
+        next[existingIdx] = displaced;
+      }
+      next[slotIndex] = heroId;
+      const cleaned = next.filter(Boolean).slice(0, 5);
+      sound.tap();
+      return { ...prev, squad: cleaned };
+    });
+  }, []);
 
   const claimQuest = useCallback((questId: string) => {
     const q = CHAPTER_QUESTS.find((x) => x.id === questId);
@@ -3385,7 +3450,7 @@ export function useGameState() {
   }, [showToast]);
 
   const challengeArenaOpponent = useCallback(
-    (opponentId: string): { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null => {
+    (opponentId: string, forcedWon?: boolean): { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null => {
       let result: { won: boolean; opponentName: string; coins: number; points: number; newRank: number } | null = null;
       setState((prev) => {
         const attempts = typeof prev.arenaAttemptsLeft === 'number' ? prev.arenaAttemptsLeft : 5;
@@ -3397,7 +3462,7 @@ export function useGameState() {
         const opp = opps.find((o) => o.id === opponentId);
         if (!opp) return prev;
         const squadPower = prev.squad.reduce((sum, id) => sum + getHeroStats(id, prev).power, 0);
-        const won = squadPower * 1.08 >= opp.power;
+        const won = typeof forcedWon === 'boolean' ? forcedWon : squadPower * 1.08 >= opp.power;
         const newRank = won ? Math.min(prev.arenaRank, opp.rank) : prev.arenaRank;
         const coinsGain = won ? opp.rewardCoins : Math.round(opp.rewardCoins * 0.4);
         const ptsGain = won ? opp.rewardPoints : 5;
@@ -3593,17 +3658,36 @@ export function useGameState() {
         }
         const validHeroes = heroIds.filter((id) => prev.heroes[id]?.unlocked).slice(0, 3);
         const usedHeroes = validHeroes.length > 0 ? validHeroes : ['yang_gyu', 'gang_gamchan', 'cheok_jungyeong'];
-        const heroPowerSum = usedHeroes.reduce((sum, id) => sum + getHeroStats(id, prev).power, 0);
         const archerHeroCount = usedHeroes.filter((id) => HEROES[id]?.troopClass === 'archer').length;
         const archerCount = prev.troops.archer?.count || 0;
-        const totalTroops = Object.values(prev.troops).reduce((sum, t) => sum + t.count, 0);
+        const totalTroops = Math.max(120, Object.values(prev.troops).reduce((sum, t) => sum + t.count, 0));
+        const bearJoiners: RallyJoiner[] = [
+          { name: '서경 별장', allianceTag: prev.alliance.tag, troops: 45, heroId: 'yang_gyu', joinedAt: Date.now() - 1000 },
+          { name: '개경 도령', allianceTag: prev.alliance.tag, troops: 40, heroId: 'choe_museon', joinedAt: Date.now() - 1000 },
+          { name: '청주 지휘', allianceTag: prev.alliance.tag, troops: 35, heroId: 'gang_gamchan', joinedAt: Date.now() - 1000 },
+          { name: '해주 낭장', allianceTag: prev.alliance.tag, troops: 30, heroId: 'cheok_jungyeong', joinedAt: Date.now() - 1000 },
+        ];
+        const sim = simulateKingshotExpeditionBattle({
+          state: prev,
+          allyHeroes: usedHeroes,
+          allyTroops: {
+            infantry: Math.max(12, Math.round(totalTroops * 0.1)),
+            cavalry: Math.max(12, Math.round(totalTroops * 0.1)),
+            archer: Math.max(96, Math.round(totalTroops * 0.8) + archerCount),
+          },
+          enemyTroops: { infantry: 400, cavalry: 120, archer: 80 },
+          enemyTier: 2,
+          enemyStatMult: 0.78,
+          isRally: true,
+          rallyJoiners: bearJoiners,
+          isBearHunt: true,
+        });
         const archerBonusPct = 28 + archerHeroCount * 14 + Math.min(24, Math.floor(archerCount / 10));
-        const crit = Math.random() < 0.35 || archerHeroCount >= 1;
-        const rawDmg = (34000 + heroPowerSum * 3.8 + archerCount * 420 + totalTroops * 95) * (1 + archerBonusPct / 100);
-        const damage = Math.round(rawDmg * (crit ? 1.22 : 1.0) * (0.94 + Math.random() * 0.14));
+        const crit = archerHeroCount >= 1 || sim.cavalryFlanks > 0;
+        const damage = Math.round(sim.totalDamageDealt * (1 + archerBonusPct / 180));
         result = { damage, crit, archerBonusPct };
         sound.cannon();
-        showToast('산군 대호 집결 명중! 피해 ' + damage.toLocaleString() + ' · 은병 +90');
+        showToast('산군 대호 집결 명중! 피해 ' + damage.toLocaleString() + ' (스킬 계수 ×' + sim.skillMod + ') · 은병 +90');
         const nextEvents = withHogPoints(prev, 3, 180);
         return {
           ...prev,
@@ -3627,9 +3711,9 @@ export function useGameState() {
             {
               id: 'mail_bear_' + Date.now(),
               category: 'battle' as const,
-              title: '산군 대호 협동 집결 피해 보고',
+              title: '[대호 집결] 산군 대호 협동 집결 피해 보고',
               sender: '사냥대장 양규',
-              body: '궁병 80% 집중 진형으로 산군 대호에게 ' + damage.toLocaleString() + '의 무손실 피해를 가했습니다!',
+              body: '궁병 80% 집중 진형과 상위 4합류자 1스킬(계수 ×' + sim.skillMod + ')로 산군 대호에게 ' + damage.toLocaleString() + '의 무손실 피해를 가했습니다!',
               createdAt: Date.now(),
               read: false,
               claimed: true,
@@ -3639,11 +3723,21 @@ export function useGameState() {
                 location: '송악산 산군 대호 서식지',
                 enemiesKilled: 1,
                 heroes: usedHeroes,
-                waveOrStage: '대호 집결 · 무손실',
-                allyTroops: Math.max(80, totalTroops),
+                waveOrStage: '대호 집결 · ' + sim.totalRounds + 'R 무손실',
+                allyTroops: sim.allyStartTroops,
                 enemyTroops: 1,
                 allyLightWounded: 0,
                 allyHeavyWounded: 0,
+                heroDamages: sim.heroDamages,
+                formulaAnalysis: {
+                  totalRounds: sim.totalRounds,
+                  skillMod: sim.skillMod,
+                  counterTriggers: sim.counterTriggers,
+                  cavalryFlanks: sim.cavalryFlanks,
+                  joinerSkillsApplied: sim.joinerSkillsApplied,
+                  roundLogs: sim.roundLogs,
+                  troopStatSummary: sim.troopStatSummary,
+                },
               },
             },
             ...(prev.mails || []),
@@ -3654,7 +3748,6 @@ export function useGameState() {
     },
     [showToast]
   );
-
   const claimBearDamageChest = useCallback(
     (threshold: number) => {
       setState((prev) => {
@@ -3817,6 +3910,7 @@ export function useGameState() {
         let nextReports = prev.marchReports;
         let nextMails = prev.mails || [];
 
+        let nextTroops = { ...prev.troops };
         // Ensure all rally joiners count as joined when sped up!
         const resolvedMarch: ActiveMarch = m.rallyJoiners
           ? {
@@ -3865,7 +3959,15 @@ export function useGameState() {
             completedAt: now,
             read: false,
           };
-          const battleMail = buildWorldBattleReportMail(resolvedMarch, rewards, defeated, now);
+          const { mail: battleMail, sim: bSim } = buildWorldBattleReportMail(prev, resolvedMarch, rewards, defeated, now);
+          if (bSim && bSim.allyHeavyWounded > 0) {
+            nextTroops = {
+              ...nextTroops,
+              infantry: { ...nextTroops.infantry, injured: nextTroops.infantry.injured + bSim.allyWoundedByType.infantry },
+              cavalry: { ...nextTroops.cavalry, injured: nextTroops.cavalry.injured + bSim.allyWoundedByType.cavalry },
+              archer: { ...nextTroops.archer, injured: nextTroops.archer.injured + bSim.allyWoundedByType.archer },
+            };
+          }
           nextReports = [report, ...nextReports].slice(0, 12);
           nextMails = [battleMail, ...nextMails].slice(0, 40);
         }
@@ -3880,6 +3982,7 @@ export function useGameState() {
         return {
           ...prev,
           resources: nextResources,
+          troops: nextTroops,
           stats: nextStats,
           marches: prev.marches.filter((x) => x.id !== marchId),
           marchReports: nextReports,
@@ -3963,6 +4066,7 @@ export function useGameState() {
     recruitHeroes,
     upgradeHero,
     toggleSquadHero,
+    setSquadSlot,
     claimQuest,
     claimChapterChest,
     claimDailyTask,
