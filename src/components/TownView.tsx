@@ -295,6 +295,14 @@ export const TownView: React.FC<TownViewProps> = ({
   const [autoSkill, setAutoSkill] = useState(true);
   const [speed2x, setSpeed2x] = useState(false);
   const [bannerText, setBannerText] = useState<string | null>(null);
+  const [bossBanner, setBossBanner] = useState<{ id: number; title: string; subtitle: string } | null>(null);
+  const triggerBossBanner = useCallback((title: string, subtitle: string) => {
+    const id = Date.now();
+    setBossBanner({ id, title, subtitle });
+    window.setTimeout(() => {
+      setBossBanner((cur) => (cur && cur.id === id ? null : cur));
+    }, 2850);
+  }, []);
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [questCollapsed, setQuestCollapsed] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -549,9 +557,15 @@ export const TownView: React.FC<TownViewProps> = ({
     if (mode === 'tiger') {
       sim.specialQueue = ['infantry', 'tiger', 'archer', 'red_turban', 'infantry'];
       setBannerText('백두산 대호 습격! 계곡 긴급 토벌');
+      triggerBossBanner('백두산 대호 출현!', '전군 총력 토벌 · 최대 피해 경신');
     } else if (mode === 'waegu') {
       sim.specialQueue = ['waegu', 'waegu', 'waegu', 'archer', 'waegu', 'boss'];
       setBannerText('왜구의 보복! 약탈 선단 격퇴전');
+      triggerBossBanner('왜구 선봉장 출현!', '개경 남부 계곡 방어선 사수');
+    } else if (mode === 'boss') {
+      sim.specialQueue = ['infantry', 'archer', 'red_turban', 'boss', 'archer'];
+      setBannerText('거란 대장군 출진! 영지 수성 총력전');
+      triggerBossBanner('거란 선봉장 출현!', '강적 보스 돌파 저지전');
     } else {
       sim.specialQueue = [];
     }
@@ -693,6 +707,7 @@ export const TownView: React.FC<TownViewProps> = ({
     if (sim.rapidFireCd > 0) return false;
     sim.rapidFireTimer = 5.0;
     sim.rapidFireCd = 12.0;
+    sim.shake = Math.max(sim.shake, 7.5);
     sound.skill();
     const leader = sim.heroes.find((h) => h.isLeader) || sim.heroes[0];
     if (leader) {
@@ -746,6 +761,13 @@ export const TownView: React.FC<TownViewProps> = ({
           const kind = sim.specialQueue.shift()!;
           const laneX = W * (0.38 + Math.random() * 0.24);
           sim.enemies.push(makeEnemy(kind, sim.waveNum, laneX, H - 6));
+          if (kind === 'boss' || kind === 'tiger') {
+            sim.shake = Math.max(sim.shake, 6.5);
+            triggerBossBanner(
+              kind === 'tiger' ? '백두산 대호 출현!' : '거란 선봉장 출현!',
+              '성주 속사 연발과 영웅 필살기로 저지하라'
+            );
+          }
           sim.spawnTimer = kind === 'boss' || kind === 'tiger' ? 2.1 : 1.0;
         }
       }
@@ -1056,7 +1078,11 @@ export const TownView: React.FC<TownViewProps> = ({
         } else {
           for (const e of sim.enemies) {
             if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + 10) {
-              e.hp -= p.dmg; e.hitFlash = 0.16;
+              const isBossHit = e.kind === 'boss' || e.kind === 'tiger';
+              e.hp -= p.dmg;
+              e.hitFlash = p.kind === 'fire_arrow' ? 0.22 : 0.18;
+              e.y = Math.min(H - 18, e.y + (isBossHit ? 2.6 : p.kind === 'fire_arrow' ? 9.5 : 5.2));
+              if (isBossHit) sim.shake = Math.max(sim.shake, p.kind === 'fire_arrow' ? 4.8 : 2.8);
               if (e.kind === 'tiger') sim.tigerDamage += p.dmg;
               if (p.kind === 'fire_arrow') {
                 sim.vfx.push({ id: sim.nextId++, kind: 'explosion', x: p.x, y: p.y, radius: 26, color: '#ff8a29', age: 0, maxAge: 0.26 });
@@ -1120,7 +1146,12 @@ export const TownView: React.FC<TownViewProps> = ({
         if (sim.waveNum % 5 === 0) {
           const bossKind: EnemyKind = sim.waveNum % 10 === 0 ? 'tiger' : 'boss';
           sim.enemies.push(makeEnemy(bossKind, sim.waveNum, W * 0.5, H - 10));
+          sim.shake = Math.max(sim.shake, 6.5);
           setBannerText('제 ' + sim.waveNum + ' 침공! 강적 보스 출현!');
+          triggerBossBanner(
+            bossKind === 'tiger' ? '백두산 대호 출현!' : '거란 선봉장 출현!',
+            '제 ' + sim.waveNum + ' 침공 보스전 개시'
+          );
         } else {
           setBannerText('제 ' + clearedWave + ' 침공 돌파! 적군이 계속 몰려옵니다!');
         }
@@ -1286,14 +1317,16 @@ export const TownView: React.FC<TownViewProps> = ({
           ctx.restore();
         }
 
-        // Full-body sprite with flip & hit-flash
+        // Full-body sprite with flip, hit-flash & impact squash
         ctx.save();
         ctx.translate(drawX, drawY);
-        ctx.rotate(tilt);
-        ctx.scale(e.facingLeft ? -1 : 1, 1);
+        ctx.rotate(tilt + (e.hitFlash > 0 ? (e.facingLeft ? -0.1 : 0.1) : 0));
+        const squashX = e.hitFlash > 0 ? 1.1 : 1;
+        const squashY = e.hitFlash > 0 ? 0.91 : 1;
+        ctx.scale((e.facingLeft ? -1 : 1) * squashX, squashY);
         const img = imgsRef.current[e.assetKey];
         if (img && img.complete && img.naturalWidth > 0) {
-          if (e.hitFlash > 0) ctx.filter = 'brightness(2.35) contrast(1.15)';
+          if (e.hitFlash > 0) ctx.filter = 'brightness(2.55) contrast(1.2)';
           ctx.drawImage(img, -sz / 2, -sz * 0.56, sz, sz);
           ctx.filter = 'none';
         }
@@ -1487,44 +1520,64 @@ export const TownView: React.FC<TownViewProps> = ({
 
       // Flying Projectiles with Glowing Trails & Feathered Arrowheads
       for (const p of sim.projectiles) {
+        const isFire = p.kind === 'fire_arrow';
         if (p.trail.length >= 2) {
           ctx.save();
           ctx.lineCap = 'round';
+          ctx.shadowColor = isFire ? '#ff5e1a' : '#ffe066';
+          ctx.shadowBlur = isFire ? 14 : 8;
           for (let i = 1; i < p.trail.length; i++) {
             const frac = i / p.trail.length;
-            ctx.strokeStyle = p.color;
-            ctx.globalAlpha = frac * 0.65;
-            ctx.lineWidth = (p.kind === 'fire_arrow' ? 6.5 : 4.2) * frac;
+            ctx.strokeStyle = isFire ? '#ff6a1a' : p.color;
+            ctx.globalAlpha = frac * (isFire ? 0.85 : 0.72);
+            ctx.lineWidth = (isFire ? 8.5 : 5.0) * frac;
             ctx.beginPath();
             ctx.moveTo(p.trail[i - 1].x, p.trail[i - 1].y);
             ctx.lineTo(p.trail[i].x, p.trail[i].y);
             ctx.stroke();
+            if (isFire) {
+              ctx.strokeStyle = '#fff199';
+              ctx.globalAlpha = frac * 0.9;
+              ctx.lineWidth = 3.2 * frac;
+              ctx.beginPath();
+              ctx.moveTo(p.trail[i - 1].x, p.trail[i - 1].y);
+              ctx.lineTo(p.trail[i].x, p.trail[i].y);
+              ctx.stroke();
+            }
           }
           ctx.restore();
         }
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(Math.atan2(p.vy, p.vx));
-        ctx.strokeStyle = '#2b1506'; ctx.lineWidth = 5.5;
-        ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(11, 0); ctx.stroke();
-        ctx.strokeStyle = p.color; ctx.lineWidth = 2.8;
-        ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(11, 0); ctx.stroke();
-        // Glowing arrowhead
-        ctx.fillStyle = p.kind === 'fire_arrow' ? '#fff08a' : '#ffffff';
-        ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(7, -4); ctx.lineTo(7, 4); ctx.closePath(); ctx.fill();
+        ctx.shadowColor = isFire ? '#ff6a1a' : '#ffe066';
+        ctx.shadowBlur = isFire ? 12 : 7;
+        ctx.strokeStyle = '#2b1506'; ctx.lineWidth = isFire ? 6.5 : 5.5;
+        ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(12, 0); ctx.stroke();
+        ctx.strokeStyle = isFire ? '#ffbe3d' : p.color; ctx.lineWidth = isFire ? 3.5 : 2.8;
+        ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(12, 0); ctx.stroke();
+        // Glowing arrowhead + flame flare
+        ctx.fillStyle = isFire ? '#fff4a3' : '#ffffff';
+        ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(7, -4.5); ctx.lineTo(7, 4.5); ctx.closePath(); ctx.fill();
         ctx.restore();
       }
 
-      // Bold Cartoon-Outlined Floating Damage & Crit Numbers
+      // Bold Cartoon-Outlined Floating Damage & Elastic Scale-Pop Crit Numbers
       for (const f of sim.floats) {
-        const popScale = f.isCrit && f.age < 0.16 ? 0.85 + (f.age / 0.16) * 0.42 : 1.0;
+        const popScale = f.isCrit
+          ? (f.age < 0.12 ? 0.62 + (f.age / 0.12) * 0.78 : f.age < 0.24 ? 1.4 - ((f.age - 0.12) / 0.12) * 0.28 : 1.12)
+          : (f.age < 0.09 ? 0.82 + (f.age / 0.09) * 0.22 : 1.0);
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - f.age / 0.88);
         ctx.translate(f.x, f.y);
         ctx.scale(popScale, popScale);
+        if (f.isCrit) {
+          ctx.shadowColor = '#ffb72b';
+          ctx.shadowBlur = 10;
+        }
         ctx.font = '900 ' + f.size + 'px "Maplestory", sans-serif';
         ctx.textAlign = 'center';
-        ctx.lineWidth = f.isCrit ? 5 : 4;
+        ctx.lineWidth = f.isCrit ? 5.5 : 4;
         ctx.strokeStyle = '#2b1506';
         ctx.strokeText(f.text, 0, 0);
         ctx.fillStyle = f.color;
@@ -1804,6 +1857,100 @@ export const TownView: React.FC<TownViewProps> = ({
     onOpenQuests();
   };
 
+  const readyHarvestBuildings = useMemo(() => {
+    return BUILDING_LIST.filter((def) => {
+      if (!def.produces) return false;
+      const bs = state.buildings[def.id];
+      return Boolean(bs && bs.level > 0 && bs.pendingCollect >= 5);
+    });
+  }, [state.buildings]);
+
+  const handleHarvestAll = () => {
+    if (readyHarvestBuildings.length === 0) return;
+    const harvestedResources: string[] = [];
+    readyHarvestBuildings.forEach((def, idx) => {
+      const bs = state.buildings[def.id];
+      if (!def.produces || !bs || bs.pendingCollect < 5) return;
+      harvestedResources.push(def.produces);
+      triggerHarvest(def.id, TOWN_POSITIONS[def.id], Math.floor(bs.pendingCollect), def.produces, idx);
+    });
+    if (harvestedResources.length > 0 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('goryeo:resource-pop', { detail: { resources: harvestedResources } }));
+    }
+  };
+
+  const smartNextStep = useMemo(() => {
+    if (currentQuest && questReady) {
+      return {
+        badge: '보상 수령',
+        label: currentQuest.title,
+        ready: true,
+        action: () => {
+          sound.victory();
+          onClaimQuest(currentQuest.id);
+        },
+      };
+    }
+    if (readyHarvestBuildings.length > 0) {
+      return {
+        badge: '추천 목표',
+        label: '영지 자원 수확 (' + readyHarvestBuildings.length + '곳)',
+        ready: true,
+        action: handleHarvestAll,
+      };
+    }
+    const gwanaBs = state.buildings.gwana;
+    const gwanaUpgrading = Boolean(gwanaBs.upgradeEndAt && gwanaBs.upgradeEndAt > now);
+    if (!gwanaUpgrading) {
+      const cost = getBuildingUpgradeCost('gwana', gwanaBs.level);
+      const canAfford =
+        state.resources.rice >= (cost.rice || 0) &&
+        state.resources.wood >= (cost.wood || 0) &&
+        state.resources.stone >= (cost.stone || 0) &&
+        state.resources.iron >= (cost.iron || 0);
+      if (canAfford) {
+        return {
+          badge: '추천 목표',
+          label: '관아 Lv.' + (gwanaBs.level + 1) + ' 승급',
+          ready: false,
+          action: () => {
+            sound.tap();
+            jumpCamera(TOWN_POSITIONS.gwana.x, TOWN_POSITIONS.gwana.y, 0.84, 'gwana');
+            onSelectBuilding('gwana');
+          },
+        };
+      }
+    }
+    if (currentQuest) {
+      return {
+        badge: '추천 목표',
+        label: currentQuest.title + (questProg ? ' (' + questProg.current + '/' + questProg.target + ')' : ''),
+        ready: false,
+        action: handleMainQuestTap,
+      };
+    }
+    if (state.buildings.barracks.level > 0) {
+      return {
+        badge: '추천 목표',
+        label: '신보군 병력 훈련',
+        ready: false,
+        action: () => {
+          sound.tap();
+          onOpenTraining('infantry');
+        },
+      };
+    }
+    return {
+      badge: '추천 목표',
+      label: '정벌 관문 도전',
+      ready: false,
+      action: () => {
+        sound.tap();
+        onSwitchTab('conquest');
+      },
+    };
+  }, [currentQuest, questReady, questProg, readyHarvestBuildings, state.buildings, state.resources, now]);
+
   const triggerHarvest = (
     bId: BuildingId,
     pos: { x: number; y: number },
@@ -1843,6 +1990,9 @@ export const TownView: React.FC<TownViewProps> = ({
         assetKey: resIconMap[resource],
       }));
       setFlyParticles((prev) => [...prev.slice(-15), ...newParts]);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('goryeo:resource-pop', { detail: { resources: [resource] } }));
+      }
       const pIds = new Set(newParts.map((p) => p.id));
       window.setTimeout(() => setFlyParticles((prev) => prev.filter((p) => !pIds.has(p.id))), 660);
     }
@@ -3137,6 +3287,30 @@ export const TownView: React.FC<TownViewProps> = ({
       )}
 
       {/* Non-Blocking Golden Horn Wave / Boss Toast */}
+      {/* v26 Dramatic Boss Wave Entrance Banner */}
+      {bossBanner && (
+        <div
+          key={bossBanner.id}
+          data-testid="town-boss-banner"
+          className="pointer-events-none fixed top-[104px] left-1/2 z-[65] w-[86%] max-w-[330px] animate-ks-boss-banner"
+        >
+          <div className="relative rounded-2xl px-4 py-2.5 bg-gradient-to-b from-[#7a1616]/96 via-[#4d0d0d]/96 to-[#2c0707]/96 border-2 border-[#ffd95e] shadow-[0_10px_28px_rgba(0,0,0,0.65),0_0_24px_rgba(255,90,48,0.45)] flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#ffd95e] to-[#b56707] border-2 border-[#fff4c2] flex items-center justify-center shrink-0 shadow-md">
+              <Swords className="w-5 h-5 text-[#381604]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[14px] font-black text-[#ffe88a] game-outline-sm leading-tight truncate">
+                {bossBanner.title}
+              </div>
+              <div className="text-[10px] font-bold text-[#ffd6c9] leading-tight mt-0.5 truncate">
+                {bossBanner.subtitle}
+              </div>
+            </div>
+            <Skull className="w-5 h-5 text-[#ff8a75] shrink-0" />
+          </div>
+        </div>
+      )}
+
       {bannerText && (
         <div className="pointer-events-none absolute top-[62px] left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full ks-ribbon text-[10px] font-black whitespace-nowrap shadow-xl animate-hero-pop">
           <span className="game-outline-sm">{bannerText}</span>
@@ -3150,78 +3324,90 @@ export const TownView: React.FC<TownViewProps> = ({
         </div>
       )}
 
-      {/* 4. Bottom-Left (right above 정벌): Compact Narrow 1-Line Kingshot Chapter Quest Chip (max-w-[195px], collapsible, fades on joystick drag) */}
-      {currentQuest && (
-        <div
-          data-hud-overlay="bottom-left-quest"
-          className={
-            'absolute left-1.5 bottom-1.5 z-30 transition-opacity duration-150 ' +
-            (floatingJoy.active ? 'opacity-35 pointer-events-none' : 'opacity-100')
-          }
-        >
-          {questCollapsed ? (
+      {/* 4. Bottom-Left: 1-Tap 모두 수확 Floating Golden Pill + Smart Next-Step Pill (추천 목표) */}
+      <div
+        data-hud-overlay="bottom-left-quest"
+        className={
+          'absolute left-1.5 bottom-1.5 z-30 flex flex-col items-start gap-1.5 transition-opacity duration-150 ' +
+          (floatingJoy.active ? 'opacity-30 pointer-events-none' : 'opacity-100')
+        }
+      >
+        {readyHarvestBuildings.length > 0 && (
+          <button
+            type="button"
+            data-testid="town-harvest-all-btn"
+            onClick={handleHarvestAll}
+            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ffe478] via-[#f0ad26] to-[#c47608] border-2 border-[#fff7d1] shadow-[0_3px_0_#593104,0_6px_14px_rgba(0,0,0,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+          >
+            <Sparkles className="w-4 h-4 text-[#3b1c03] shrink-0" />
+            <span className="text-[11px] font-black text-[#2e1402] whitespace-nowrap">
+              모두 수확 ({readyHarvestBuildings.length})
+            </span>
+          </button>
+        )}
+
+        {questCollapsed ? (
+          <button
+            onClick={() => {
+              sound.tap();
+              setQuestCollapsed(false);
+            }}
+            className={
+              'relative w-[44px] h-[44px] rounded-full border-2 shadow-lg flex items-center justify-center cursor-pointer active:scale-95 ' +
+              (smartNextStep.ready
+                ? 'bg-gradient-to-b from-[#7a4a16] to-[#472608] border-[#ffe26a] animate-pulse-ring'
+                : 'bg-[#3b210e]/92 border-[#e6b85c]')
+            }
+            title="추천 목표 펼치기"
+          >
+            <AssetImg assetKey="ui_quest_scroll" alt="추천 목표" className="w-6 h-6 object-contain" />
+            {smartNextStep.ready && (
+              <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#4ee86c] border border-[#fff5dc]" />
+            )}
+          </button>
+        ) : (
+          <div
+            className={
+              'max-w-[205px] min-h-[44px] pl-1.5 pr-1.5 py-1 rounded-full flex items-center gap-1.5 shadow-lg ' +
+              (smartNextStep.ready
+                ? 'bg-gradient-to-b from-[#6e4214] to-[#472608] border-2 border-[#ffe26a] shadow-[0_0_14px_rgba(255,217,94,0.55)]'
+                : 'bg-[#38210f]/94 border-2 border-[#d4a254]')
+            }
+          >
             <button
               onClick={() => {
                 sound.tap();
-                setQuestCollapsed(false);
+                setQuestCollapsed(true);
               }}
-              className={
-                'relative w-[36px] h-[36px] rounded-full flex items-center justify-center cursor-pointer active:scale-95 border-2 shadow-lg ' +
-                (questReady
-                  ? 'bg-gradient-to-b from-[#7a4a16] to-[#472608] border-[#ffe26a] animate-pulse-ring'
-                  : 'bg-[#3b210e]/92 border-[#e6b85c]')
-              }
-              title="주 임무 펼치기"
+              className="relative w-7 h-7 rounded-full bg-[#2a1506] border border-[#ffd95e] flex items-center justify-center shrink-0 cursor-pointer active:scale-90"
+              title="추천 목표 접기"
             >
-              <AssetImg assetKey="ui_quest_scroll" alt="주 임무" className="w-6 h-6 object-contain" />
-              {questReady && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#4ee86c] border border-[#fff5dc]" />
-              )}
+              <AssetImg assetKey="ui_quest_scroll" alt="목표" className="w-4 h-4 object-contain" />
             </button>
-          ) : (
-            <div
-              className={
-                'max-w-[195px] h-[34px] pl-1 pr-1 rounded-full flex items-center gap-1 shadow-lg ' +
-                (questReady
-                  ? 'bg-gradient-to-b from-[#6e4214] to-[#472608] border-[1.5px] border-[#ffe26a] shadow-[0_0_12px_rgba(255,217,94,0.55)]'
-                  : 'bg-[#38210f]/90 border-[1.5px] border-[#d4a254]')
-              }
-            >
-              {/* Scroll icon button (tap to collapse to tiny scroll icon) */}
-              <button
-                onClick={() => {
-                  sound.tap();
-                  setQuestCollapsed(true);
-                }}
-                className="relative w-6 h-6 rounded-full bg-[#2a1506] border border-[#ffd95e] flex items-center justify-center shrink-0 cursor-pointer active:scale-90"
-                title="주 임무 접기"
-              >
-                <AssetImg assetKey="ui_quest_scroll" alt="임무" className="w-4 h-4 object-contain" />
-              </button>
 
-              {/* Short 1-line title + progress + tiny emerald/gold pill */}
-              <button
-                onClick={handleMainQuestTap}
-                data-testid="town-quest-chip"
-                className="flex-1 min-w-0 flex items-center gap-1 text-left cursor-pointer active:scale-[0.98]"
+            <button
+              onClick={smartNextStep.action}
+              data-testid="town-quest-chip"
+              className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer active:scale-95 transition-transform"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-[8px] font-black text-[#ffd95e] leading-none">{smartNextStep.badge}</div>
+                <div className="text-[10px] font-black text-[#fff7e2] game-outline-sm truncate leading-tight mt-0.5">
+                  {smartNextStep.label}
+                </div>
+              </div>
+              <span
+                className={
+                  'px-2 py-1 rounded-full text-[9px] font-black leading-none shrink-0 ' +
+                  (smartNextStep.ready ? 'ks-btn-gold animate-comic-bounce' : 'ks-btn-green text-white')
+                }
               >
-                <span className="text-[9.5px] font-black text-[#fff7e2] game-outline-sm truncate">
-                  {currentQuest.title}
-                  {questProg ? ` (${questProg.current}/${questProg.target})` : ''}
-                </span>
-                <span
-                  className={
-                    'px-1.5 py-0.5 rounded-full text-[8.5px] font-black leading-none shrink-0 ' +
-                    (questReady ? 'ks-btn-gold animate-comic-bounce' : 'ks-btn-green text-white')
-                  }
-                >
-                  {questReady ? '수령' : '이동'}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+                {smartNextStep.ready ? '실행' : '이동'}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* 5. Bottom-Right (right above big 월드 toggle): Compact Royal Edict (교서) + Collapsible 스킬/자동 Pill */}
       <div
@@ -3264,46 +3450,79 @@ export const TownView: React.FC<TownViewProps> = ({
           </div>
         )}
 
-        {/* Row: Tiny Collapsible 스킬/자동 Pill + 1 Compact 38px Circular Royal Edict (교서) Medallion */}
+        {/* v26 One-Handed 48px+ Thumb Combat Controls with Radial Sweep Cooldown Ring */}
         <div className="flex items-end gap-1.5">
-          <div className="h-[26px] px-1 rounded-full bg-[#361e0c]/90 border border-[#d4a254] shadow-md flex items-center gap-0.5">
-            <button
-              data-testid="town-rapid-fire-skill-btn"
-              onClick={() => {
-                const fired = triggerGovernorRapidFire();
-                if (!fired) sound.tap();
-                setSkillsOpen((v) => !v);
-              }}
-              className={
-                'relative h-[20px] px-1.5 rounded-full text-[8.5px] font-black flex items-center gap-0.5 cursor-pointer transition-colors ' +
-                (rapidFireUi.active > 0
-                  ? 'bg-[#ffe066] text-[#361c04] ring-1 ring-white'
-                  : skillsOpen
-                  ? 'bg-[#ffd95e] text-[#361c04]'
-                  : 'text-[#fff3d1]')
-              }
-              title="성주 속사 연발 (5초간 3연사·공속 2배) & 영웅 필살기"
-            >
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>{rapidFireUi.active > 0 ? '속사 ' + rapidFireUi.active + 's' : rapidFireUi.cd > 0 ? '스킬 ' + rapidFireUi.cd + 's' : '스킬'}</span>
-              {hudSnap.heroRages.some((h) => h.rage >= 100) && !skillsOpen && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#56e86b] animate-pulse" />
-              )}
-            </button>
-            <button
-              onClick={() => {
-                sound.tap();
-                setAutoSkill((v) => !v);
-              }}
-              className={
-                'h-[20px] px-1.5 rounded-full text-[8.5px] font-black cursor-pointer transition-colors ' +
-                (autoSkill ? 'bg-[#2ea840] text-white' : 'bg-[#261408] text-[#cbb698]')
-              }
-              title="영웅 필살기 자동 발동"
-            >
-              자동
-            </button>
-          </div>
+          {(() => {
+            const circ = 2 * Math.PI * 21;
+            const ratio = rapidFireUi.active > 0
+              ? rapidFireUi.active / 5
+              : rapidFireUi.cd > 0
+              ? 1 - rapidFireUi.cd / 12
+              : 1;
+            const dashOffset = circ * (1 - Math.max(0, Math.min(1, ratio)));
+            return (
+              <button
+                type="button"
+                data-testid="town-rapid-fire-skill-btn"
+                onClick={() => {
+                  const fired = triggerGovernorRapidFire();
+                  if (!fired) sound.tap();
+                  setSkillsOpen((v) => !v);
+                }}
+                className={
+                  'relative w-[50px] h-[50px] rounded-full flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-[0_3px_0_#2b1304,0_6px_14px_rgba(0,0,0,0.48)] border-2 ' +
+                  (rapidFireUi.active > 0
+                    ? 'bg-gradient-to-b from-[#ffe880] to-[#d98a12] border-[#fff8d6] text-[#361c04]'
+                    : rapidFireUi.cd > 0
+                    ? 'bg-[#3b210e]/95 border-[#a87540] text-[#e8d2ab]'
+                    : 'bg-gradient-to-b from-[#6e3c14] to-[#3d1e07] border-[#ffd95e] text-[#fff6dc]')
+                }
+                title="성주 속사 연발 (5초간 3연사·공속 2배) & 영웅 필살기"
+              >
+                <svg className="pointer-events-none absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 50 50">
+                  <circle cx="25" cy="25" r="21" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="3.2" />
+                  <circle
+                    cx="25"
+                    cy="25"
+                    r="21"
+                    fill="none"
+                    stroke={rapidFireUi.active > 0 ? '#ffffff' : rapidFireUi.cd > 0 ? '#f5b427' : '#56e86b'}
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeDasharray={circ}
+                    strokeDashoffset={dashOffset}
+                    style={{ transition: 'stroke-dashoffset 0.25s linear' }}
+                  />
+                </svg>
+                <Sparkles className="w-4 h-4 relative z-10" />
+                <span className="text-[9px] font-black leading-none mt-0.5 relative z-10 tabular-nums">
+                  {rapidFireUi.active > 0 ? rapidFireUi.active + '초' : rapidFireUi.cd > 0 ? rapidFireUi.cd + '초' : '속사'}
+                </span>
+                {hudSnap.heroRages.some((h) => h.rage >= 100) && !skillsOpen && (
+                  <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#56e86b] border border-[#fff5dc] animate-pulse" />
+                )}
+              </button>
+            );
+          })()}
+
+          <button
+            type="button"
+            data-testid="town-auto-skill-btn"
+            onClick={() => {
+              sound.tap();
+              setAutoSkill((v) => !v);
+            }}
+            className={
+              'w-[48px] h-[48px] rounded-full border-2 flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-[0_3px_0_#1e1005,0_5px_12px_rgba(0,0,0,0.45)] ' +
+              (autoSkill
+                ? 'bg-gradient-to-b from-[#3cc452] to-[#1f7d30] border-[#a5f5b2] text-white'
+                : 'bg-[#361e0c]/95 border-[#a87540] text-[#cbb698]')
+            }
+            title="영웅 필살기 자동 발동"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span className="text-[9.5px] font-black leading-none mt-0.5">{autoSkill ? '자동' : '수동'}</span>
+          </button>
 
           <button
             onClick={() => { sound.tap(); onOpenChat(); }}

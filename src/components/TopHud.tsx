@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Mail, Music, RotateCcw, Smile, Volume2, VolumeX } from 'lucide-react';
 import { formatNum, computeTotalPower, getActivePetSkill, getActiveRoyalOffice, getTruegoldBonuses } from '../data/gameData';
 import type { GameState } from '../types';
@@ -33,6 +33,48 @@ export const TopHud: React.FC<TopHudProps> = ({
   onReset,
 }) => {
   const [now, setNow] = useState(Date.now());
+  const [poppedRes, setPoppedRes] = useState<Record<string, number>>({});
+  const prevResRef = useRef({
+    rice: state.resources.rice,
+    wood: state.resources.wood,
+    stone: state.resources.stone,
+    iron: state.resources.iron,
+    eunbyeong: state.resources.eunbyeong,
+  });
+
+  useEffect(() => {
+    const prev = prevResRef.current;
+    const keys = ['rice', 'wood', 'stone', 'iron', 'eunbyeong'] as const;
+    const bumped: string[] = [];
+    for (const k of keys) {
+      if (state.resources[k] > prev[k]) bumped.push(k);
+      prev[k] = state.resources[k];
+    }
+    if (bumped.length > 0) {
+      const ts = Date.now();
+      setPoppedRes((cur) => {
+        const next = { ...cur };
+        for (const k of bumped) next[k] = ts;
+        return next;
+      });
+    }
+  }, [state.resources.rice, state.resources.wood, state.resources.stone, state.resources.iron, state.resources.eunbyeong]);
+
+  useEffect(() => {
+    const onPop = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ resources?: string[] }>).detail;
+      const list = detail?.resources || ['rice', 'wood', 'stone', 'iron'];
+      const ts = Date.now();
+      setPoppedRes((cur) => {
+        const next = { ...cur };
+        for (const k of list) next[k] = ts;
+        return next;
+      });
+    };
+    window.addEventListener('goryeo:resource-pop', onPop);
+    return () => window.removeEventListener('goryeo:resource-pop', onPop);
+  }, []);
+
   useEffect(() => {
     if (!state.pets?.activeSkill) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -219,11 +261,11 @@ export const TopHud: React.FC<TopHudProps> = ({
 
       {/* Row 2: 5 Kingshot Resource Pills */}
       <div className="grid grid-cols-5 gap-1">
-        <ResourcePill assetKey="icon_rice" value={state.resources.rice} label="미곡" />
-        <ResourcePill assetKey="icon_wood" value={state.resources.wood} label="목재" />
-        <ResourcePill assetKey="icon_stone" value={state.resources.stone} label="석재" />
-        <ResourcePill assetKey="icon_iron" value={state.resources.iron} label="철광" />
-        <ResourcePill assetKey="icon_eunbyeong" value={state.resources.eunbyeong} label="은병" highlight />
+        <ResourcePill assetKey="icon_rice" value={state.resources.rice} label="미곡" popKey={poppedRes.rice} />
+        <ResourcePill assetKey="icon_wood" value={state.resources.wood} label="목재" popKey={poppedRes.wood} />
+        <ResourcePill assetKey="icon_stone" value={state.resources.stone} label="석재" popKey={poppedRes.stone} />
+        <ResourcePill assetKey="icon_iron" value={state.resources.iron} label="철광" popKey={poppedRes.iron} />
+        <ResourcePill assetKey="icon_eunbyeong" value={state.resources.eunbyeong} label="은병" highlight popKey={poppedRes.eunbyeong} />
       </div>
     </header>
   );
@@ -234,11 +276,13 @@ const ResourcePill: React.FC<{
   value: number;
   label: string;
   highlight?: boolean;
-}> = ({ assetKey, value, label, highlight }) => (
+  popKey?: number;
+}> = ({ assetKey, value, label, highlight, popKey }) => (
   <div
+    key={popKey || 0}
     className={`flex items-center gap-1 px-1.5 py-0.5 rounded-lg ks-res-pill ${
       highlight ? 'border-[#ffd95e]' : ''
-    }`}
+    } ${popKey ? 'animate-ks-res-pop' : ''}`}
     title={label}
   >
     <AssetImg assetKey={assetKey} alt={label} className="w-4 h-4 object-contain shrink-0 drop-shadow" />

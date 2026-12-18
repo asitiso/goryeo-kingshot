@@ -94,6 +94,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [searchLevel, setSearchLevel] = useState<number>(3);
   const [searchPingTileId, setSearchPingTileId] = useState<string | null>(null);
   const [revealFlash, setRevealFlash] = useState(false);
+  const [clashEffects, setClashEffects] = useState<{ id: string; x: number; y: number; label: string }[]>([]);
   const [tapRipples, setTapRipples] = useState<{ id: number; x: number; y: number }[]>([]);
   const rippleIdRef = useRef(1);
   const camRef = useRef(cam);
@@ -136,6 +137,14 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     if (latest && latest.id !== lastSeenReportIdRef.current) {
       lastSeenReportIdRef.current = latest.id;
       if (!latest.read) { sound.victory(); setActiveReport(latest); }
+      const matchedTile = WORLD_TILES.find((t) => t.name === latest.tileName);
+      if (matchedTile) {
+        const cid = latest.id;
+        setClashEffects((prev) => [...prev, { id: cid, x: matchedTile.x * 20, y: matchedTile.y * 20, label: latest.kind === 'gather' ? '채집 완료!' : '교전 승리!' }]);
+        window.setTimeout(() => {
+          setClashEffects((prev) => prev.filter((c) => c.id !== cid));
+        }, 2800);
+      }
     }
   }, [state.marchReports]);
 
@@ -479,7 +488,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           );
         })}
 
-        {/* Animated Real-Time Marching Hero & Troop Emblem Badges */}
+        {/* v26 Animated Real-Time Marching Column Sprites & Sword-Clash Shockwave VFX */}
         {state.marches.map((m) => {
           const tile = WORLD_TILES.find((t) => t.id === m.tileId);
           if (!tile) return null;
@@ -492,24 +501,89 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           const ey = m.status === 'marching' ? tile.y * 20 : 1000;
           const mx = sx + (ex - sx) * frac;
           const my = sy + (ey - sy) * frac;
+          const dx = ex - sx;
+          const dy = ey - sy;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          const ux = dx / len;
+          const uy = dy / len;
+          const facingLeft = dx < 0;
           const marchHero = HEROES[m.heroes?.[0]] || leadHero;
           const rem = Math.max(0, Math.ceil(((m.status === 'marching' ? m.arriveAt : m.returnAt) - nowMs) / 1000));
+          const isClashing = m.status === 'marching' && frac >= 0.78 && (tile.type === 'bandit' || tile.type === 'khitan' || tile.type === 'mongol' || tile.type === 'boss' || tile.type === 'fortress');
           return (
-            <div key={m.id} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-30 flex flex-col items-center" style={{ left: mx, top: my }}>
-              <div className="relative flex items-center justify-center">
-                <div className="w-16 h-16 rounded-full border-4 border-[#ffd95e] bg-[#3e2412] overflow-hidden shadow-2xl animate-bounce">
-                  <AssetImg assetKey={marchHero.assetKey} alt={marchHero.name} className="w-full h-full object-cover" />
+            <React.Fragment key={m.id}>
+              {/* Trailing Animated Column Sprites (Cavalry + Infantry) */}
+              <div
+                data-testid="world-march-column"
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-[28]"
+                style={{ left: mx - ux * 42, top: my - uy * 42 }}
+              >
+                <div className="w-11 h-11 animate-ks-march-bob" style={{ transform: facingLeft ? 'scaleX(-1)' : undefined }}>
+                  <AssetImg assetKey="unit_cavalry" alt="신기군 행군" className="w-full h-full object-contain drop-shadow-[0_3px_4px_rgba(0,0,0,0.65)]" />
                 </div>
-                <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#e04338] border-2 border-[#fff5dc] flex items-center justify-center shadow">
-                  <Swords className="w-3.5 h-3.5 text-[#ffe478]" />
+              </div>
+              <div
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-[27]"
+                style={{ left: mx - ux * 74, top: my - uy * 74 }}
+              >
+                <div className="w-10 h-10 animate-ks-march-bob" style={{ animationDelay: '0.18s', transform: facingLeft ? 'scaleX(-1)' : undefined }}>
+                  <AssetImg assetKey="unit_infantry" alt="신보군 행군" className="w-full h-full object-contain drop-shadow-[0_3px_4px_rgba(0,0,0,0.65)]" />
+                </div>
+              </div>
+
+              {/* Lead Hero March Medallion */}
+              <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-30 flex flex-col items-center" style={{ left: mx, top: my }}>
+                <div className="relative flex items-center justify-center animate-ks-march-bob">
+                  <div className="w-16 h-16 rounded-full border-4 border-[#ffd95e] bg-[#3e2412] overflow-hidden shadow-[0_6px_16px_rgba(0,0,0,0.6)]">
+                    <AssetImg assetKey={marchHero.assetKey} alt={marchHero.name} className="w-full h-full object-cover" />
+                  </div>
+                  <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#e04338] border-2 border-[#fff5dc] flex items-center justify-center shadow">
+                    <Swords className="w-3.5 h-3.5 text-[#ffe478]" />
+                  </span>
+                </div>
+                <span className={'mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-black whitespace-nowrap shadow-md ' + (m.status === 'marching' ? 'ks-btn-gold' : 'ks-btn-celadon')}>
+                  {m.status === 'marching' ? '출정' : '귀환'} {formatSec(rem)}
                 </span>
               </div>
-              <span className={'mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-black whitespace-nowrap shadow-md ' + (m.status === 'marching' ? 'ks-btn-gold' : 'ks-btn-celadon')}>
-                {m.status === 'marching' ? '출정' : '귀환'} {formatSec(rem)}
-              </span>
-            </div>
+
+              {/* Live Sword-Clash Spark Burst & Shockwave Ring on Target Impact */}
+              {isClashing && (
+                <div
+                  data-testid="world-clash-vfx"
+                  className="pointer-events-none absolute z-[34]"
+                  style={{ left: tile.x * 20, top: tile.y * 20 }}
+                >
+                  <div className="absolute w-28 h-28 rounded-full border-4 border-[#ffd95e] animate-ks-clash-ring" />
+                  <div className="absolute w-20 h-20 rounded-full border-4 border-[#ff5a36] animate-ks-clash-ring" style={{ animationDelay: '0.28s' }} />
+                  <div className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-[#e04338]/90 border-2 border-[#ffe885] flex items-center justify-center shadow-[0_0_24px_rgba(255,190,60,0.95)]">
+                    <Swords className="w-6 h-6 text-[#fff5c2]" />
+                  </div>
+                </div>
+              )}
+            </React.Fragment>
           );
         })}
+
+        {/* Post-Impact Sword-Clash Shockwave Bursts */}
+        {clashEffects.map((c) => (
+          <div
+            key={c.id}
+            data-testid="world-clash-vfx"
+            className="pointer-events-none absolute z-[35]"
+            style={{ left: c.x, top: c.y }}
+          >
+            <div className="absolute w-32 h-32 rounded-full border-4 border-[#ffe066] animate-ks-clash-ring" />
+            <div className="absolute w-24 h-24 rounded-full border-4 border-[#ff5a36] animate-ks-clash-ring" style={{ animationDelay: '0.25s' }} />
+            <div className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+              <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#ff7a33] to-[#b51f14] border-2 border-[#fff0a8] flex items-center justify-center shadow-[0_0_24px_rgba(255,180,50,0.95)]">
+                <Swords className="w-6 h-6 text-[#fff9d6]" />
+              </div>
+              <span className="mt-1 px-2.5 py-0.5 rounded-full bg-[#3b1c08]/95 border border-[#ffd95e] text-[11px] font-black text-[#ffe478] whitespace-nowrap shadow-lg">
+                {c.label}
+              </span>
+            </div>
+          </div>
+        ))}
 
         {/* ============================================================
             PROGRESSIVE FOG-OF-WAR & STYLIZED CARTOON CLOUDS LAYER
@@ -787,17 +861,41 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         <span className="text-[10px] font-bold text-[#ffe478]">· {regionName}</span>
       </button>
 
-      {/* Bottom-Right: Quick Camera Jump (내 영지 / 만월대) + Zoom (+/-) */}
+      {/* v26 Bottom-Right: 1-Tap 44px+ 내 성채로 Floating Pill + 만월대 + Zoom (+/-) */}
       <div className="absolute right-2 bottom-3 z-30 flex flex-col items-end gap-1.5">
-        <button onClick={() => { sound.tap(); panToSmooth(1000, 1000, 0.58); }} className="px-2.5 py-1 rounded-xl ks-btn-celadon text-[10px] font-black flex items-center gap-1 cursor-pointer">
-          <Home className="w-3 h-3" /><span>내 영지</span>
+        <button
+          type="button"
+          data-testid="world-return-castle-btn"
+          onClick={() => { sound.tap(); panToSmooth(1000, 1000, 0.58); }}
+          className="min-h-[44px] px-3.5 py-2 rounded-full ks-btn-celadon border-2 border-[#b5fff0] shadow-[0_3px_0_#134d44,0_6px_14px_rgba(0,0,0,0.45)] text-[11px] font-black flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+          title="내 성채 중심으로 즉시 이동"
+        >
+          <Home className="w-4 h-4" /><span>내 성채로</span>
         </button>
-        <button onClick={() => { sound.tap(); panToSmooth(320, 320, 0.62); }} className="px-2.5 py-1 rounded-xl ks-btn-gold text-[10px] font-black flex items-center gap-1 cursor-pointer">
-          <Crown className="w-3 h-3" /><span>만월대</span>
+        <button
+          type="button"
+          onClick={() => { sound.tap(); panToSmooth(320, 320, 0.62); }}
+          className="min-h-[38px] px-3 py-1.5 rounded-full ks-btn-gold text-[10.5px] font-black flex items-center gap-1 cursor-pointer active:scale-95 transition-transform shadow-md"
+        >
+          <Crown className="w-3.5 h-3.5" /><span>만월대</span>
         </button>
-        <div className="flex gap-1">
-          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom + 0.14)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
-          <button onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom - 0.14)); }} className="w-8 h-8 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom + 0.14)); }}
+            className="w-10 h-10 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-md"
+            title="지도 확대"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => { sound.tap(); setCam((p) => clampCam(p.x, p.y, p.zoom - 0.14)); }}
+            className="w-10 h-10 rounded-xl ks-btn-wood flex items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-md"
+            title="지도 축소"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
         </div>
       </div>
 

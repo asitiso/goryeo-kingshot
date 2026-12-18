@@ -2,6 +2,9 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowUp,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Zap,
   Flame,
   Hammer,
   RotateCcw,
@@ -116,10 +119,33 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
   const starSeg = selectedState.starSegments || 0;
   const segShardNeed = Math.max(2, selectedState.stars * 2);
 
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const currentHeroIdx = HERO_LIST.findIndex((h) => h.id === selectedDef.id);
+  const stepHero = (dir: -1 | 1) => {
+    const nextIdx = (currentHeroIdx + dir + HERO_LIST.length) % HERO_LIST.length;
+    sound.tap();
+    setSelectedId(HERO_LIST[nextIdx].id);
+  };
+  const onStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+  const onStageTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      stepHero(dx < 0 ? 1 : -1);
+    }
+  };
+
   const triggerPowerPop = (estGain: number) => {
     setPowerPop({ id: Date.now(), delta: estGain });
     if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
-    popTimerRef.current = window.setTimeout(() => setPowerPop(null), 1400);
+    popTimerRef.current = window.setTimeout(() => setPowerPop(null), 1450);
   };
 
   const rarityBadge = (r: string) =>
@@ -272,7 +298,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                           synced ? 'bg-[#1d7366] text-[#d6fff5]' : 'bg-[#3a1d08]/90 text-[#ffe478]',
                         ].join(' ')}
                       >
-                        {synced ? `⚡${hEffLv}` : `Lv.${hEffLv}`}
+                        {synced ? `동기 Lv.${hEffLv}` : `Lv.${hEffLv}`}
                       </span>
                     )}
                   </div>
@@ -284,24 +310,78 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
             })}
           </div>
 
-          {/* Hero Showcase Card (Warm Wood + Parchment) */}
-          <div className="relative ks-panel rounded-2xl p-2.5 overflow-hidden">
+          {/* v26 Hero Detail Stage with One-Hand Swipe, 44x44 Chevrons & Golden Starburst VFX */}
+          <div
+            data-testid="hero-detail-stage"
+            onTouchStart={onStageTouchStart}
+            onTouchEnd={onStageTouchEnd}
+            className="relative ks-panel rounded-2xl p-2.5 overflow-hidden touch-pan-y"
+          >
+            {/* Floating +전투력 Burst VFX (cleanly below swipe header bar) */}
             {powerPop && (
               <div
                 key={powerPop.id}
-                className="pointer-events-none absolute top-2 right-2 z-20 px-2.5 py-1 rounded-full bg-[#248732] border-2 border-[#ffd95e] text-[10.5px] font-black text-[#fff8dc] shadow-lg animate-fade-up"
+                data-testid="hero-power-burst"
+                className="pointer-events-none absolute top-[62px] right-2.5 z-20 px-3 py-1 rounded-full bg-gradient-to-b from-[#2fa842] to-[#1e6e2c] border-2 border-[#ffe26a] text-[11px] font-black text-[#fff8dc] shadow-[0_4px_14px_rgba(255,217,94,0.65)] animate-fade-up flex items-center gap-1"
               >
-                전투력 +{formatNum(powerPop.delta)}!
+                <Sparkles className="w-3.5 h-3.5 text-[#ffe478]" />
+                <span>전투력 +{formatNum(powerPop.delta)}!</span>
               </div>
             )}
 
+            {/* Quick Swipe Navigation Header Bar (44x44 touch chevrons + hero index) */}
+            <div className="flex items-center justify-between gap-1 mb-2 pb-1.5 border-b border-[#d4b37e]/70">
+              <button
+                type="button"
+                data-testid="hero-prev-btn"
+                onClick={() => stepHero(-1)}
+                className="w-[44px] h-[44px] rounded-xl bg-[#4a2b13] border-2 border-[#d4a254] text-[#ffe478] flex items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-sm shrink-0"
+                title="이전 영웅"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <div className="flex flex-col items-center min-w-0">
+                <div className="text-[10px] font-black text-[#6e441c] leading-none">
+                  좌우 스와이프로 명장 전환 ({currentHeroIdx + 1}/{HERO_LIST.length})
+                </div>
+                <div className="text-[13px] font-black text-[#2d1b0e] truncate mt-0.5">
+                  {selectedDef.name} · {selectedDef.title}
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="hero-next-btn"
+                onClick={() => stepHero(1)}
+                className="w-[44px] h-[44px] rounded-xl bg-[#4a2b13] border-2 border-[#d4a254] text-[#ffe478] flex items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-sm shrink-0"
+                title="다음 영웅"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+
             <div className="flex items-center gap-2.5">
-              {/* Full-body 2D Cartoon Sprite Pedestal */}
-              <div className="relative w-[84px] h-[94px] rounded-xl bg-gradient-to-b from-[#6e4520] via-[#4a2b13] to-[#2e1808] border-2 border-[#d9a441] flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+              {/* Full-body 2D Cartoon Sprite Pedestal with Centered Golden Starburst VFX */}
+              <div className="relative w-[86px] h-[96px] rounded-xl bg-gradient-to-b from-[#6e4520] via-[#4a2b13] to-[#2e1808] border-2 border-[#d9a441] flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                {powerPop && (
+                  <svg
+                    key={'star-' + powerPop.id}
+                    data-testid="hero-starburst-vfx"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-0 w-[108px] h-[108px] animate-ks-starburst"
+                    viewBox="0 0 120 120"
+                  >
+                    <g fill="#ffe266" opacity="0.92">
+                      <polygon points="60,2 68,44 114,42 74,64 96,108 60,78 24,108 46,64 6,42 52,44" />
+                    </g>
+                    <circle cx="60" cy="60" r="24" fill="#fff9d6" opacity="0.72" />
+                  </svg>
+                )}
                 <AssetImg
                   assetKey={battleSpriteKey}
                   alt={selectedDef.name}
-                  className="w-[74px] h-[74px] object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.65)]"
+                  className={
+                    'relative z-10 w-[76px] h-[76px] object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.65)] transition-transform ' +
+                    (powerPop ? 'scale-110' : 'scale-100')
+                  }
                 />
                 <span
                   className={[
@@ -336,7 +416,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                         : 'bg-[#4a2c14] text-[#ffe478] border border-[#b98d4b]',
                     ].join(' ')}
                   >
-                    {isSyncedInDrill ? `⚡동기화 Lv.${effLevel}` : `Lv.${effLevel}`}
+                    {isSyncedInDrill ? `동기화 Lv.${effLevel}` : `Lv.${effLevel}`}
                   </span>
                 </div>
 
@@ -789,7 +869,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                   }}
                   className="flex-1 py-2.5 rounded-xl ks-btn-celadon text-[11px] font-black cursor-pointer"
                 >
-                  🌟 만능 조각 합산 돌파
+                  만능 조각 합산 돌파
                 </button>
               </div>
             </div>
@@ -1096,7 +1176,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({
                             <span>{h.name}</span>
                             {inDrill && (
                               <span className="px-1.5 py-0.5 rounded bg-[#1d7366] text-[#d6fff5] text-[8.5px] font-black">
-                                ⚡ 동기화 Lv.{effLv}
+                                 동기화 Lv.{effLv}
                               </span>
                             )}
                           </div>

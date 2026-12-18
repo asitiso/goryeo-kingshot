@@ -149,12 +149,36 @@ interface FloatText {
   big?: boolean;
 }
 
+interface SkillVfx {
+  kind: 'arrow_rain' | 'stun_wave' | 'shield_dome' | 'heal_pillar' | 'sniper_streak';
+  x: number;
+  y: number;
+  tx?: number;
+  ty?: number;
+  t: number;
+  dur: number;
+  color: string;
+}
+
+interface UltCutIn {
+  id: number;
+  heroId: string;
+  heroName: string;
+  skillName: string;
+  side: 'ally' | 'enemy';
+  assetKey: string;
+}
+
+let ultCutInSeq = 1;
+
 interface BattleSim5v5 {
   allies: BattleUnit[];
   enemies: BattleUnit[];
   projectiles: ArcProj[];
   sparks: HitSpark[];
   floats: FloatText[];
+  vfxEffects: SkillVfx[];
+  lastUlt: UltCutIn | null;
   elapsed: number;
   laneEvents: string[];
   finished: 'fighting' | 'victory' | 'defeat';
@@ -296,6 +320,8 @@ function createInitialSim(
     projectiles: [],
     sparks: [],
     floats: [],
+    vfxEffects: [],
+    lastUlt: null,
     elapsed: 0,
     laneEvents: [],
     finished: 'fighting',
@@ -321,6 +347,14 @@ function applyDamage(target: BattleUnit, rawDmg: number): number {
 function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio: boolean) {
   if (unit.hp <= 0 || unit.rage < 100) return;
   unit.rage = 0;
+  sim.lastUlt = {
+    id: ++ultCutInSeq,
+    heroId: unit.heroId,
+    heroName: unit.name,
+    skillName: unit.skillName,
+    side: unit.side,
+    assetKey: HEROES[unit.heroId]?.assetKey || 'hero_gang_gamchan',
+  };
   const friends = unit.side === 'ally' ? sim.allies : sim.enemies;
   const foes = unit.side === 'ally' ? sim.enemies : sim.allies;
   const aliveFoes = foes.filter((u) => u.hp > 0);
@@ -338,6 +372,7 @@ function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio
         f.hp = Math.min(f.maxHp, f.hp + healAmt);
         f.shield += Math.round(f.maxHp * 0.08);
         sim.sparks.push({ x: f.x, y: f.y - 6, r: 16, t: 0, dur: 0.45, color: '#6ff288' });
+        sim.vfxEffects.push({ kind: 'heal_pillar', x: f.x, y: f.y, t: 0, dur: 0.72, color: '#5ef285' });
       }
     });
     sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + ' [회복]', color: '#7bf28a', t: 0, dur: 1.15, big: true });
@@ -350,12 +385,14 @@ function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio
   if (eff === 'shield_wall' || eff === 'slash_burst' || eff === 'fortress_guard') {
     // Tank stun + shield + heavy frontline hit
     unit.shield += Math.round(unit.maxHp * 0.24);
+    sim.vfxEffects.push({ kind: 'shield_dome', x: unit.x, y: unit.y, t: 0, dur: 0.85, color: '#4ee89e' });
     const target = pickLaneTarget(unit, foes, false);
     if (target) {
       const dmg = applyDamage(target, baseSkillDmg);
       unit.totalDmg += dmg;
       target.stunTimer = Math.max(target.stunTimer, 1.4);
       sim.sparks.push({ x: target.x, y: target.y - 8, r: 22, t: 0, dur: 0.42, color: '#ffd95e' });
+      sim.vfxEffects.push({ kind: 'stun_wave', x: target.x, y: target.y, t: 0, dur: 0.65, color: '#5ee8ff' });
       sim.floats.push({ x: target.x, y: target.y - 28, text: '기절! -' + dmg, color: '#ffe478', t: 0, dur: 1.0, big: true });
     }
     sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + ' [보호막]', color: '#7ad8ff', t: 0, dur: 1.15, big: true });
@@ -373,6 +410,7 @@ function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio
       unit.totalDmg += dmg;
       sim.projectiles.push({ x0: unit.x, y0: unit.y - 12, x1: target.x, y1: target.y - 10, t: 0, dur: 0.26, color: '#ff8a3d', isSkill: true });
       sim.sparks.push({ x: target.x, y: target.y - 10, r: 24, t: 0, dur: 0.45, color: '#ff6b4a' });
+      sim.vfxEffects.push({ kind: 'sniper_streak', x: unit.x, y: unit.y - 10, tx: target.x, ty: target.y - 10, t: 0, dur: 0.52, color: '#ff4238' });
       sim.floats.push({ x: target.x, y: target.y - 28, text: '후열 저격! -' + dmg, color: '#ff9f43', t: 0, dur: 1.1, big: true });
       if (unit.side === 'ally' && sim.laneEvents.length < 8) {
         sim.laneEvents.push(unit.name + ': 후열 저격(' + SLOT_META[target.slot].code + ') -' + dmg);
@@ -388,6 +426,7 @@ function triggerUnitConquestSkill(unit: BattleUnit, sim: BattleSim5v5, playAudio
     unit.totalDmg += dmg;
     sim.projectiles.push({ x0: unit.x, y0: unit.y - 12, x1: f.x, y1: f.y - 10, t: 0, dur: 0.3, color: '#ffd95e', isSkill: true });
     sim.sparks.push({ x: f.x, y: f.y - 8, r: 18, t: 0, dur: 0.4, color: '#ffae33' });
+    sim.vfxEffects.push({ kind: 'arrow_rain', x: f.x, y: f.y, t: 0, dur: 0.62, color: '#ffe066' });
   });
   sim.floats.push({ x: unit.x, y: unit.y - 34, text: unit.skillName + ' [광역]', color: '#ffe478', t: 0, dur: 1.15, big: true });
   if (unit.side === 'ally' && sim.laneEvents.length < 8) {
@@ -472,6 +511,10 @@ function stepSim5v5(sim: BattleSim5v5, dt: number, autoSkill: boolean, playAudio
   sim.floats = sim.floats.filter((f) => {
     f.t += dt;
     return f.t < f.dur;
+  });
+  sim.vfxEffects = sim.vfxEffects.filter((v) => {
+    v.t += dt;
+    return v.t < v.dur;
   });
 
   const allyAlive = sim.allies.some((u) => u.hp > 0);
@@ -686,6 +729,91 @@ function drawBattle5v5Frame(
     ctx.restore();
   }
 
+  // v26 Conquest Spectacle Skill VFX (Arrow Rain, Stun Shockwave, Shield Dome, Heal Pillars, Sniper Streak)
+  for (const v of sim.vfxEffects) {
+    const k = Math.min(1, v.t / v.dur);
+    const alpha = Math.max(0, 1 - k);
+    ctx.save();
+    if (v.kind === 'arrow_rain') {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = v.color;
+      ctx.shadowColor = '#ffb72b';
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 2.4;
+      for (let i = -2; i <= 2; i++) {
+        const ox = v.x + i * 9;
+        const oy = v.y - 62 + k * 66 + (i % 2) * 8;
+        ctx.beginPath();
+        ctx.moveTo(ox - 5, oy - 16);
+        ctx.lineTo(ox + 2, oy + 4);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#ff9d2e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y + 4, 18 * (0.4 + k * 0.8), 7 * (0.4 + k * 0.8), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (v.kind === 'stun_wave') {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = v.color;
+      ctx.shadowColor = '#3be8ff';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.2 * (1 - k * 0.5);
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 4, 10 + k * 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 4, 4 + k * 20, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (v.kind === 'shield_dome') {
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = 'rgba(78, 232, 158, 0.22)';
+      ctx.strokeStyle = v.color;
+      ctx.shadowColor = '#4ee89e';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 6, 20 + Math.sin(k * Math.PI) * 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (v.kind === 'heal_pillar') {
+      const grad = ctx.createLinearGradient(v.x, v.y - 54, v.x, v.y + 8);
+      grad.addColorStop(0, 'rgba(94, 242, 133, 0)');
+      grad.addColorStop(0.5, 'rgba(130, 255, 165, ' + (alpha * 0.55) + ')');
+      grad.addColorStop(1, 'rgba(94, 242, 133, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(v.x - 11, v.y - 54, 22, 62);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#9dffb8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y + 4, 14 + k * 8, 5.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (v.kind === 'sniper_streak' && v.tx !== undefined && v.ty !== undefined) {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#ff4238';
+      ctx.shadowColor = '#ff3b30';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 4.2 * (1 - k * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y);
+      ctx.lineTo(v.tx, v.ty);
+      ctx.stroke();
+      ctx.strokeStyle = '#fff0a3';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y);
+      ctx.lineTo(v.tx, v.ty);
+      ctx.stroke();
+      ctx.strokeStyle = '#ff4238';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(v.tx, v.ty, 8 + k * 20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Hit Sparks
   for (const s of sim.sparks) {
     const k = Math.min(1, s.t / s.dur);
@@ -744,6 +872,9 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
   const [activeBattle, setActiveBattle] = useState<BattleRequest | null>(null);
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
   const [autoSkill, setAutoSkill] = useState(true);
+  const [showDamageMeter, setShowDamageMeter] = useState(true);
+  const [ultCutIn, setUltCutIn] = useState<UltCutIn | null>(null);
+  const lastShownUltIdRef = useRef<number>(0);
   const [battleSnap, setBattleSnap] = useState<{
     finished: 'fighting' | 'victory' | 'defeat';
     allies: { slot: number; heroId: string; name: string; hpPct: number; rage: number; totalDmg: number }[];
@@ -853,6 +984,14 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
     let uiSync = 0;
 
     const syncSnap = () => {
+      if (sim.lastUlt && sim.lastUlt.id !== lastShownUltIdRef.current) {
+        lastShownUltIdRef.current = sim.lastUlt.id;
+        const captured = sim.lastUlt;
+        setUltCutIn(captured);
+        window.setTimeout(() => {
+          setUltCutIn((cur) => (cur && cur.id === captured.id ? null : cur));
+        }, 1480);
+      }
       setBattleSnap({
         finished: sim.finished,
         allies: sim.allies.map((u) => ({
@@ -1617,41 +1756,130 @@ export const ConquestView: React.FC<ConquestViewProps> = ({
               </button>
             </div>
 
-            {/* 5v5 Live Canvas */}
-            <div className="relative bg-[#263d1d] border-b-2 border-[#4a2b12]">
-              <canvas ref={modalCanvasRef} width={360} height={212} className="w-full h-[196px] object-cover block" />
+            {/* 5v5 Live Canvas with Ultimate Cut-In Banner & Live Damage Meter */}
+            <div className="relative bg-[#263d1d] border-b-2 border-[#4a2b12] overflow-hidden">
+              <canvas ref={modalCanvasRef} width={360} height={212} className="w-full h-[204px] object-cover block" />
 
-              {/* Speed / Auto / Skip Controls */}
-              {battleSnap?.finished === 'fighting' && (
-                <div className="absolute top-2 right-2 flex items-center gap-1.5">
-                  <button
-                    onClick={() => setBattleSpeed((sp) => (sp === 1 ? 2 : 1))}
-                    className="px-2 py-1 rounded-lg bg-[#3b200a]/90 border border-[#ffd95e] text-[9.5px] font-black text-[#ffe478] cursor-pointer"
-                  >
-                    {battleSpeed}배속
-                  </button>
-                  <button
-                    onClick={() => setAutoSkill((a) => !a)}
+              {/* v26 Dramatic Hero Ultimate Cut-In Banner */}
+              {ultCutIn && (
+                <div
+                  key={ultCutIn.id}
+                  data-testid="conquest-ult-cutin"
+                  className="pointer-events-none absolute left-0 right-0 top-[54px] z-20 px-2 animate-ks-ult-cutin"
+                >
+                  <div
                     className={
-                      'px-2 py-1 rounded-lg border text-[9.5px] font-black cursor-pointer ' +
-                      (autoSkill
-                        ? 'bg-[#1d7a3c]/90 border-[#7bf28a] text-white'
-                        : 'bg-[#5c3614]/90 border-[#ffd95e] text-[#ffe478]')
+                      'rounded-xl px-2.5 py-1.5 border-2 shadow-[0_6px_20px_rgba(0,0,0,0.65)] flex items-center gap-2 ' +
+                      (ultCutIn.side === 'ally'
+                        ? 'bg-gradient-to-r from-[#5a3108]/95 via-[#a66208]/95 to-[#4a2606]/90 border-[#ffe885]'
+                        : 'bg-gradient-to-r from-[#691010]/95 via-[#9e1b1b]/95 to-[#470909]/90 border-[#ff9d8a]')
                     }
                   >
-                    {autoSkill ? '자동' : '수동'}
-                  </button>
-                  <button
-                    data-testid="conquest-skip-battle-btn"
-                    onClick={handleSkipBattle}
-                    className="px-2 py-1 rounded-lg ks-btn-gold text-[9.5px] font-black flex items-center gap-0.5 cursor-pointer"
-                  >
-                    <FastForward className="w-3 h-3" />
-                    <span>건너뛰기</span>
-                  </button>
+                    <div className="w-10 h-10 rounded-lg overflow-hidden border-2 border-[#fff4c4] bg-[#2e1606] shrink-0 shadow">
+                      <AssetImg assetKey={ultCutIn.assetKey} alt={ultCutIn.heroName} className="w-full h-full object-cover object-top" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[9px] font-black text-[#ffe999] leading-none">
+                        {ultCutIn.side === 'ally' ? '아군 궁극기 발동!' : '적장 필살기 경보!'}
+                      </div>
+                      <div className="text-[12.5px] font-black text-white game-outline-sm truncate leading-tight mt-0.5">
+                        {ultCutIn.heroName} · {ultCutIn.skillName}!
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* v26 Toggleable Live Damage Meter Overlay */}
+              {battleSnap?.finished === 'fighting' && showDamageMeter && (
+                <div
+                  data-testid="conquest-live-damage-meter"
+                  className="pointer-events-none absolute left-1.5 bottom-1.5 z-10 w-[148px] rounded-xl bg-[#2a1507]/84 border border-[#d4a254]/85 px-2 py-1.5 backdrop-blur-[1px]"
+                >
+                  <div className="text-[8.5px] font-black text-[#ffe478] mb-1">실시간 피해량</div>
+                  <div className="space-y-1">
+                    {(() => {
+                      const maxD = Math.max(1, ...battleSnap.allies.map((a) => a.totalDmg));
+                      return [...battleSnap.allies]
+                        .sort((a, b) => b.totalDmg - a.totalDmg)
+                        .slice(0, 3)
+                        .map((a) => (
+                          <div key={a.slot} className="space-y-0.5">
+                            <div className="flex items-center justify-between text-[8px] font-black text-[#fff5dc] leading-none">
+                              <span className="truncate max-w-[72px]">{a.name}</span>
+                              <span className="text-[#ffd95e] tabular-nums">{formatNum(a.totalDmg)}</span>
+                            </div>
+                            <div className="h-1 rounded-full bg-[#1a0d04] overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-[#f09b1d] to-[#ffe478]"
+                                style={{ width: Math.max(6, Math.round((a.totalDmg / maxD) * 100)) + '%' }}
+                              />
+                            </div>
+                          </div>
+                        ));
+                    })()}
+                  </div>
                 </div>
               )}
             </div>
+
+            {/* v26 Comfortable 44px+ Mobile Touch Controls Bar (1배/2배속 · 자동/수동 · 피해량 · 건너뛰기) */}
+            {battleSnap?.finished === 'fighting' && (
+              <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 bg-[#4a2b12] border-b-2 border-[#6e4520]">
+                <button
+                  type="button"
+                  data-testid="conquest-speed-btn"
+                  onClick={() => {
+                    sound.tap();
+                    setBattleSpeed((sp) => (sp === 1 ? 2 : 1));
+                  }}
+                  className="min-h-[44px] rounded-xl bg-[#2e1808] border-2 border-[#ffd95e] text-[11px] font-black text-[#ffe478] cursor-pointer active:scale-95 transition-transform"
+                >
+                  {battleSpeed}배속
+                </button>
+                <button
+                  type="button"
+                  data-testid="conquest-auto-btn"
+                  onClick={() => {
+                    sound.tap();
+                    setAutoSkill((a) => !a);
+                  }}
+                  className={
+                    'min-h-[44px] rounded-xl border-2 text-[11px] font-black cursor-pointer active:scale-95 transition-transform ' +
+                    (autoSkill
+                      ? 'bg-[#1f7d38] border-[#7bf28a] text-white'
+                      : 'bg-[#5c3614] border-[#ffd95e] text-[#ffe478]')
+                  }
+                >
+                  {autoSkill ? '자동' : '수동'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="conquest-damage-meter-toggle"
+                  onClick={() => {
+                    sound.tap();
+                    setShowDamageMeter((v) => !v);
+                  }}
+                  className={
+                    'min-h-[44px] rounded-xl border-2 text-[10.5px] font-black cursor-pointer active:scale-95 transition-transform ' +
+                    (showDamageMeter
+                      ? 'bg-[#6e4216] border-[#ffd95e] text-[#fff6dc]'
+                      : 'bg-[#2e1808] border-[#9e723d] text-[#cbb698]')
+                  }
+                >
+                  피해량
+                </button>
+                <button
+                  type="button"
+                  data-testid="conquest-skip-battle-btn"
+                  onClick={handleSkipBattle}
+                  className="min-h-[44px] rounded-xl ks-btn-gold text-[10.5px] font-black flex items-center justify-center gap-0.5 cursor-pointer active:scale-95 transition-transform"
+                >
+                  <FastForward className="w-3.5 h-3.5" />
+                  <span>건너뛰기</span>
+                </button>
+              </div>
+            )}
 
             {/* Bottom Panel: Hero Rage Portraits (while fighting) OR Outcome & Damage Report */}
             <div className="p-3 bg-[#f7ead0] space-y-2.5">
