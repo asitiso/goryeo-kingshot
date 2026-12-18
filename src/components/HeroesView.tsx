@@ -26,7 +26,7 @@ export const HeroesView: React.FC<HeroesViewProps> = ({ state, onUpgradeHero, on
       {/* Header */}
       <div className="px-3 pt-2.5 pb-2 border-b border-[#d6a954]/30 flex items-center justify-between">
         <div>
-          <h2 className="font-serif-kr text-sm font-black text-[#ffe6a3]">고려 영웅 도감 (9명)</h2>
+          <h2 className="font-serif-kr text-sm font-black text-[#ffe6a3]">고려 영웅 도감 ({HERO_LIST.length}명)</h2>
           <p className="text-[10px] text-[#cbbba0]">
             병법 서책: <strong className="text-[#8ae3c8]">{state.bag.xp_book || 0}권</strong> · 철광:{' '}
             <strong className="text-[#9ec5e6]">{formatNum(state.resources.iron)}</strong> · 모집령:{' '}

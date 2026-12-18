@@ -14,6 +14,8 @@ import {
   EventsModal,
   ShopView,
 } from './components/BagShopAllianceEvents';
+import { CastleBattleModal } from './components/CastleBattleModal';
+import { GuidedOnboarding } from './components/GuidedOnboarding';
 import { useGameState } from './engine/useGameState';
 import type { BuildingId, MainTab } from './types';
 
@@ -23,7 +25,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('town');
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingId | null>(null);
   const [defenseMode, setDefenseMode] = useState<DefenseMode | null>(null);
-  const [eventsTab, setEventsTab] = useState<'tiger' | 'waegu' | 'login' | null>(null);
+  const [eventsTab, setEventsTab] = useState<'tiger' | 'waegu' | 'login' | 'calendar' | null>(null);
+  const [showCastleBattle, setShowCastleBattle] = useState(false);
 
   const hasSave =
     game.state.stats.upgradesDone > 0 ||
@@ -67,6 +70,7 @@ export default function App() {
                   state={game.state}
                   onDispatchMarch={game.dispatchMarch}
                   onMarkReportsRead={game.markMarchReportsRead}
+                  onOpenCastleBattle={() => setShowCastleBattle(true)}
                 />
               )}
 
@@ -102,6 +106,14 @@ export default function App() {
                 <AllianceView state={game.state} onAction={game.allianceAction} />
               )}
             </main>
+
+            {/* Kingshot-Style Guided Onboarding Banner */}
+            <GuidedOnboarding
+              state={game.state}
+              onNavigateTab={(t) => setActiveTab(t)}
+              onOpenBuilding={(id) => setSelectedBuilding(id)}
+              onStartDefense={() => setDefenseMode('standard')}
+            />
 
             {/* Bottom 6-Button Kingshot Navigation */}
             <BottomNav
@@ -154,6 +166,18 @@ export default function App() {
                 onStartTigerDefense={() => setDefenseMode('tiger')}
                 onStartWaeguDefense={() => setDefenseMode('waegu')}
                 onClaimLogin={game.claimLoginDay}
+                onOpenCastleBattle={() => setShowCastleBattle(true)}
+                onOpenAlliance={() => setActiveTab('alliance')}
+              />
+            )}
+
+            {/* Castle Battle (개경 왕성 쟁탈전) & KvK (양계 대전쟁) Modal */}
+            {showCastleBattle && (
+              <CastleBattleModal
+                state={game.state}
+                onClose={() => setShowCastleBattle(false)}
+                onAttackTarget={game.attackCastleBattle}
+                onClaimKvkReward={game.claimKvkReward}
               />
             )}
           </>

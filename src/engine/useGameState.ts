@@ -5,6 +5,8 @@ import {
   CHAPTER_QUESTS,
   EDICTS,
   HERO_LIST,
+  KVK_REWARD_MILESTONES,
+  computeTotalPower,
   TECH_TREE,
   createInitialGameState,
   getBuildingUpgradeCost,
@@ -29,6 +31,12 @@ function loadSavedState(): GameState {
       troops: { ...initial.troops, ...(parsed.troops || {}) },
       bag: { ...initial.bag, ...(parsed.bag || {}) },
       alliance: { ...initial.alliance, ...(parsed.alliance || {}) },
+      castleBattle: {
+        ...initial.castleBattle,
+        ...(parsed.castleBattle || {}),
+        turrets: parsed.castleBattle?.turrets?.length === 4 ? parsed.castleBattle.turrets : initial.castleBattle.turrets,
+        claimedRewards: Array.isArray(parsed.castleBattle?.claimedRewards) ? parsed.castleBattle.claimedRewards : [],
+      },
       events: { ...initial.events, ...(parsed.events || {}) },
       stats: { ...initial.stats, ...(parsed.stats || {}) },
       marchReports: Array.isArray(parsed.marchReports) ? parsed.marchReports : [],
@@ -263,6 +271,10 @@ export function useGameState() {
         buildings: {
           ...prev.buildings,
           [id]: { ...bs, pendingCollect: 0 },
+        },
+        stats: {
+          ...prev.stats,
+          collectionsDone: (prev.stats.collectionsDone || 0) + 1,
         },
       };
     });
@@ -955,6 +967,152 @@ export function useGameState() {
     }));
   }, []);
 
+  const attackCastleBattle = useCallback(
+    (target: 'throne' | 'east' | 'west' | 'south' | 'north') => {
+      let outcome: {
+        victory: boolean;
+        targetName: string;
+        myPower: number;
+        enemyPower: number;
+        kvkPoints: number;
+        progressGain: number;
+        eunReward: number;
+        troopsInjured: number;
+      } = {
+        victory: true,
+        targetName: '개경 만월대 왕성',
+        myPower: 0,
+        enemyPower: 0,
+        kvkPoints: 0,
+        progressGain: 0,
+        eunReward: 0,
+        troopsInjured: 0,
+      };
+
+      setState((prev) => {
+        const cb = prev.castleBattle;
+        const myPower = computeTotalPower(prev);
+        const capturedTurrets = cb.turrets.filter((t) => t.captured).length;
+        const turretBonus = 1 + capturedTurrets * 0.12;
+        const effectivePower = Math.round(myPower * turretBonus * (0.95 + Math.random() * 0.15));
+
+        const turret = target === 'throne' ? null : cb.turrets.find((t) => t.id === target) || null;
+        const enemyPower = turret ? turret.garrisonPower : cb.garrisonPower;
+        const targetName = turret ? turret.name : '개경 만월대 왕성 옥좌';
+
+        // Player wins if effectivePower >= 65% of enemyPower (rally + hero boost makes it engaging even early)
+        const victory = effectivePower >= Math.round(enemyPower * 0.62);
+        const kvkPoints = victory ? (turret ? 420 : 680) : 160;
+        const progressGain = victory ? (turret ? 14 : 26) : 5;
+        const eunReward = victory ? (turret ? 140 : 240) : 45;
+        const troopsInjured = victory ? Math.min(8, Math.floor(prev.troops.infantry.count * 0.08)) : Math.min(14, Math.floor(prev.troops.infantry.count * 0.14));
+
+        outcome = { victory, targetName, myPower: effectivePower, enemyPower, kvkPoints, progressGain, eunReward, troopsInjured };
+
+        const nextTurrets = cb.turrets.map((t) =>
+          turret && t.id === turret.id && victory
+            ? { ...t, captured: true, ownerAlliance: prev.alliance.name, garrisonPower: Math.max(8000, Math.round(effectivePower * 0.85)) }
+            : t
+        );
+        const nextProgress = Math.min(100, cb.captureProgress + progressGain);
+        const tookThrone = nextProgress >= 100;
+
+        if (victory) {
+          sound.victory();
+          showToast(
+            tookThrone
+              ? '👑 개경 만월대 왕성 점령! 고려 국왕 즉위!'
+              : `⚔️ ${targetName} 공략 성공! KvK +${kvkPoints}점 · 은병 +${eunReward}`
+          );
+        } else {
+          sound.sword();
+          showToast(`🛡️ ${targetName} 강습 분전! KvK +${kvkPoints}점 획득 (전투력 보강 추천)`);
+        }
+
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + eunReward,
+            rice: prev.resources.rice + (victory ? 450 : 120),
+            iron: prev.resources.iron + (victory ? 250 : 80),
+          },
+          troops: {
+            ...prev.troops,
+            infantry: {
+              ...prev.troops.infantry,
+              count: Math.max(5, prev.troops.infantry.count - troopsInjured),
+              injured: prev.troops.infantry.injured + troopsInjured,
+            },
+          },
+          castleBattle: {
+            ...cb,
+            throneHolder: tookThrone ? prev.lordName : cb.throneHolder,
+            throneAlliance: tookThrone ? prev.alliance.name : cb.throneAlliance,
+            garrisonPower: tookThrone
+              ? Math.max(cb.garrisonPower, effectivePower)
+              : Math.max(12000, cb.garrisonPower - (victory && !turret ? 2200 : 600)),
+            captureProgress: nextProgress,
+            turrets: nextTurrets,
+            kvkScoreMyServer: cb.kvkScoreMyServer + kvkPoints,
+            myContribution: cb.myContribution + kvkPoints,
+            battlesWon: cb.battlesWon + (victory ? 1 : 0),
+          },
+          stats: {
+            ...prev.stats,
+            enemiesDefeated: prev.stats.enemiesDefeated + (victory ? 32 : 12),
+          },
+        };
+      });
+
+      return outcome;
+    },
+    [showToast]
+  );
+
+  const claimKvkReward = useCallback(
+    (scoreMilestone: number) => {
+      setState((prev) => {
+        const reward = KVK_REWARD_MILESTONES.find((m) => m.score === scoreMilestone);
+        if (!reward) return prev;
+        if (prev.castleBattle.myContribution < scoreMilestone) {
+          showToast('KvK 기여도 점수가 부족합니다.');
+          return prev;
+        }
+        if (prev.castleBattle.claimedRewards.includes(scoreMilestone)) return prev;
+        sound.victory();
+        showToast(`🏆 ${reward.label} 수령! 은병 +${reward.eunbyeong}, 태조 왕건 조각 +${reward.wangGeonShards}`);
+        const wg = prev.heroes.wang_geon;
+        return {
+          ...prev,
+          resources: {
+            ...prev.resources,
+            eunbyeong: prev.resources.eunbyeong + reward.eunbyeong,
+          },
+          bag: {
+            ...prev.bag,
+            recruit_token: (prev.bag.recruit_token || 0) + reward.tokens,
+          },
+          heroes: wg
+            ? {
+                ...prev.heroes,
+                wang_geon: {
+                  ...wg,
+                  unlocked: true,
+                  shards: wg.shards + reward.wangGeonShards,
+                },
+              }
+            : prev.heroes,
+          castleBattle: {
+            ...prev.castleBattle,
+            claimedRewards: [...prev.castleBattle.claimedRewards, scoreMilestone],
+          },
+        };
+      });
+    },
+    [showToast]
+  );
+
   const claimLoginDay = useCallback((day: number) => {
     setState((prev) => {
       if (day !== prev.events.loginDayClaimed + 1) return prev;
@@ -1006,6 +1164,8 @@ export function useGameState() {
     attackTigerBoss,
     recordWaeguVictory,
     markMarchReportsRead,
+    attackCastleBattle,
+    claimKvkReward,
     claimLoginDay,
     toggleSound,
     resetGame,

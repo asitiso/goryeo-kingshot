@@ -511,10 +511,10 @@ export const TownView: React.FC<TownViewProps> = ({
             sound.drum();
             onStartDefense();
           }}
-          className="px-4 py-2 rounded-full goryeo-btn-crimson text-xs font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+          className="px-5 py-2.5 rounded-full goryeo-btn-crimson text-xs font-black flex items-center gap-1.5 shadow-xl cursor-pointer whitespace-nowrap"
         >
           <Swords className="w-4 h-4" />
-          <span>성문 웨이브 방어전 (Wave {state.defenseWave})</span>
+          <span>성문 방어전 · Wave {state.defenseWave}</span>
         </button>
       </div>
     </div>

@@ -10,7 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { BAG_ITEM_DEFS, computeTotalPower, formatNum } from '../data/gameData';
+import { BAG_ITEM_DEFS, FOUR_WEEK_EVENT_CYCLE, computeTotalPower, formatNum } from '../data/gameData';
 import type { GameState } from '../types';
 import { AssetImg } from './AssetImg';
 import { sound } from '../engine/sound';
@@ -206,14 +206,16 @@ export const AllianceView: React.FC<{
 /* ================= EVENTS MODAL ================= */
 export const EventsModal: React.FC<{
   state: GameState;
-  initialTab: 'tiger' | 'waegu' | 'login';
+  initialTab: 'tiger' | 'waegu' | 'login' | 'calendar';
   onClose: () => void;
   onAttackTiger: (dmg: number) => void;
   onStartTigerDefense: () => void;
   onStartWaeguDefense: () => void;
   onClaimLogin: (day: number) => void;
-}> = ({ state, initialTab, onClose, onAttackTiger, onStartTigerDefense, onStartWaeguDefense, onClaimLogin }) => {
-  const [tab, setTab] = useState<'tiger' | 'waegu' | 'login'>(initialTab);
+  onOpenCastleBattle: () => void;
+  onOpenAlliance: () => void;
+}> = ({ state, initialTab, onClose, onAttackTiger, onStartTigerDefense, onStartWaeguDefense, onClaimLogin, onOpenCastleBattle, onOpenAlliance }) => {
+  const [tab, setTab] = useState<'tiger' | 'waegu' | 'login' | 'calendar'>(initialTab);
   const power = computeTotalPower(state);
 
   return (
@@ -232,17 +234,18 @@ export const EventsModal: React.FC<{
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 p-2 bg-black/30 border-b border-[#d6a954]/20">
+        <div className="grid grid-cols-4 gap-1 p-2 bg-black/30 border-b border-[#d6a954]/20">
           {[
-            { id: 'tiger', label: '호랑이 사냥' },
-            { id: 'waegu', label: '왜구의 보복' },
+            { id: 'tiger', label: '호랑이' },
+            { id: 'waegu', label: '왜구' },
+            { id: 'calendar', label: '4주 일정' },
             { id: 'login', label: '7일 출석' },
           ].map((t) => (
             <button
               key={t.id}
               onClick={() => {
                 sound.tap();
-                setTab(t.id as 'tiger' | 'waegu' | 'login');
+                setTab(t.id as 'tiger' | 'waegu' | 'login' | 'calendar');
               }}
               className={`py-1.5 rounded-lg text-[11px] font-black cursor-pointer ${
                 tab === t.id ? 'goryeo-btn-gold' : 'bg-black/45 text-[#bda98c]'
@@ -320,6 +323,75 @@ export const EventsModal: React.FC<{
                 <Swords className="w-4 h-4" />
                 <span>왜구 격퇴 방어전 즉시 출격!</span>
               </button>
+            </div>
+          )}
+
+          {tab === 'calendar' && (
+            <div className="space-y-2.5">
+              <div className="text-center">
+                <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3]">고려 4주 순환 이벤트 캘린더</h3>
+                <p className="text-[11px] text-[#cbbba0] mt-0.5">
+                  킹샷 4주 사이클 1:1 반영 · 매주 새로운 연맹·서버 대항전이 열립니다.
+                </p>
+              </div>
+              {FOUR_WEEK_EVENT_CYCLE.map((evItem) => (
+                <div
+                  key={evItem.week}
+                  className={`rounded-xl p-2.5 border space-y-1.5 ${
+                    evItem.active
+                      ? 'bg-gradient-to-br from-[#351a14] via-[#211b14] to-[#132922] border-[#f0c96e]/75 shadow-lg'
+                      : 'bg-black/40 border-[#d6a954]/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                          evItem.active
+                            ? 'bg-[#f0c96e] text-[#2a1905]'
+                            : 'bg-white/10 text-[#ffe6a3]'
+                        }`}
+                      >
+                        {evItem.badge}
+                      </span>
+                      <span className="text-xs font-black text-white truncate">{evItem.title}</span>
+                    </div>
+                    <span className="text-[9px] text-[#8ae3c8] font-bold shrink-0">{evItem.days}</span>
+                  </div>
+                  <div className="text-[10px] text-[#cbbba0] leading-relaxed">{evItem.desc}</div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex flex-wrap gap-1">
+                      {evItem.rewards.map((rw) => (
+                        <span
+                          key={rw}
+                          className="px-1.5 py-0.5 rounded bg-black/50 border border-[#d6a954]/30 text-[9px] text-[#ffe6a3] font-bold"
+                        >
+                          {rw}
+                        </span>
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => {
+                        sound.tap();
+                        if (evItem.actionKey === 'tiger') setTab('tiger');
+                        else if (evItem.actionKey === 'waegu') setTab('waegu');
+                        else if (evItem.actionKey === 'alliance') {
+                          onClose();
+                          onOpenAlliance();
+                        } else if (evItem.actionKey === 'castle') {
+                          onClose();
+                          onOpenCastleBattle();
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black shrink-0 cursor-pointer ${
+                        evItem.active ? 'goryeo-btn-crimson' : 'goryeo-btn-gold'
+                      }`}
+                    >
+                      {evItem.actionLabel}
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

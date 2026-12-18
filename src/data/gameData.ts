@@ -195,7 +195,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     role: '철광 생산',
     description: '찰갑과 검, 화포를 제작하는 철광석을 제련합니다.',
     assetKey: 'building_mine',
-    mapX: 84,
+    mapX: 68,
     mapY: 24,
     scale: 0.96,
     produces: 'iron',
@@ -400,6 +400,102 @@ export const HEROES: Record<string, HeroDef> = {
       name: '항마군 의병 결집',
       desc: '항마군과 훈련 속도가 증가합니다.',
       bonusText: '훈련 속도 +14%',
+    },
+  },
+  wang_geon: {
+    id: 'wang_geon',
+    name: '태조 왕건',
+    hanja: '太祖 王建',
+    title: '고려 개국 군주',
+    eraNote: '고려 태조 · 후삼국을 통일하고 475년 고려 왕조의 기틀을 세운 위대한 군주',
+    rarity: 'SSR',
+    troopClass: 'cavalry',
+    assetKey: 'hero_wang_geon',
+    baseAtk: 168,
+    baseDef: 124,
+    baseHp: 1520,
+    conquestSkill: {
+      name: '후삼국 통일 천명',
+      desc: '개국 천명의 기세로 적 전열을 휩쓸며 330% 광역 충격 피해를 입히고 아군 공격력을 강화합니다.',
+      multiplier: 3.3,
+      effect: 'cavalry_charge',
+    },
+    expeditionSkill: {
+      name: '고려 개국 군주',
+      desc: '전체 부대 공·방과 집결·행군 규모가 비약적으로 상승합니다.',
+      bonusText: '전체 부대 공·방 +22% · 행군 +15%',
+    },
+  },
+  choe_yeong: {
+    id: 'choe_yeong',
+    name: '최영',
+    hanja: '崔瑩',
+    title: '황금보기를 돌같이 한 명장',
+    eraNote: '고려 말기 · 홍산대첩에서 왜구를 대파하고 평생 백전불패를 기록한 충절의 대장군',
+    rarity: 'SSR',
+    troopClass: 'infantry',
+    assetKey: 'hero_choe_yeong',
+    baseAtk: 160,
+    baseDef: 130,
+    baseHp: 1560,
+    conquestSkill: {
+      name: '홍산대첩 철벽 참격',
+      desc: '난공불락의 진형을 세우고 반격의 대참격으로 310% 피해를 입힙니다.',
+      multiplier: 3.1,
+      effect: 'shield_wall',
+    },
+    expeditionSkill: {
+      name: '백전불패 충절',
+      desc: '신보군 보병 방어력과 왕성 집결 공격력이 대폭 상승합니다.',
+      bonusText: '보병 방어 +24% · 집결 공격 +18%',
+    },
+  },
+  jeong_mongju: {
+    id: 'jeong_mongju',
+    name: '정몽주',
+    hanja: '鄭夢周',
+    title: '동방 이학의 조종',
+    eraNote: '고려 공민왕~공양왕 · 외교와 내정, 성리학으로 고려 사직을 지킨 문신이자 책사',
+    rarity: 'SR',
+    troopClass: 'monk',
+    assetKey: 'hero_jeong_mongju',
+    baseAtk: 116,
+    baseDef: 102,
+    baseHp: 1240,
+    conquestSkill: {
+      name: '단심가 천명 치유',
+      desc: '아군 전체의 사기와 체력을 회복하고 240% 책략 피해를 입힙니다.',
+      multiplier: 2.4,
+      effect: 'heal_buff',
+    },
+    expeditionSkill: {
+      name: '고려 사직 경륜',
+      desc: '국자감 연구 속도와 영지 전체 자원 생산량을 끌어올립니다.',
+      bonusText: '연구 속도 +18% · 자원 생산 +15%',
+    },
+  },
+  ji_chaemun: {
+    id: 'ji_chaemun',
+    name: '지채문',
+    hanja: '智蔡文',
+    title: '현종 어전 호위장',
+    eraNote: '고려 현종 · 2차 여요전쟁에서 끝까지 국왕을 호위해 몽진을 완수한 충의의 기병장',
+    rarity: 'SR',
+    troopClass: 'cavalry',
+    assetKey: 'hero_ji_chaemun',
+    baseAtk: 138,
+    baseDef: 106,
+    baseHp: 1300,
+    conquestSkill: {
+      name: '어전 호위 창격',
+      desc: '신기군 장창 돌격으로 적 선봉을 관통해 265% 피해를 입힙니다.',
+      multiplier: 2.65,
+      effect: 'cavalry_charge',
+    },
+    expeditionSkill: {
+      name: '개경 친위 기병',
+      desc: '기병 방어력과 왕성 주둔 방어력이 크게 강화됩니다.',
+      bonusText: '기병 방어 +16% · 주둔 방어 +15%',
     },
   },
   bak_seo: {
@@ -648,8 +744,76 @@ export const ARENA_RIVALS = [
   { id: 'rival_5', name: '거란 대원수 소배압', title: '요나라 총사령관', rank: 1, power: 34000, rewardEun: 450, points: 150 },
 ];
 
+export interface EventCycleWeek {
+  week: number;
+  title: string;
+  subtitle: string;
+  badge: string;
+  days: string;
+  desc: string;
+  rewards: string[];
+  actionKey: 'tiger' | 'waegu' | 'alliance' | 'castle';
+  actionLabel: string;
+  active?: boolean;
+}
+
+export const FOUR_WEEK_EVENT_CYCLE: EventCycleWeek[] = [
+  {
+    week: 1,
+    title: '백두산 호랑이 사냥',
+    subtitle: '연맹 협동 보스 토벌 (Bear Hunt)',
+    badge: '1주차',
+    days: '월~수 · 48시간',
+    desc: '성채 외곽에 출몰한 백두산 대호를 연맹원들과 집결해 토벌하고 가속령과 고려청자 보물함을 획득하세요.',
+    rewards: ['은병 ×300', '파발 가속령', '고려청자 보물함'],
+    actionKey: 'tiger',
+    actionLabel: '사냥 입장',
+  },
+  {
+    week: 2,
+    title: '왜구의 보복',
+    subtitle: '성문 연속 웨이브 수성전 (Viking Vengeance)',
+    badge: '2주차',
+    days: '화·목 · 20웨이브',
+    desc: '해안을 넘어 개경 성문으로 밀려드는 왜구 선봉대를 막아내고 방어 포인트와 영웅 조각을 챙기세요.',
+    rewards: ['은병 ×400', '영웅 경험치 서책', '방어전 명예 훈장'],
+    actionKey: 'waegu',
+    actionLabel: '수성전 출전',
+  },
+  {
+    week: 3,
+    title: '고려 연맹 대항전',
+    subtitle: '건설·연구·훈련 총력전 (Alliance Brawl)',
+    badge: '3주차',
+    days: '월~토 · 6일간',
+    desc: '연맹원들과 함께 건설·국자감 연구·병력 훈련 점수를 경쟁해 영지 영구 버프와 모집령을 획득합니다.',
+    rewards: ['조정 모집령 ×5', '연맹 건설 버프', '은병 ×500'],
+    actionKey: 'alliance',
+    actionLabel: '연맹 이동',
+  },
+  {
+    week: 4,
+    title: '양계 대전쟁 & 왕성전',
+    subtitle: '서버 대항전 KvK · 국왕 즉위전 (Castle Battle)',
+    badge: '4주차 · 진행 중',
+    days: '금~일 · 최강 서버전',
+    desc: '개경 만월대 왕성과 동서남북 4성루를 점령해 고려 국왕의 옥좌를 차지하고 서버 대항전(KvK) 승리를 거머쥐세요!',
+    rewards: ['SSR 태조 왕건 조각', '고려 국왕 칭호', '은병 ×1,200'],
+    actionKey: 'castle',
+    actionLabel: '왕성 쟁탈전 입장',
+    active: true,
+  },
+];
+
+export const KVK_REWARD_MILESTONES = [
+  { score: 500, label: '전초전 공훈', eunbyeong: 200, tokens: 1, wangGeonShards: 3 },
+  { score: 1500, label: '성루 탈환 훈장', eunbyeong: 350, tokens: 2, wangGeonShards: 5 },
+  { score: 3000, label: '만월대 개국 공신', eunbyeong: 600, tokens: 3, wangGeonShards: 10 },
+];
+
 export const WORLD_TILES: WorldTile[] = [
-  { id: 'w_capital', x: 50, y: 48, type: 'capital', name: '개경 왕성 (아군 본성)', level: 1, owner: '나' },
+  { id: 'w_capital', x: 50, y: 48, type: 'capital', name: '개경 만월대 왕성 (왕성 쟁탈전)', level: 10, power: 28000, owner: '몽골 원나라 수비대' },
+  { id: 'w_mongol_1', x: 65, y: 27, type: 'mongol', name: '몽골 기마 척후대 Lv.7', level: 7, power: 13800 },
   { id: 'w_fort_n', x: 48, y: 18, type: 'fortress', name: '양계 요충지 · 흥화진', level: 5, power: 8500, owner: '고려 연맹' },
   { id: 'w_fort_e', x: 82, y: 30, type: 'fortress', name: '동북 9성 · 길주성', level: 6, power: 12000, owner: '중립' },
   { id: 'w_rice_1', x: 34, y: 58, type: 'rice', name: '예성강 비옥 농토 Lv.3', level: 3, amount: 1800 },
@@ -883,6 +1047,23 @@ export function createInitialGameState(): GameState {
         { id: 'r2', target: '여진 철기 요새 Lv.6', leader: '윤관 장군', power: 16200, joined: false, endsInSec: 240 },
       ],
     },
+    castleBattle: {
+      throneHolder: '정동행성 총관 살리타',
+      throneAlliance: '북방 몽골 연합',
+      garrisonPower: 26000,
+      captureProgress: 18,
+      turrets: [
+        { id: 'north', name: '북성루 (송악문)', hanja: '北城樓', ownerAlliance: '북방 몽골 연합', garrisonPower: 11500, captured: false },
+        { id: 'east', name: '동성루 (숭인문)', hanja: '東城樓', ownerAlliance: '북방 몽골 연합', garrisonPower: 10200, captured: false },
+        { id: 'west', name: '서성루 (선덕문)', hanja: '西城樓', ownerAlliance: '고려 별무반 연맹', garrisonPower: 9800, captured: true },
+        { id: 'south', name: '남성루 (회빈문)', hanja: '南城樓', ownerAlliance: '북방 몽골 연합', garrisonPower: 10800, captured: false },
+      ],
+      kvkScoreMyServer: 48200,
+      kvkScoreEnemyServer: 51400,
+      myContribution: 0,
+      battlesWon: 0,
+      claimedRewards: [],
+    },
     events: {
       tigerBossDamage: 0,
       tigerAttemptsLeft: 3,
@@ -895,6 +1076,7 @@ export function createInitialGameState(): GameState {
       wavesCleared: 0,
       recruitsDone: 0,
       upgradesDone: 0,
+      collectionsDone: 0,
     },
     soundEnabled: true,
     lastSavedAt: Date.now(),

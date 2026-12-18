@@ -146,7 +146,7 @@ export interface WorldTile {
   id: string;
   x: number; // 0..100
   y: number; // 0..100
-  type: 'capital' | 'fortress' | 'rice' | 'wood' | 'stone' | 'iron' | 'bandit' | 'khitan' | 'boss';
+  type: 'capital' | 'fortress' | 'rice' | 'wood' | 'stone' | 'iron' | 'bandit' | 'khitan' | 'mongol' | 'boss';
   name: string;
   level: number;
   power?: number;
@@ -201,6 +201,28 @@ export interface AllianceState {
   }[];
 }
 
+export interface CastleTurret {
+  id: 'east' | 'west' | 'south' | 'north';
+  name: string;
+  hanja: string;
+  ownerAlliance: string;
+  garrisonPower: number;
+  captured: boolean;
+}
+
+export interface CastleBattleState {
+  throneHolder: string;
+  throneAlliance: string;
+  garrisonPower: number;
+  captureProgress: number; // 0..100
+  turrets: CastleTurret[];
+  kvkScoreMyServer: number;
+  kvkScoreEnemyServer: number;
+  myContribution: number;
+  battlesWon: number;
+  claimedRewards: number[];
+}
+
 export type MainTab = 'town' | 'world' | 'conquest' | 'heroes' | 'bag' | 'shop' | 'alliance';
 
 export interface GameState {
@@ -227,6 +249,7 @@ export interface GameState {
   marches: ActiveMarch[];
   marchReports: MarchReport[];
   alliance: AllianceState;
+  castleBattle: CastleBattleState;
   events: {
     tigerBossDamage: number;
     tigerAttemptsLeft: number;
@@ -239,6 +262,7 @@ export interface GameState {
     wavesCleared: number;
     recruitsDone: number;
     upgradesDone: number;
+    collectionsDone?: number;
   };
   soundEnabled: boolean;
   lastSavedAt: number;

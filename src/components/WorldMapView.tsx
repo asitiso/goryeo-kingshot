@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Compass, Flag, ScrollText, ShieldAlert, Swords, Trophy, X } from 'lucide-react';
+import { Compass, Crown, Flag, ScrollText, ShieldAlert, Swords, Trophy, X } from 'lucide-react';
 import { HEROES, WORLD_TILES, formatNum, formatSec } from '../data/gameData';
 import type { GameState, MarchReport, WorldTile } from '../types';
 import { AssetImg } from './AssetImg';
@@ -9,12 +9,14 @@ interface WorldMapViewProps {
   state: GameState;
   onDispatchMarch: (tile: WorldTile) => void;
   onMarkReportsRead: () => void;
+  onOpenCastleBattle: () => void;
 }
 
 export const WorldMapView: React.FC<WorldMapViewProps> = ({
   state,
   onDispatchMarch,
   onMarkReportsRead,
+  onOpenCastleBattle,
 }) => {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [selectedTile, setSelectedTile] = useState<WorldTile | null>(null);
@@ -69,6 +71,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     if (t.type === 'stone') return 'icon_stone';
     if (t.type === 'iron') return 'icon_iron';
     if (t.type === 'boss') return 'unit_enemy_boss';
+    if (t.type === 'mongol') return 'unit_enemy_mongol';
     return 'unit_enemy_khitan';
   };
 
@@ -105,9 +108,22 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
         )}
       </button>
 
+      {/* Quick Castle Battle / KvK Entry Badge */}
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          sound.tap();
+          onOpenCastleBattle();
+        }}
+        className="absolute left-2 top-11 z-20 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#5a1f18]/95 to-[#2b1d10]/95 border border-[#f0c96e]/75 text-[10px] font-black text-[#ffe6a3] flex items-center gap-1.5 shadow-lg cursor-pointer active:scale-95"
+      >
+        <Crown className="w-3.5 h-3.5 text-[#ffd966]" />
+        <span>왕성 쟁탈전 · KvK ({state.castleBattle.captureProgress}%)</span>
+      </button>
+
       {/* Active March Tracker */}
       {state.marches.length > 0 && (
-        <div className="absolute left-2 top-11 z-20 space-y-1.5 max-w-[205px]">
+        <div className="absolute left-2 top-20 z-20 space-y-1.5 max-w-[205px]">
           {state.marches.map((m) => {
             const targetTs = m.status === 'marching' ? m.arriveAt : m.returnAt;
             const rem = Math.max(0, Math.ceil((targetTs - nowMs) / 1000));
@@ -173,7 +189,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
 
         {/* World Map Tiles */}
         {WORLD_TILES.map((tile) => {
-          const isHostile = tile.type === 'bandit' || tile.type === 'khitan' || tile.type === 'boss';
+          const isHostile = tile.type === 'bandit' || tile.type === 'khitan' || tile.type === 'mongol' || tile.type === 'boss';
           const isCapital = tile.type === 'capital';
           return (
             <button
@@ -216,7 +232,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                   isCapital ? '-mt-2 px-2 py-0.5 border-[#ffe18c] text-[#ffe6a3]' : 'mt-0.5 px-1.5 py-0.5 border-[#d6a954]/45 text-[#fff3d4]'
                 } rounded bg-black/80 border text-[9px] font-black whitespace-nowrap shadow`}
               >
-                {isCapital ? '👑 개경 만월대 왕성' : `${tile.name.split(' ')[0]} Lv.${tile.level}`}
+                {isCapital ? '👑 개경 만월대 왕성' : tile.type === 'boss' ? `연맹 보스 Lv.${tile.level}` : `${tile.name.split(' ')[0]} Lv.${tile.level}`}
               </span>
             </button>
           );
@@ -282,7 +298,7 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
                 <h3 className="font-serif-kr text-sm font-black text-[#ffe6a3]">{selectedTile.name}</h3>
                 <p className="text-[11px] text-[#cbbba0]">
                   {selectedTile.type === 'capital'
-                    ? '고려 황도 개경 만월대 왕성 · 아군 본영'
+                    ? `만월대 왕성 · 점령도 ${state.castleBattle.captureProgress}% · 현재: ${state.castleBattle.throneAlliance}`
                     : selectedTile.amount
                     ? `예상 채집량: ${formatNum(selectedTile.amount)}`
                     : `적 부대 전투력: ${formatNum(selectedTile.power || 3000)}`}
@@ -297,7 +313,21 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
             </button>
           </div>
 
-          {selectedTile.type !== 'capital' && (
+          {selectedTile.type === 'capital' ? (
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => {
+                  sound.tap();
+                  setSelectedTile(null);
+                  onOpenCastleBattle();
+                }}
+                className="flex-1 py-2.5 rounded-xl goryeo-btn-crimson text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Crown className="w-4 h-4 text-[#ffd966]" />
+                <span>왕성 쟁탈전 · 양계 대전쟁 (KvK) 입장</span>
+              </button>
+            </div>
+          ) : (
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => {

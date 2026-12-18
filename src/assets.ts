@@ -99,7 +99,7 @@ export const ASSETS: Record<string, AssetEntry> = {
     label: '객관',
   },
 
-  // Heroes (All 9 dedicated authentic Goryeo portraits)
+  // Heroes (All 13 dedicated authentic Goryeo portraits)
   hero_gang_gamchan: {
     webp: '/assets/heroes/gang-gamchan.webp',
     png: '/assets/heroes/gang-gamchan.png',
@@ -146,6 +146,27 @@ export const ASSETS: Record<string, AssetEntry> = {
     label: '박서',
   },
 
+  hero_wang_geon: {
+    webp: '/assets/heroes/wang-geon.webp',
+    png: '/assets/heroes/wang-geon.png',
+    label: '태조 왕건',
+  },
+  hero_choe_yeong: {
+    webp: '/assets/heroes/choe-yeong.webp',
+    png: '/assets/heroes/choe-yeong.png',
+    label: '최영',
+  },
+  hero_jeong_mongju: {
+    webp: '/assets/heroes/jeong-mongju.webp',
+    png: '/assets/heroes/jeong-mongju.png',
+    label: '정몽주',
+  },
+  hero_ji_chaemun: {
+    webp: '/assets/heroes/ji-chaemun.webp',
+    png: '/assets/heroes/ji-chaemun.png',
+    label: '지채문',
+  },
+
   // Units & Enemies
   unit_infantry: {
     webp: '/assets/units/infantry-sinbogun_alpha.webp',
@@ -186,6 +207,12 @@ export const ASSETS: Record<string, AssetEntry> = {
     webp: '/assets/units/enemy-waegu_alpha.webp',
     png: '/assets/units/enemy-waegu_alpha.png',
     label: '왜구 약탈자',
+  },
+
+  unit_enemy_mongol: {
+    webp: '/assets/units/enemy-mongol_alpha.webp',
+    png: '/assets/units/enemy-mongol_alpha.png',
+    label: '몽골 기마병',
   },
 
   // Resource Icons

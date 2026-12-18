@@ -1058,8 +1058,8 @@ export const WaveDefenseCanvas: React.FC<WaveDefenseCanvasProps> = ({
               ? `🐯 백두산 대호 피해 ${formatNum(tigerDmg)} · 획득 구슬 +${orbLoot.eunbyeong}은병`
               : `격퇴 적군 ${kills} / ${totalEnemies} · 전리품 +${orbLoot.eunbyeong}은병`}
           </div>
-          <div className="px-2.5 py-0.5 rounded-full bg-black/60 text-[9px] font-bold text-[#9be8d2]">
-            🕹️ 화면을 드래그해 성주를 조종·회피·전리품 수집!
+          <div className="px-2.5 py-0.5 rounded-full bg-black/65 text-[9.5px] font-bold text-[#9be8d2] whitespace-nowrap">
+            🕹️ 드래그로 성주 이동 · 회피 · 전리품 수집
           </div>
         </div>
 
