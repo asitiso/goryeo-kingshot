@@ -155,8 +155,9 @@ body,
   transition: transform 0.08s ease, border-bottom-width 0.08s ease;
 }
 .ks-btn-green:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.95);
   border-bottom-width: 2px;
+  box-shadow: 0 1px 2px rgba(24, 12, 4, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .ks-btn-gold {
@@ -171,8 +172,9 @@ body,
   transition: transform 0.08s ease, border-bottom-width 0.08s ease;
 }
 .ks-btn-gold:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.95);
   border-bottom-width: 2px;
+  box-shadow: 0 1px 2px rgba(24, 12, 4, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .ks-btn-red {
@@ -188,8 +190,9 @@ body,
   transition: transform 0.08s ease, border-bottom-width 0.08s ease;
 }
 .ks-btn-red:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.95);
   border-bottom-width: 2px;
+  box-shadow: 0 1px 2px rgba(24, 12, 4, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .ks-btn-celadon {
@@ -205,8 +208,9 @@ body,
   transition: transform 0.08s ease, border-bottom-width 0.08s ease;
 }
 .ks-btn-celadon:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.95);
   border-bottom-width: 2px;
+  box-shadow: 0 1px 2px rgba(24, 12, 4, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .ks-btn-wood {
@@ -222,8 +226,9 @@ body,
   transition: transform 0.08s ease, border-bottom-width 0.08s ease;
 }
 .ks-btn-wood:active:not(:disabled) {
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.95);
   border-bottom-width: 2px;
+  box-shadow: 0 1px 2px rgba(24, 12, 4, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 /* Warm parchment backdrop for full-screen tabs */
@@ -489,4 +494,134 @@ body,
 }
 .animate-pedestal-float {
   animation: pedestalFloat 2.3s ease-in-out infinite;
+}
+
+
+/* ============================================
+   v10 Kingshot Tactile Touch, Ripples, Radial Ring & Floating Joystick
+   ============================================ */
+button,
+[role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.ks-medallion {
+  transition: transform 0.08s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.08s ease;
+}
+.ks-medallion:active:not(:disabled) {
+  transform: translateY(2px) scale(0.93);
+  box-shadow: 0 1px 0 #3a1f0b, 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+/* Chunky Round Oak-and-Gold Radial Action Button */
+.ks-radial-btn {
+  background: linear-gradient(180deg, #8b582e 0%, #633b1b 55%, #462710 100%);
+  border: 2.5px solid #ffd95e;
+  border-bottom-width: 4.5px;
+  box-shadow:
+    0 5px 14px rgba(18, 8, 2, 0.62),
+    inset 0 2px 0 rgba(255, 236, 184, 0.45);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, box-shadow 0.08s ease;
+}
+.ks-radial-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.92);
+  border-bottom-width: 2.5px;
+  box-shadow: 0 2px 6px rgba(18, 8, 2, 0.55);
+}
+
+.ks-radial-btn-green {
+  background: linear-gradient(180deg, #52d664 0%, #2ea840 58%, #1e7d2c 100%);
+  border: 2.5px solid #d9ffd8;
+  border-bottom-width: 4.5px;
+  box-shadow:
+    0 5px 14px rgba(14, 58, 20, 0.6),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, box-shadow 0.08s ease;
+}
+.ks-radial-btn-green:active:not(:disabled) {
+  transform: translateY(2px) scale(0.92);
+  border-bottom-width: 2.5px;
+}
+
+.ks-radial-btn-gold {
+  background: linear-gradient(180deg, #ffe270 0%, #f5b427 58%, #c97d08 100%);
+  border: 2.5px solid #fff7cf;
+  border-bottom-width: 4.5px;
+  box-shadow:
+    0 5px 14px rgba(120, 68, 4, 0.6),
+    inset 0 2px 0 rgba(255, 253, 224, 0.7);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, box-shadow 0.08s ease;
+}
+.ks-radial-btn-gold:active:not(:disabled) {
+  transform: translateY(2px) scale(0.92);
+  border-bottom-width: 2.5px;
+}
+
+@keyframes ksTapRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.25);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+}
+.animate-ks-tap-ripple {
+  animation: ksTapRipple 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes ksRadialPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.animate-ks-radial-pop {
+  animation: ksRadialPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ksRadialPulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.96);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.5;
+  }
+}
+.animate-ks-radial-pulse {
+  animation: ksRadialPulse 1.35s ease-in-out infinite;
+}
+
+@keyframes ksFlyToHud {
+  0% {
+    transform: translate(0, 0) scale(1.1);
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--fly-dx, 0px), var(--fly-dy, -240px)) scale(0.55);
+    opacity: 0;
+  }
+}
+.animate-ks-fly-hud {
+  animation: ksFlyToHud 0.62s cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
 }

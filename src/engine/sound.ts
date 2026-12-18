@@ -161,7 +161,15 @@ class SoundEngine {
     }
   }
 
+  /** Light mobile haptic tap feedback */
+  public haptic(ms = 8) {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(ms); } catch { /* ignore */ }
+    }
+  }
+
   public tap() {
+    this.haptic(8);
     const ctx = this.getCtx();
     if (!ctx) return;
     const osc = ctx.createOscillator();
@@ -346,6 +354,54 @@ class SoundEngine {
       osc.start(now + idx * 0.05);
       osc.stop(now + idx * 0.05 + 0.26);
     });
+  }
+
+  /** Ascending Korean pentatonic chime for Kingshot swipe-to-harvest combo */
+  public harvestChime(comboIndex = 0) {
+    this.haptic(10);
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+    const freq = pentatonic[Math.min(pentatonic.length - 1, Math.max(0, comboIndex))];
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const oGain = ctx.createGain();
+    osc.type = 'triangle';
+    overtone.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.03, now + 0.05);
+    overtone.frequency.setValueAtTime(freq * 2, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.15, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    oGain.gain.setValueAtTime(0.05, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain).connect(ctx.destination);
+    overtone.connect(oGain).connect(ctx.destination);
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 0.25);
+    overtone.stop(now + 0.18);
+  }
+
+  /** Warm wooden pop when opening Kingshot radial building action ring */
+  public ringOpen() {
+    this.haptic(10);
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.075);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
   }
 }
 

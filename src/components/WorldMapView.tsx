@@ -71,10 +71,21 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   const [searchLevel, setSearchLevel] = useState<number>(3);
   const [searchPingTileId, setSearchPingTileId] = useState<string | null>(null);
   const [revealFlash, setRevealFlash] = useState(false);
+  const [tapRipples, setTapRipples] = useState<{ id: number; x: number; y: number }[]>([]);
+  const rippleIdRef = useRef(1);
+  const camRef = useRef(cam);
+  camRef.current = cam;
   const lastSeenReportIdRef = useRef<string | null>(state.marchReports?.[0]?.id || null);
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const dragRef = useRef<{ sx: number; sy: number; cx: number; cy: number; moved: boolean } | null>(null);
-  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const dragRef = useRef<{
+    sx: number; sy: number; cx: number; cy: number;
+    lastX: number; lastY: number; lastT: number;
+    vx: number; vy: number; moved: boolean; startedOnTile: boolean;
+  } | null>(null);
+  const pinchRef = useRef<{ dist: number; zoom: number; worldX: number; worldY: number } | null>(null);
+  const inertiaRafRef = useRef<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const smoothTimerRef = useRef<number | null>(null);
 
   // Progressive unlocked zone: advances automatically with 관아 level / wave clears OR manual scout expansion
@@ -107,10 +118,19 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
 
   const unreadCount = (state.marchReports || []).filter((r) => !r.read).length;
 
+  const stopInertia = () => {
+    if (inertiaRafRef.current !== null) {
+      cancelAnimationFrame(inertiaRafRef.current);
+      inertiaRafRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopInertia(), []);
+
   const clampCam = (x: number, y: number, zoom: number) => {
     const vw = viewportRef.current?.clientWidth || 390;
     const vh = viewportRef.current?.clientHeight || 620;
-    const z = Math.max(0.36, Math.min(1.25, zoom));
+    const z = Math.max(0.38, Math.min(1.45, zoom));
     const halfW = vw / (2 * z);
     const halfH = vh / (2 * z);
     return {
@@ -121,23 +141,76 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
   };
 
   const panToSmooth = (x: number, y: number, zoom?: number) => {
+    stopInertia();
     setSmoothPan(true);
     setCam((p) => clampCam(x, y, zoom ?? p.zoom));
     if (smoothTimerRef.current) window.clearTimeout(smoothTimerRef.current);
     smoothTimerRef.current = window.setTimeout(() => setSmoothPan(false), 520);
   };
 
+  const spawnTapRipple = (clientX: number, clientY: number) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const id = rippleIdRef.current++;
+    setTapRipples((prev) => [...prev.slice(-5), { id, x: clientX - rect.left, y: clientY - rect.top }]);
+    window.setTimeout(() => {
+      setTapRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 400);
+  };
+
+  const startInertia = (vxWorldPerFrame: number, vyWorldPerFrame: number) => {
+    stopInertia();
+    let vx = vxWorldPerFrame;
+    let vy = vyWorldPerFrame;
+    let lastT = performance.now();
+    const step = (now: number) => {
+      const dtFrames = Math.min(2.5, Math.max(0.25, (now - lastT) / 16.67));
+      lastT = now;
+      const decay = Math.pow(0.92, dtFrames);
+      vx *= decay;
+      vy *= decay;
+      if (Math.hypot(vx, vy) < 0.2) {
+        inertiaRafRef.current = null;
+        return;
+      }
+      setCam((prev) => clampCam(prev.x + vx * dtFrames, prev.y + vy * dtFrames, prev.zoom));
+      inertiaRafRef.current = requestAnimationFrame(step);
+    };
+    inertiaRafRef.current = requestAnimationFrame(step);
+  };
+
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    const targetEl = e.target as HTMLElement;
+    const nonTileBtn = targetEl.closest('button:not([data-map-tile])');
+    if (nonTileBtn) return;
+    const startedOnTile = Boolean(targetEl.closest('button[data-map-tile]'));
+    stopInertia();
     setSmoothPan(false);
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (!startedOnTile) {
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const c = camRef.current;
     if (pointersRef.current.size === 1) {
-      dragRef.current = { sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+      dragRef.current = {
+        sx: e.clientX, sy: e.clientY, cx: c.x, cy: c.y,
+        lastX: e.clientX, lastY: e.clientY, lastT: performance.now(),
+        vx: 0, vy: 0, moved: false, startedOnTile,
+      };
       pinchRef.current = null;
     } else if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
-      pinchRef.current = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom: cam.zoom };
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const vwCur = rect?.width || 390;
+      const vhCur = rect?.height || 620;
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
+      pinchRef.current = {
+        dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+        zoom: c.zoom,
+        worldX: c.x + (midX - vwCur / 2) / c.zoom,
+        worldY: c.y + (midY - vhCur / 2) / c.zoom,
+      };
       dragRef.current = null;
     }
   };
@@ -146,19 +219,72 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointersRef.current.size === 2 && pinchRef.current) {
       const pts = Array.from(pointersRef.current.values());
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const vwCur = rect?.width || 390;
+      const vhCur = rect?.height || 620;
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      setCam((p) => clampCam(p.x, p.y, pinchRef.current!.zoom * (dist / Math.max(10, pinchRef.current!.dist))));
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
+      const nextZ = Math.max(0.38, Math.min(1.45, pinchRef.current.zoom * (dist / Math.max(10, pinchRef.current.dist))));
+      const nextX = pinchRef.current.worldX - (midX - vwCur / 2) / nextZ;
+      const nextY = pinchRef.current.worldY - (midY - vhCur / 2) / nextZ;
+      setCam(clampCam(nextX, nextY, nextZ));
     } else if (dragRef.current) {
-      const dx = e.clientX - dragRef.current.sx;
-      const dy = e.clientY - dragRef.current.sy;
-      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) dragRef.current.moved = true;
-      setCam((p) => clampCam(dragRef.current!.cx - dx / cam.zoom, dragRef.current!.cy - dy / cam.zoom, p.zoom));
+      const d = dragRef.current;
+      const dx = e.clientX - d.sx;
+      const dy = e.clientY - d.sy;
+      if (!d.moved && Math.hypot(dx, dy) > 8) {
+        d.moved = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      if (!d.moved) return;
+      const nowT = performance.now();
+      const dtMs = Math.max(4, nowT - d.lastT);
+      const c = camRef.current;
+      const instVx = (-(e.clientX - d.lastX) / c.zoom) * (16.67 / dtMs);
+      const instVy = (-(e.clientY - d.lastY) / c.zoom) * (16.67 / dtMs);
+      d.vx = d.vx * 0.45 + instVx * 0.55;
+      d.vy = d.vy * 0.45 + instVy * 0.55;
+      d.lastX = e.clientX;
+      d.lastY = e.clientY;
+      d.lastT = nowT;
+      setCam((p) => clampCam(d.cx - dx / p.zoom, d.cy - dy / p.zoom, p.zoom));
     }
   };
   const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
-    if (pointersRef.current.size === 0) dragRef.current = null;
+    if (pointersRef.current.size === 0) {
+      if (d) {
+        if (d.moved) {
+          suppressClickUntilRef.current = performance.now() + 260;
+          if (Math.hypot(d.vx, d.vy) > 1.2) {
+            startInertia(d.vx, d.vy);
+          }
+        } else if (!d.startedOnTile) {
+          // Clean ground tap: golden ripple + double-tap zoom
+          spawnTapRipple(e.clientX, e.clientY);
+          const nowT = performance.now();
+          const prev = lastTapRef.current;
+          if (prev && nowT - prev.time < 300 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 28) {
+            lastTapRef.current = null;
+            const rect = viewportRef.current?.getBoundingClientRect();
+            const c = camRef.current;
+            const vwCur = rect?.width || 390;
+            const vhCur = rect?.height || 620;
+            const tapWorldX = c.x + (e.clientX - (rect?.left || 0) - vwCur / 2) / c.zoom;
+            const tapWorldY = c.y + (e.clientY - (rect?.top || 0) - vhCur / 2) / c.zoom;
+            const targetZ = c.zoom < 0.78 ? 0.96 : 0.54;
+            sound.tap();
+            panToSmooth(tapWorldX, tapWorldY, targetZ);
+          } else {
+            lastTapRef.current = { time: nowT, x: e.clientX, y: e.clientY };
+          }
+        }
+      }
+      dragRef.current = null;
+    }
   };
 
   const handleExpandClick = () => {
@@ -297,8 +423,10 @@ export const WorldMapView: React.FC<WorldMapViewProps> = ({
           return (
             <button
               key={tile.id}
+              data-map-tile="true"
               onClick={(e) => {
                 e.stopPropagation();
+                if (performance.now() < suppressClickUntilRef.current) return;
                 if (!isUnlocked) { sound.tap(); handleExpandClick(); return; }
                 sound.tap();
                 setSelectedTile(tile);

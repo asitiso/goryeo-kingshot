@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronDown, Flame, Landmark, Minus, Plus, Shield, Skull, Sparkles, Swords, Zap,
+  ArrowUp, BookOpen, ChevronDown, Coins, Flame, HeartPulse, Info, Landmark, Minus, Plus, ScrollText, Shield, Skull, Sparkles, Swords, Users, Zap,
 } from 'lucide-react';
-import { BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuiltCount } from '../data/gameData';
+import { BUILDINGS, BUILDING_LIST, CHAPTER_QUESTS, HEROES, formatNum, formatSec, getBuildingUpgradeCost, getBuiltCount } from '../data/gameData';
 import { ASSETS, getHeroBattleSpriteKey } from '../assets';
 import type { BuildingId, GameState, MainTab, ResourceType } from '../types';
 import { AssetImg } from './AssetImg';
@@ -19,6 +19,7 @@ interface TownViewProps {
   onClaimQuest: (questId: string) => void;
   onOpenEvents: (tab?: 'tiger' | 'waegu' | 'login' | 'calendar') => void;
   onOpenEdicts: () => void;
+  onUpgradeBuilding: (id: BuildingId) => void;
   onSpeedupBuilding: (id: BuildingId, mode: 'item1m' | 'eunbyeong' | 'alliance') => void;
   onSwitchTab: (tab: MainTab) => void;
   onWaveVictory: (waveNum: number, kills: number, bonusRice?: number, bonusEun?: number) => void;
@@ -167,7 +168,7 @@ interface LiveVfx {
 
 export const TownView: React.FC<TownViewProps> = ({
   state, combatMode, onChangeCombatMode, onSelectBuilding, onCollectBuilding,
-  onClaimQuest, onOpenEvents, onOpenEdicts, onSpeedupBuilding, onSwitchTab,
+  onClaimQuest, onOpenEvents, onOpenEdicts, onUpgradeBuilding, onSpeedupBuilding, onSwitchTab,
   onWaveVictory, onTigerFinish, onWaeguVictory,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -208,6 +209,12 @@ export const TownView: React.FC<TownViewProps> = ({
   const [speed2x, setSpeed2x] = useState(false);
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [joyKnob, setJoyKnob] = useState({ dx: 0, dy: 0, active: false });
+  const [floatingJoy, setFloatingJoy] = useState<{ active: boolean; originX: number; originY: number; dx: number; dy: number }>({
+    active: false, originX: 0, originY: 0, dx: 0, dy: 0,
+  });
+  const [ringBuildingId, setRingBuildingId] = useState<BuildingId | null>(null);
+  const [tapRipples, setTapRipples] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [flyParticles, setFlyParticles] = useState<{ id: number; x: number; y: number; dx: number; dy: number; assetKey: string }[]>([]);
   const [hudSnap, setHudSnap] = useState({
     wave: state.defenseWave, activeEnemies: 5, waveKills: 0, gateHp: 100, gateMaxHp: 100,
     bossHp: 0, bossMaxHp: 0, bossName: '', kills: 0,
@@ -226,20 +233,48 @@ export const TownView: React.FC<TownViewProps> = ({
   const callbacksRef = useRef({ onWaveVictory, onTigerFinish, onWaeguVictory, onChangeCombatMode });
   callbacksRef.current = { onWaveVictory, onTigerFinish, onWaeguVictory, onChangeCombatMode };
 
-  // Pan & pinch pointers
+  const camRef = useRef(cam);
+  camRef.current = cam;
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const panDragRef = useRef<{ sx: number; sy: number; cx: number; cy: number; moved: boolean } | null>(null);
-  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
-
-  // Dedicated Commander joystick ref (never conflicts with map panning!)
-  const joyRef = useRef<{ active: boolean; pointerId: number | null; cx: number; cy: number; dx: number; dy: number }>({
-    active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0,
+  const panDragRef = useRef<{
+    sx: number; sy: number; cx: number; cy: number;
+    lastX: number; lastY: number; lastT: number;
+    vx: number; vy: number; moved: boolean; startedOnBuilding: boolean;
+  } | null>(null);
+  const pinchRef = useRef<{ dist: number; zoom: number; worldX: number; worldY: number } | null>(null);
+  const inertiaRafRef = useRef<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const swipeHarvestRef = useRef<{ active: boolean; pointerId: number | null; combo: number; visited: Set<BuildingId> }>({
+    active: false, pointerId: null, combo: 0, visited: new Set(),
   });
+
+  // Floating + bottom-left Commander thumbstick ref
+  const joyRef = useRef<{ active: boolean; pointerId: number | null; cx: number; cy: number; dx: number; dy: number; isFloating: boolean }>({
+    active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false,
+  });
+
+  const stopInertia = () => {
+    if (inertiaRafRef.current !== null) {
+      cancelAnimationFrame(inertiaRafRef.current);
+      inertiaRafRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopInertia(), []);
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setRingBuildingId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const clampCam = (x: number, y: number, zoom: number) => {
     const vw = viewportRef.current?.clientWidth || 390;
     const vh = viewportRef.current?.clientHeight || 620;
-    const z = Math.max(0.52, Math.min(1.35, zoom));
+    const z = Math.max(0.48, Math.min(1.45, zoom));
     const halfW = vw / (2 * z);
     const halfH = vh / (2 * z);
     const minX = Math.min(WORLD_W / 2, halfW);
@@ -254,6 +289,7 @@ export const TownView: React.FC<TownViewProps> = ({
   };
 
   const jumpCamera = (tx: number, ty: number, tz?: number, highlightId?: BuildingId) => {
+    stopInertia();
     sound.tap();
     setSmoothCam(true);
     setCam((prev) => clampCam(tx, ty, tz ?? prev.zoom));
@@ -265,6 +301,37 @@ export const TownView: React.FC<TownViewProps> = ({
       if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
       highlightTimerRef.current = window.setTimeout(() => setHighlightBuildingId(null), 4600);
     }
+  };
+
+  const spawnTapRipple = (clientX: number, clientY: number) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const id = effectIdRef.current++;
+    setTapRipples((prev) => [...prev.slice(-5), { id, x: clientX - rect.left, y: clientY - rect.top }]);
+    window.setTimeout(() => {
+      setTapRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 400);
+  };
+
+  const startInertia = (vxWorldPerFrame: number, vyWorldPerFrame: number) => {
+    stopInertia();
+    let vx = vxWorldPerFrame;
+    let vy = vyWorldPerFrame;
+    let lastT = performance.now();
+    const step = (now: number) => {
+      const dtFrames = Math.min(2.5, Math.max(0.25, (now - lastT) / 16.67));
+      lastT = now;
+      const decay = Math.pow(0.92, dtFrames);
+      vx *= decay;
+      vy *= decay;
+      if (Math.hypot(vx, vy) < 0.2) {
+        inertiaRafRef.current = null;
+        return;
+      }
+      setCam((prev) => clampCam(prev.x + vx * dtFrames, prev.y + vy * dtFrames, prev.zoom));
+      inertiaRafRef.current = requestAnimationFrame(step);
+    };
+    inertiaRafRef.current = requestAnimationFrame(step);
   };
 
   const simRef = useRef({
@@ -606,14 +673,62 @@ export const TownView: React.FC<TownViewProps> = ({
         h.rage = Math.min(100, h.rage + dt * 7.5);
         if (autoSkillRef.current && h.rage >= 100 && sim.enemies.length > 0) castHeroSkill(h.id);
 
-        if (h.isLeader && joyRef.current.active && (Math.abs(joyRef.current.dx) > 0.05 || Math.abs(joyRef.current.dy) > 0.05)) {
-          const vx = joyRef.current.dx * h.speed;
-          const vy = joyRef.current.dy * h.speed;
+        const joyMag = joyRef.current.active ? Math.hypot(joyRef.current.dx, joyRef.current.dy) : 0;
+        const leaderHero = sim.heroes.find((hh) => hh.isLeader);
+        const hIdx = sim.heroes.indexOf(h);
+        if (h.isLeader && joyRef.current.active && joyMag > 0.05) {
+          const vx = joyRef.current.dx * h.speed * 1.18;
+          const vy = joyRef.current.dy * h.speed * 1.18;
           h.x = Math.max(210, Math.min(W - 210, h.x + vx * dt));
           h.y = Math.max(46, Math.min(H - 28, h.y + vy * dt));
           h.isMoving = true;
-          h.walkPhase += dt * 11;
+          h.walkPhase += dt * 12;
           if (Math.abs(vx) > 2) h.facingLeft = vx < 0;
+          // Snappy auto-attack while kiting near enemies
+          if (h.atkCd <= 0 && sim.enemies.length > 0) {
+            let nearE = sim.enemies[0], nearD = Infinity;
+            for (const e of sim.enemies) {
+              const d = Math.hypot(e.x - h.x, e.y - h.y);
+              if (d < nearD) { nearD = d; nearE = e; }
+            }
+            if (nearD <= h.range * 1.15) {
+              h.atkCd = h.isRanged ? 0.8 : 0.68;
+              h.swingAnim = 0.26;
+              h.rage = Math.min(100, h.rage + 14);
+              const lDist = Math.max(1, nearD);
+              h.lungeDirX = (nearE.x - h.x) / lDist;
+              h.lungeDirY = (nearE.y - h.y) / lDist;
+              if (h.isRanged) {
+                sim.projectiles.push({
+                  id: sim.nextId++, kind: 'fire_arrow', x: h.x, y: h.y - 6,
+                  vx: ((nearE.x - h.x) / lDist) * 440, vy: ((nearE.y - h.y) / lDist) * 440,
+                  dmg: h.atk, color: '#ff8b2b', life: 1.4, trail: [{ x: h.x, y: h.y - 6 }],
+                });
+              } else {
+                const dmg = Math.round(h.atk * 1.1);
+                nearE.hp -= dmg; nearE.hitFlash = 0.16;
+                if (nearE.kind === 'tiger') sim.tigerDamage += dmg;
+                sim.vfx.push({
+                  id: sim.nextId++, kind: 'slash_crescent', x: nearE.x, y: nearE.y,
+                  angle: Math.atan2(nearE.y - h.y, nearE.x - h.x), radius: 36,
+                  color: '#ffe066', age: 0, maxAge: 0.24,
+                });
+                sim.floats.push({ id: sim.nextId++, x: nearE.x, y: nearE.y - 24, text: '-' + dmg, color: '#fff9e6', age: 0, size: 15 });
+              }
+            }
+          }
+        } else if (!h.isLeader && leaderHero && joyRef.current.active && joyMag > 0.08 && Math.hypot(leaderHero.x - h.x, leaderHero.y - h.y) > 130) {
+          // Allied heroes subtly rally toward the moving Commander
+          const slotAngle = (hIdx - 1) * 1.45 - 0.7;
+          const rallyX = Math.max(210, Math.min(W - 210, leaderHero.x + Math.cos(slotAngle) * 68));
+          const rallyY = Math.max(46, Math.min(H - 28, leaderHero.y + Math.sin(slotAngle) * 44));
+          const rx = rallyX - h.x, ry = rallyY - h.y;
+          const rDist = Math.max(1, Math.hypot(rx, ry));
+          h.x += (rx / rDist) * h.speed * 0.92 * dt;
+          h.y += (ry / rDist) * h.speed * 0.92 * dt;
+          h.isMoving = true;
+          h.walkPhase += dt * 10;
+          if (Math.abs(rx) > 3) h.facingLeft = rx < 0;
         } else if (sim.enemies.length > 0) {
           let target = sim.enemies[0], minD = Infinity;
           for (const e of sim.enemies) {
@@ -1076,11 +1191,39 @@ export const TownView: React.FC<TownViewProps> = ({
         ctx.fill();
 
         if (h.isLeader) {
-          ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
-          ctx.lineWidth = 2.5;
+          const joyActive = joyRef.current.active;
+          const pulse = Math.sin(nowTs * 0.01) * 2.5;
+          ctx.save();
+          ctx.strokeStyle = joyActive ? '#ffe46b' : 'rgba(255, 224, 102, 0.85)';
+          ctx.lineWidth = joyActive ? 3.5 : 2.5;
+          if (joyActive) {
+            ctx.shadowColor = '#ffd95e';
+            ctx.shadowBlur = 12;
+          }
           ctx.beginPath();
-          ctx.ellipse(drawX, footY, half * 0.72, 11, 0, 0, Math.PI * 2);
+          ctx.ellipse(drawX, footY, half * 0.76 + (joyActive ? pulse : 0), 11.5 + (joyActive ? pulse * 0.25 : 0), 0, 0, Math.PI * 2);
           ctx.stroke();
+          // Golden directional arrow under feet when steering Commander
+          const jMag = Math.hypot(joyRef.current.dx, joyRef.current.dy);
+          if (joyActive && jMag > 0.08) {
+            const ang = Math.atan2(joyRef.current.dy, joyRef.current.dx);
+            const ax = drawX + Math.cos(ang) * (half * 0.96);
+            const ay = footY + Math.sin(ang) * 16;
+            ctx.translate(ax, ay);
+            ctx.rotate(ang);
+            ctx.fillStyle = '#ffe46b';
+            ctx.strokeStyle = '#3b1d06';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(11, 0);
+            ctx.lineTo(-5, -7);
+            ctx.lineTo(-2, 0);
+            ctx.lineTo(-5, 7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
         }
 
         if (h.rage >= 100) {
@@ -1250,53 +1393,236 @@ export const TownView: React.FC<TownViewProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // 4-Directional Map Pan + 2-Finger Pinch Zoom
+  // Helper: Sweep-check harvest bubbles under (clientX, clientY) for Kingshot Swipe-to-Harvest
+  const sweepHarvestAtPoint = (clientX: number, clientY: number) => {
+    if (typeof document === 'undefined' || !document.elementsFromPoint) return false;
+    const els = document.elementsFromPoint(clientX, clientY);
+    for (const el of els) {
+      const btn = (el as HTMLElement).closest?.('[data-harvest-building]') as HTMLElement | null;
+      if (!btn) continue;
+      const bId = btn.getAttribute('data-harvest-building') as BuildingId | null;
+      if (!bId || swipeHarvestRef.current.visited.has(bId)) continue;
+      const def = BUILDINGS[bId];
+      const bs = stateRef.current.buildings[bId];
+      if (!def || !def.produces || !bs || bs.level === 0 || bs.pendingCollect < 5) continue;
+      swipeHarvestRef.current.visited.add(bId);
+      const combo = swipeHarvestRef.current.combo++;
+      triggerHarvest(bId, TOWN_POSITIONS[bId], Math.floor(bs.pendingCollect), def.produces, combo, clientX, clientY);
+      return true;
+    }
+    return false;
+  };
+
+  // Unified Kingshot Touch Handler:
+  // - 2 fingers anywhere -> Pinch-to-Zoom around pinch midpoint
+  // - Lower battle zone touch -> Floating One-Hand Golden Thumbstick steering Commander!
+  // - Harvest bubble drag -> Swipe-to-Harvest across bubbles with ascending pentatonic chime!
+  // - Upper town drag -> 1-Finger Inertia Panning (8px deadzone)
+  // - Clean ground tap -> Golden Tap Ripple + Dismiss Radial Ring + Double-Tap Zoom
   const onMapPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    const targetEl = e.target as HTMLElement;
+    // Ignore HUD buttons & radial ring buttons (allow building/harvest buttons to participate cleanly)
+    if (targetEl.closest('[data-radial-ring]')) return;
+    const harvestEl = targetEl.closest('[data-harvest-building]') as HTMLElement | null;
+    if (harvestEl) {
+      e.stopPropagation();
+      stopInertia();
+      setRingBuildingId(null);
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      swipeHarvestRef.current = { active: true, pointerId: e.pointerId, combo: 0, visited: new Set() };
+      sweepHarvestAtPoint(e.clientX, e.clientY);
+      return;
+    }
+    const nonBuildingBtn = targetEl.closest('button:not([data-town-building])');
+    if (nonBuildingBtn) return;
+
+    const startedOnBuilding = Boolean(targetEl.closest('button[data-town-building]'));
+    stopInertia();
     setSmoothCam(false);
-    e.currentTarget.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointersRef.current.size === 1) {
-      panDragRef.current = { sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, moved: false };
-      pinchRef.current = null;
-    } else if (pointersRef.current.size === 2) {
+
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const vwCur = rect?.width || 390;
+    const vhCur = rect?.height || 620;
+    const c = camRef.current;
+
+    if (pointersRef.current.size === 2) {
+      // Cancel any single-finger joystick or pan and enter 2-finger pinch zoom
+      if (joyRef.current.active) {
+        joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false };
+        setJoyKnob({ dx: 0, dy: 0, active: false });
+        setFloatingJoy({ active: false, originX: 0, originY: 0, dx: 0, dy: 0 });
+      }
       const pts = Array.from(pointersRef.current.values());
-      pinchRef.current = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom: cam.zoom };
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
+      pinchRef.current = {
+        dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+        zoom: c.zoom,
+        worldX: c.x + (midX - vwCur / 2) / c.zoom,
+        worldY: c.y + (midY - vhCur / 2) / c.zoom,
+      };
+      panDragRef.current = null;
+      return;
+    }
+
+    if (pointersRef.current.size === 1) {
+      const localX = e.clientX - (rect?.left || 0);
+      const localY = e.clientY - (rect?.top || 0);
+      const worldY = c.y + (localY - vhCur / 2) / c.zoom;
+
+      // Touching the lower battle zone (not on a building) spawns Kingshot's Floating Thumbstick!
+      if (!startedOnBuilding && worldY >= TOWN_H - 35) {
+        setRingBuildingId(null);
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        joyRef.current = {
+          active: true, pointerId: e.pointerId, cx: e.clientX, cy: e.clientY, dx: 0, dy: 0, isFloating: true,
+        };
+        setJoyKnob({ dx: 0, dy: 0, active: true });
+        setFloatingJoy({ active: true, originX: localX, originY: localY, dx: 0, dy: 0 });
+        sound.haptic(6);
+        panDragRef.current = null;
+        return;
+      }
+
+      if (!startedOnBuilding) {
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      panDragRef.current = {
+        sx: e.clientX, sy: e.clientY, cx: c.x, cy: c.y,
+        lastX: e.clientX, lastY: e.clientY, lastT: performance.now(),
+        vx: 0, vy: 0, moved: false, startedOnBuilding,
+      };
+      pinchRef.current = null;
+    }
+  };
+
+  const onMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Swipe-to-harvest mode
+    if (swipeHarvestRef.current.active && swipeHarvestRef.current.pointerId === e.pointerId) {
+      sweepHarvestAtPoint(e.clientX, e.clientY);
+      return;
+    }
+
+    // Floating Commander Thumbstick steering
+    if (joyRef.current.active && joyRef.current.isFloating && joyRef.current.pointerId === e.pointerId) {
+      const vx = e.clientX - joyRef.current.cx;
+      const vy = e.clientY - joyRef.current.cy;
+      const dist = Math.hypot(vx, vy);
+      const maxR = 36;
+      const dx = dist > 3 ? (vx / dist) * Math.min(1, dist / maxR) : 0;
+      const dy = dist > 3 ? (vy / dist) * Math.min(1, dist / maxR) : 0;
+      joyRef.current.dx = dx;
+      joyRef.current.dy = dy;
+      setJoyKnob({ dx, dy, active: true });
+      setFloatingJoy((prev) => ({ ...prev, dx, dy }));
+      return;
+    }
+
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const vwCur = rect?.width || 390;
+      const vhCur = rect?.height || 620;
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
+      const nextZ = Math.max(0.48, Math.min(1.45, pinchRef.current.zoom * (dist / Math.max(10, pinchRef.current.dist))));
+      const nextX = pinchRef.current.worldX - (midX - vwCur / 2) / nextZ;
+      const nextY = pinchRef.current.worldY - (midY - vhCur / 2) / nextZ;
+      setCam(clampCam(nextX, nextY, nextZ));
+    } else if (panDragRef.current) {
+      const d = panDragRef.current;
+      const dx = e.clientX - d.sx;
+      const dy = e.clientY - d.sy;
+      if (!d.moved && Math.hypot(dx, dy) > 8) {
+        d.moved = true;
+        setRingBuildingId(null);
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      if (!d.moved) return;
+      const nowT = performance.now();
+      const dtMs = Math.max(4, nowT - d.lastT);
+      const c = camRef.current;
+      const instVx = (-(e.clientX - d.lastX) / c.zoom) * (16.67 / dtMs);
+      const instVy = (-(e.clientY - d.lastY) / c.zoom) * (16.67 / dtMs);
+      d.vx = d.vx * 0.45 + instVx * 0.55;
+      d.vy = d.vy * 0.45 + instVy * 0.55;
+      d.lastX = e.clientX;
+      d.lastY = e.clientY;
+      d.lastT = nowT;
+      setCam((p) => clampCam(d.cx - dx / p.zoom, d.cy - dy / p.zoom, p.zoom));
+    }
+  };
+
+  const onMapPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (swipeHarvestRef.current.active && swipeHarvestRef.current.pointerId === e.pointerId) {
+      swipeHarvestRef.current = { active: false, pointerId: null, combo: 0, visited: new Set() };
+      suppressClickUntilRef.current = performance.now() + 200;
+      return;
+    }
+
+    if (joyRef.current.active && joyRef.current.isFloating && joyRef.current.pointerId === e.pointerId) {
+      const movedDist = Math.hypot(e.clientX - joyRef.current.cx, e.clientY - joyRef.current.cy);
+      joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false };
+      setJoyKnob({ dx: 0, dy: 0, active: false });
+      setFloatingJoy({ active: false, originX: 0, originY: 0, dx: 0, dy: 0 });
+      if (movedDist < 8) {
+        spawnTapRipple(e.clientX, e.clientY);
+      }
+      pointersRef.current.delete(e.pointerId);
+      return;
+    }
+
+    const d = panDragRef.current;
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (pointersRef.current.size === 0) {
+      if (d) {
+        if (d.moved) {
+          suppressClickUntilRef.current = performance.now() + 260;
+          if (Math.hypot(d.vx, d.vy) > 1.2) {
+            startInertia(d.vx, d.vy);
+          }
+        } else if (!d.startedOnBuilding) {
+          // Clean empty ground tap: dismiss radial ring, spawn golden ripple, check double-tap zoom
+          setRingBuildingId(null);
+          spawnTapRipple(e.clientX, e.clientY);
+          const nowT = performance.now();
+          const prev = lastTapRef.current;
+          if (prev && nowT - prev.time < 300 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 28) {
+            lastTapRef.current = null;
+            const rect = viewportRef.current?.getBoundingClientRect();
+            const c = camRef.current;
+            const vwCur = rect?.width || 390;
+            const vhCur = rect?.height || 620;
+            const tapWorldX = c.x + (e.clientX - (rect?.left || 0) - vwCur / 2) / c.zoom;
+            const tapWorldY = c.y + (e.clientY - (rect?.top || 0) - vhCur / 2) / c.zoom;
+            const targetZ = c.zoom < 0.85 ? 1.06 : 0.60;
+            jumpCamera(tapWorldX, tapWorldY, targetZ);
+          } else {
+            lastTapRef.current = { time: nowT, x: e.clientX, y: e.clientY };
+          }
+        }
+      }
       panDragRef.current = null;
     }
   };
-  const onMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointersRef.current.has(e.pointerId)) return;
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointersRef.current.size === 2 && pinchRef.current) {
-      const pts = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const nextZ = pinchRef.current.zoom * (dist / Math.max(10, pinchRef.current.dist));
-      setCam((p) => clampCam(p.x, p.y, nextZ));
-    } else if (panDragRef.current) {
-      const dx = e.clientX - panDragRef.current.sx;
-      const dy = e.clientY - panDragRef.current.sy;
-      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) panDragRef.current.moved = true;
-      const nx = panDragRef.current.cx - dx / cam.zoom;
-      const ny = panDragRef.current.cy - dy / cam.zoom;
-      setCam((p) => clampCam(nx, ny, p.zoom));
-    }
-  };
-  const onMapPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    pointersRef.current.delete(e.pointerId);
-    if (pointersRef.current.size < 2) pinchRef.current = null;
-    if (pointersRef.current.size === 0) panDragRef.current = null;
-  };
 
-  // Dedicated Bottom-Left Virtual Joystick Pad
+  // Dedicated Bottom-Left Virtual Joystick Pad (always available & synced with floating stick)
   const onJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    setRingBuildingId(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = e.currentTarget.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    joyRef.current = { active: true, pointerId: e.pointerId, cx, cy, dx: 0, dy: 0 };
+    joyRef.current = { active: true, pointerId: e.pointerId, cx, cy, dx: 0, dy: 0, isFloating: false };
     setJoyKnob({ dx: 0, dy: 0, active: true });
+    sound.haptic(8);
   };
   const onJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!joyRef.current.active || joyRef.current.pointerId !== e.pointerId) return;
@@ -1304,7 +1630,7 @@ export const TownView: React.FC<TownViewProps> = ({
     const vx = e.clientX - joyRef.current.cx;
     const vy = e.clientY - joyRef.current.cy;
     const dist = Math.hypot(vx, vy);
-    const maxR = 24;
+    const maxR = 26;
     const dx = dist > 3 ? (vx / dist) * Math.min(1, dist / maxR) : 0;
     const dy = dist > 3 ? (vy / dist) * Math.min(1, dist / maxR) : 0;
     joyRef.current.dx = dx; joyRef.current.dy = dy;
@@ -1313,7 +1639,7 @@ export const TownView: React.FC<TownViewProps> = ({
   const onJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyRef.current.pointerId !== e.pointerId) return;
     e.stopPropagation();
-    joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0 };
+    joyRef.current = { active: false, pointerId: null, cx: 0, cy: 0, dx: 0, dy: 0, isFloating: false };
     setJoyKnob({ dx: 0, dy: 0, active: false });
   };
 
@@ -1363,11 +1689,74 @@ export const TownView: React.FC<TownViewProps> = ({
     }
   };
 
-  const triggerHarvest = (bId: BuildingId, pos: { x: number; y: number }, amount: number, resource: Exclude<ResourceType, 'eunbyeong'>) => {
-    sound.coin(); onCollectBuilding(bId);
+  const triggerHarvest = (
+    bId: BuildingId,
+    pos: { x: number; y: number },
+    amount: number,
+    resource: Exclude<ResourceType, 'eunbyeong'>,
+    comboIndex = 0,
+    clientX?: number,
+    clientY?: number
+  ) => {
+    sound.harvestChime(comboIndex);
+    onCollectBuilding(bId);
     const id = effectIdRef.current++;
     setHarvestEffects((prev) => [...prev, { id, x: pos.x, y: pos.y, amount, resource }]);
     window.setTimeout(() => setHarvestEffects((prev) => prev.filter((e) => e.id !== id)), 950);
+
+    // Spawn 3 flying resource particles arcing to the top resource bar!
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (rect) {
+      const c = camRef.current;
+      const sx = clientX !== undefined ? clientX - rect.left : rect.width / 2 + (pos.x - c.x) * c.zoom;
+      const sy = clientY !== undefined ? clientY - rect.top : rect.height / 2 + (pos.y - c.y) * c.zoom;
+      const targetXMap: Record<Exclude<ResourceType, 'eunbyeong'>, number> = {
+        rice: rect.width * 0.20,
+        wood: rect.width * 0.42,
+        stone: rect.width * 0.64,
+        iron: rect.width * 0.84,
+      };
+      const txHud = targetXMap[resource];
+      const tyHud = 8;
+      const newParts = [0, 1, 2].map((i) => ({
+        id: effectIdRef.current++,
+        x: sx + (i - 1) * 10,
+        y: sy + (i === 1 ? -6 : 4),
+        dx: txHud - sx + (i - 1) * 8,
+        dy: tyHud - sy,
+        assetKey: resIconMap[resource],
+      }));
+      setFlyParticles((prev) => [...prev.slice(-15), ...newParts]);
+      const pIds = new Set(newParts.map((p) => p.id));
+      window.setTimeout(() => setFlyParticles((prev) => prev.filter((p) => !pIds.has(p.id))), 660);
+    }
+  };
+
+  // Tap handler for any building (opens Kingshot Radial Ring for built buildings, compact Build Confirm bubble for Lv.0!)
+  const handleBuildingTap = (bId: BuildingId) => {
+    if (performance.now() < suppressClickUntilRef.current) return;
+    const bs = state.buildings[bId];
+    const def = BUILDINGS[bId];
+    if (bs.level === 0 && state.buildings.gwana.level < def.unlockTownLevel) {
+      sound.tap();
+      onSelectBuilding(bId);
+      return;
+    }
+    if (ringBuildingId === bId) {
+      // Second tap on same building opens full details
+      setRingBuildingId(null);
+      sound.tap();
+      onSelectBuilding(bId);
+      return;
+    }
+    sound.ringOpen();
+    setRingBuildingId(bId);
+    const pos = TOWN_POSITIONS[bId];
+    const targetZ = Math.max(camRef.current.zoom, 0.78);
+    setSmoothCam(true);
+    setCam(clampCam(pos.x, pos.y + 24, targetZ));
+    if (smoothTimerRef.current) window.clearTimeout(smoothTimerRef.current);
+    smoothTimerRef.current = window.setTimeout(() => setSmoothCam(false), 420);
   };
 
   const vw = viewportRef.current?.clientWidth || 390;
@@ -1484,11 +1873,12 @@ export const TownView: React.FC<TownViewProps> = ({
                   </div>
                 )}
 
-                {/* Kingshot Floating Tappable Resource Harvest Bubble */}
+                {/* Kingshot Floating Tappable & Swipe-to-Harvest Resource Bubble */}
                 {canCollect && b.produces && (
                   <button
-                    onClick={(e) => { e.stopPropagation(); triggerHarvest(b.id, pos, Math.floor(bs.pendingCollect), b.produces!); }}
-                    className="absolute -top-11 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-gradient-to-b from-[#fff5cf] to-[#ffd45c] border-[2.5px] border-[#4e2809] shadow-[0_4px_0_#3b1d06,0_6px_12px_rgba(0,0,0,0.4)] text-[#361c04] text-[11px] font-black animate-comic-bounce cursor-pointer whitespace-nowrap"
+                    data-harvest-building={b.id}
+                    onClick={(e) => { e.stopPropagation(); if (performance.now() < suppressClickUntilRef.current) return; triggerHarvest(b.id, pos, Math.floor(bs.pendingCollect), b.produces!, 0, e.clientX, e.clientY); }}
+                    className="absolute -top-11 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-gradient-to-b from-[#fff5cf] to-[#ffd45c] border-[2.5px] border-[#4e2809] shadow-[0_4px_0_#3b1d06,0_6px_12px_rgba(0,0,0,0.4)] text-[#361c04] text-[11px] font-black animate-comic-bounce active:scale-90 cursor-pointer whitespace-nowrap"
                   >
                     <AssetImg assetKey="ui_harvest_crate" alt="수확" className="w-5 h-5 object-contain shrink-0" />
                     <AssetImg assetKey={resIconMap[b.produces]} alt={b.produces} className="w-4 h-4 object-contain shrink-0 -ml-1" />
@@ -1497,7 +1887,8 @@ export const TownView: React.FC<TownViewProps> = ({
                 )}
 
                 <button
-                  onClick={() => { if (!panDragRef.current?.moved) { sound.tap(); onSelectBuilding(b.id); } }}
+                  data-town-building={b.id}
+                  onClick={() => handleBuildingTap(b.id)}
                   className="group relative flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
                 >
                   <div className="relative flex items-center justify-center" style={{ width: Math.round(114 * pos.scale), height: Math.round(114 * pos.scale) }}>
@@ -1549,12 +1940,12 @@ export const TownView: React.FC<TownViewProps> = ({
                         관아 Lv.{b.unlockTownLevel} 개방
                       </div>
                     )
-                  ) : (
+                  ) : ringBuildingId !== b.id ? (
                     <div className="-mt-1.5 px-2.5 py-0.5 rounded-full ks-wood-bar text-[11px] font-black text-[#fff5dc] flex items-center gap-1 whitespace-nowrap">
                       <span>{b.name}</span>
                       <span className="text-[#ffd95e]">{isUnbuilt ? '신축' : 'Lv.' + bs.level}</span>
                     </div>
-                  )}
+                  ) : null}
 
                   {isUpgrading && (
                     <div className="mt-1 w-28 px-1.5 py-0.5 rounded-full ks-wood-bar border-[#ffd95e]">
@@ -1588,7 +1979,8 @@ export const TownView: React.FC<TownViewProps> = ({
             )}
 
             <button
-              onClick={() => { if (!panDragRef.current?.moved) { sound.tap(); onSelectBuilding('wall'); } }}
+              data-town-building="wall"
+              onClick={() => handleBuildingTap('wall')}
               className="group relative flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
             >
               {wallLv === 0 ? (
@@ -1646,6 +2038,276 @@ export const TownView: React.FC<TownViewProps> = ({
             </button>
           </div>
 
+
+          {/* ============================================================
+              KINGSHOT ICONIC RADIAL ACTION RING (Built Buildings) &
+              COMPACT FLOATING BUILD CONFIRM BUBBLE (Lv.0 Wilderness Plots)
+             ============================================================ */}
+          {ringBuildingId && (() => {
+            const b = BUILDINGS[ringBuildingId];
+            const bs = state.buildings[ringBuildingId];
+            const pos = TOWN_POSITIONS[ringBuildingId];
+            if (!b || !bs || !pos) return null;
+            const isUnbuilt = bs.level === 0;
+            const isUpgrading = Boolean(bs.upgradeEndAt && bs.upgradeEndAt > now);
+            const canCollect = !isUnbuilt && b.produces && bs.pendingCollect >= 5;
+            const cost = getBuildingUpgradeCost(ringBuildingId, bs.level);
+            const canAffordUpgrade =
+              state.resources.rice >= cost.rice &&
+              state.resources.wood >= cost.wood &&
+              state.resources.stone >= cost.stone &&
+              state.resources.iron >= cost.iron &&
+              state.resources.eunbyeong >= cost.eunbyeong;
+            const isMax = bs.level >= b.maxLevel;
+
+            if (isUnbuilt && !isUpgrading) {
+              const costEntries: { key: string; val: number }[] = [];
+              if (cost.wood > 0) costEntries.push({ key: 'icon_wood', val: cost.wood });
+              if (cost.rice > 0) costEntries.push({ key: 'icon_rice', val: cost.rice });
+              if (cost.stone > 0) costEntries.push({ key: 'icon_stone', val: cost.stone });
+              if (cost.iron > 0) costEntries.push({ key: 'icon_iron', val: cost.iron });
+              return (
+                <div
+                  data-radial-ring="true"
+                  className="absolute z-[58]"
+                  style={{ left: pos.x, top: pos.y }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  {/* Golden Pulsing Ground Selection Ring */}
+                  <div className="pointer-events-none absolute left-0 top-0 w-36 h-20 rounded-full border-[3.5px] border-[#ffd95e] shadow-[0_0_20px_rgba(255,217,94,0.8)] animate-ks-radial-pulse" />
+                  {/* Compact Kingshot Floating Build Confirm Bubble */}
+                  <div
+                    className="absolute left-0 -top-[92px] min-w-[216px] ks-panel rounded-2xl p-2.5 flex flex-col items-center gap-1.5 shadow-2xl animate-ks-radial-pop"
+                  >
+                    <div className="flex items-center gap-1.5 w-full justify-between px-0.5">
+                      <span className="text-[13px] font-black text-[#2d1b0e] truncate">{b.name} 개척</span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#3e2412] text-[#ffd95e] text-[10px] font-black">
+                        {formatSec(b.initialBuildSec || 4)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-center flex-wrap gap-1.5">
+                      {costEntries.map((ce) => (
+                        <span key={ce.key} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-[#e7d4ad] border border-[#b58d52] text-[11px] font-black text-[#2d1b0e]">
+                          <AssetImg assetKey={ce.key} alt="" className="w-3.5 h-3.5 object-contain" />
+                          {formatNum(ce.val)}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1.5 w-full mt-0.5">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          sound.tap();
+                          setRingBuildingId(null);
+                          onSelectBuilding(ringBuildingId);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl ks-btn-wood text-[11px] font-black cursor-pointer"
+                      >
+                        상세
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (canAffordUpgrade) {
+                            onUpgradeBuilding(ringBuildingId);
+                            setRingBuildingId(null);
+                          } else {
+                            sound.tap();
+                            setRingBuildingId(null);
+                            onSelectBuilding(ringBuildingId);
+                          }
+                        }}
+                        className={'flex-1 py-1.5 rounded-xl text-[12px] font-black cursor-pointer ' + (canAffordUpgrade ? 'ks-btn-green' : 'ks-btn-gold')}
+                      >
+                        {canAffordUpgrade ? '건설 시작' : '자원 확인'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            // Context-specific 3rd radial action button
+            const contextAction = (() => {
+              if (canCollect && b.produces) {
+                return {
+                  label: '수확',
+                  icon: <Coins className="w-6 h-6 text-[#361c04]" />,
+                  btnClass: 'ks-radial-btn-gold text-[#361c04]',
+                  onClick: () => {
+                    triggerHarvest(ringBuildingId, pos, Math.floor(bs.pendingCollect), b.produces!);
+                    setRingBuildingId(null);
+                  },
+                };
+              }
+              if (ringBuildingId === 'barracks' || ringBuildingId === 'archery' || ringBuildingId === 'stables') {
+                return {
+                  label: '훈련',
+                  icon: <Swords className="w-6 h-6 text-[#ffe8a3]" />,
+                  btnClass: 'ks-radial-btn text-[#fff5dc]',
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding(ringBuildingId); },
+                };
+              }
+              if (ringBuildingId === 'gukjagam') {
+                return {
+                  label: '연구',
+                  icon: <BookOpen className="w-6 h-6 text-[#ffe8a3]" />,
+                  btnClass: 'ks-radial-btn text-[#fff5dc]',
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding(ringBuildingId); },
+                };
+              }
+              if (ringBuildingId === 'gwana') {
+                return {
+                  label: '교서',
+                  icon: <ScrollText className="w-6 h-6 text-[#ffe8a3]" />,
+                  btnClass: 'ks-radial-btn text-[#fff5dc]',
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('gwana'); },
+                };
+              }
+              if (ringBuildingId === 'hyeminguk') {
+                return {
+                  label: '치료',
+                  icon: <HeartPulse className="w-6 h-6 text-[#ff9f96]" />,
+                  btnClass: 'ks-radial-btn text-[#fff5dc]',
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('hyeminguk'); },
+                };
+              }
+              if (ringBuildingId === 'gaekgwan') {
+                return {
+                  label: '모집',
+                  icon: <Sparkles className="w-6 h-6 text-[#ffe8a3]" />,
+                  btnClass: 'ks-radial-btn text-[#fff5dc]',
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('gaekgwan'); },
+                };
+              }
+              if (ringBuildingId === 'wall') {
+                return {
+                  label: '방어',
+                  icon: <Shield className="w-6 h-6 text-[#ffe8a3]" />,
+                  btnClass: 'ks-radial-btn text-[#fff5dc]',
+                  onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding('wall'); },
+                };
+              }
+              return {
+                label: '배치',
+                icon: <Users className="w-6 h-6 text-[#ffe8a3]" />,
+                btnClass: 'ks-radial-btn text-[#fff5dc]',
+                onClick: () => { sound.tap(); setRingBuildingId(null); onSelectBuilding(ringBuildingId); },
+              };
+            })();
+
+            return (
+              <div
+                data-radial-ring="true"
+                className="absolute z-[58]"
+                style={{ left: pos.x, top: pos.y }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {/* Golden Pulsing Ground Halo Ring */}
+                <div className="pointer-events-none absolute left-0 top-2 w-44 h-24 rounded-full border-[4px] border-[#ffd95e] bg-[#ffd95e]/15 shadow-[0_0_24px_rgba(255,217,94,0.85)] animate-ks-radial-pulse" />
+
+                {/* Floating Building Title Header Pill above building */}
+                <div
+                  className="pointer-events-none absolute left-0 -top-[92px] px-3.5 py-1 rounded-full ks-wood-bar border-2 border-[#ffd95e] shadow-xl whitespace-nowrap flex items-center gap-1.5 animate-ks-radial-pop"
+                >
+                  <span className="text-[13px] font-black text-[#fff7df] game-outline-sm">{b.name}</span>
+                  <span className="text-[13px] font-black text-[#ffd95e] game-outline-sm">Lv.{bs.level}</span>
+                </div>
+
+                {/* Curved Dotted Golden Arc Connecting Radial Buttons */}
+                <svg className="pointer-events-none absolute -left-[120px] -top-[20px] w-[240px] h-[145px] overflow-visible" viewBox="-120 -20 240 145">
+                  <path
+                    d="M -86 52 Q 0 118 86 52"
+                    fill="none"
+                    stroke="rgba(255, 224, 112, 0.72)"
+                    strokeWidth="3.5"
+                    strokeDasharray="7 6"
+                  />
+                </svg>
+
+                {/* Radial Button 1 (Left-Bottom): 상세 */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sound.tap();
+                    setRingBuildingId(null);
+                    onSelectBuilding(ringBuildingId);
+                  }}
+                  style={{ left: -86, top: 64, animationDelay: '0ms' }}
+                  className="absolute w-[62px] h-[62px] rounded-full ks-radial-btn flex flex-col items-center justify-center gap-0.5 cursor-pointer animate-ks-radial-pop"
+                >
+                  <Info className="w-6 h-6 text-[#ffe8a3] drop-shadow" />
+                  <span className="text-[11px] font-black text-[#fff7df] game-outline-sm leading-none">상세</span>
+                </button>
+
+                {/* Radial Button 2 (Bottom-Center): 증축 or 가속 */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isUpgrading) {
+                      if (state.bag.speedup_1m > 0) {
+                        onSpeedupBuilding(ringBuildingId, 'item1m');
+                      } else if (state.resources.eunbyeong >= 20) {
+                        onSpeedupBuilding(ringBuildingId, 'eunbyeong');
+                      } else {
+                        setRingBuildingId(null);
+                        onSelectBuilding(ringBuildingId);
+                      }
+                    } else if (!isMax && canAffordUpgrade) {
+                      onUpgradeBuilding(ringBuildingId);
+                      setRingBuildingId(null);
+                    } else {
+                      sound.tap();
+                      setRingBuildingId(null);
+                      onSelectBuilding(ringBuildingId);
+                    }
+                  }}
+                  style={{ left: 0, top: 96, animationDelay: '45ms' }}
+                  className={
+                    'absolute w-[68px] h-[68px] rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer animate-ks-radial-pop ' +
+                    (isUpgrading
+                      ? 'ks-radial-btn-gold'
+                      : !isMax && canAffordUpgrade
+                      ? 'ks-radial-btn-green'
+                      : 'ks-radial-btn')
+                  }
+                >
+                  {isUpgrading ? (
+                    <>
+                      <Zap className="w-6 h-6 text-[#361c04] fill-[#361c04]" />
+                      <span className="text-[11px] font-black text-[#361c04] leading-none">가속</span>
+                    </>
+                  ) : (
+                    <>
+                      <ArrowUp className="w-6 h-6 text-white stroke-[3] drop-shadow" />
+                      <span className="text-[11px] font-black text-white game-outline-sm leading-none">{isMax ? '최대' : '증축'}</span>
+                    </>
+                  )}
+                  {!isUpgrading && !isMax && canAffordUpgrade && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#38e858] border-2 border-[#fff7df] flex items-center justify-center shadow-md animate-bounce">
+                      <ArrowUp className="w-3 h-3 text-[#124219] stroke-[3.5]" />
+                    </span>
+                  )}
+                </button>
+
+                {/* Radial Button 3 (Right-Bottom): Context Action (훈련/연구/교서/수확/배치) */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    contextAction.onClick();
+                  }}
+                  style={{ left: 86, top: 64, animationDelay: '90ms' }}
+                  className={'absolute w-[62px] h-[62px] rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer animate-ks-radial-pop ' + contextAction.btnClass}
+                >
+                  {contextAction.icon}
+                  <span className={'text-[11px] font-black leading-none ' + (canCollect ? 'text-[#361c04]' : 'text-[#fff7df] game-outline-sm')}>
+                    {contextAction.label}
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Golden Dust & Sparkle Burst on New Construction Completion */}
           {buildBursts.map((bb) => (
             <div key={bb.id} className="pointer-events-none absolute z-50 -translate-x-1/2 -translate-y-1/2" style={{ left: bb.x, top: bb.y }}>
@@ -1675,8 +2337,64 @@ export const TownView: React.FC<TownViewProps> = ({
         </div>
       </div>
 
+
+      {/* Kingshot Golden Ground Tap Ripples */}
+      {tapRipples.map((r) => (
+        <div
+          key={r.id}
+          className="pointer-events-none absolute z-[38] w-12 h-12 rounded-full border-[3px] border-[#ffd95e] shadow-[0_0_12px_rgba(255,217,94,0.9)] animate-ks-tap-ripple"
+          style={{ left: r.x, top: r.y }}
+        />
+      ))}
+
+      {/* Flying Resource Particles Arcing to Top Resource Bar */}
+      {flyParticles.map((p) => (
+        <div
+          key={p.id}
+          className="pointer-events-none absolute z-[45] w-6 h-6 -translate-x-1/2 -translate-y-1/2 animate-ks-fly-hud"
+          style={{
+            left: p.x,
+            top: p.y,
+            ['--fly-dx' as string]: p.dx + 'px',
+            ['--fly-dy' as string]: p.dy + 'px',
+          }}
+        >
+          <AssetImg assetKey={p.assetKey} alt="" className="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
+        </div>
+      ))}
+
+      {/* Kingshot Translucent Golden Floating One-Hand Thumbstick (Spawns where thumb touches battle zone!) */}
+      {floatingJoy.active && (
+        <div
+          data-floating-joystick="true"
+          className="pointer-events-none absolute z-[42] -translate-x-1/2 -translate-y-1/2"
+          style={{ left: floatingJoy.originX, top: floatingJoy.originY }}
+        >
+          <div className="relative w-[104px] h-[104px] rounded-full bg-[#2c180a]/42 border-[3px] border-[#ffd95e]/88 shadow-[0_0_24px_rgba(255,217,94,0.45),inset_0_0_16px_rgba(255,217,94,0.25)] flex items-center justify-center">
+            {/* Inner Guide Ring */}
+            <div className="w-[58px] h-[58px] rounded-full border border-dashed border-[#ffe89e]/55" />
+            {/* Directional Glow Wedge */}
+            {(Math.abs(floatingJoy.dx) > 0.08 || Math.abs(floatingJoy.dy) > 0.08) && (
+              <div
+                className="absolute inset-0 flex items-center justify-end pr-1.5"
+                style={{ transform: 'rotate(' + (Math.atan2(floatingJoy.dy, floatingJoy.dx) * 180 / Math.PI) + 'deg)' }}
+              >
+                <div className="w-3 h-3 rotate-45 border-t-[3px] border-r-[3px] border-[#ffe678] drop-shadow-[0_0_6px_rgba(255,217,94,0.95)]" />
+              </div>
+            )}
+            {/* Glossy Golden Thumb Nub */}
+            <div
+              className="absolute w-[42px] h-[42px] rounded-full ks-btn-gold border-[2.5px] border-[#fff7d1] shadow-[0_4px_14px_rgba(0,0,0,0.55),0_0_14px_rgba(255,217,94,0.7)] flex items-center justify-center"
+              style={{ transform: 'translate(' + (floatingJoy.dx * 34) + 'px, ' + (floatingJoy.dy * 34) + 'px)' }}
+            >
+              <Swords className="w-5 h-5 text-[#361c04]" />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ============================================================
-          AUTHENTIC KINGSHOT VIEWPORT HUD OVERLAYS (v8)
+          AUTHENTIC KINGSHOT VIEWPORT HUD OVERLAYS (v10)
          ============================================================ */}
       {/* Top-Left: Compact Wilderness Prosperity Pill */}
       <div className="absolute top-1.5 left-1.5 z-30">
@@ -1877,7 +2595,7 @@ export const TownView: React.FC<TownViewProps> = ({
         onPointerMove={onJoyMove}
         onPointerUp={onJoyUp}
         onPointerCancel={onJoyUp}
-        className="absolute left-2 bottom-[60px] z-30 w-[62px] h-[62px] rounded-full bg-[#3e2412]/78 border-2 border-[#ffd95e]/90 shadow-xl flex items-center justify-center touch-none cursor-pointer"
+        className={'absolute left-2 bottom-[60px] z-30 w-[62px] h-[62px] rounded-full border-2 shadow-xl flex items-center justify-center touch-none cursor-pointer transition-all ' + (joyKnob.active ? 'bg-[#5e3812]/90 border-[#fff3a6] shadow-[0_0_18px_rgba(255,217,94,0.85)] scale-105' : 'bg-[#3e2412]/78 border-[#ffd95e]/90')}
         title="성주 직접 이동 조이스틱"
       >
         <div

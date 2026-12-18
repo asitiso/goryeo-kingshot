@@ -41,7 +41,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, badge
                 sound.tap();
                 onChange(targetTab);
               }}
-              className={`relative flex flex-col items-center justify-end pt-0.5 pb-1 rounded-xl cursor-pointer transition-all active:translate-y-[1px] ${
+              className={`relative flex flex-col items-center justify-end pt-0.5 pb-1 rounded-xl cursor-pointer transition-all active:translate-y-[2px] active:scale-95 ${
                 isActive
                   ? 'ks-btn-gold -translate-y-1 shadow-[0_0_14px_rgba(255,217,94,0.75)]'
                   : showReturnTown

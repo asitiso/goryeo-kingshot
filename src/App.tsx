@@ -135,6 +135,7 @@ export default function App() {
                   onClaimQuest={game.claimQuest}
                   onOpenEvents={(t) => setEventsTab(t || 'tiger')}
                   onOpenEdicts={() => setSelectedBuilding('gwana')}
+                  onUpgradeBuilding={game.startBuildingUpgrade}
                   onSpeedupBuilding={game.speedupBuilding}
                   onSwitchTab={setActiveTab}
                   onWaveVictory={game.recordWaveVictory}
